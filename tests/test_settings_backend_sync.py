@@ -156,3 +156,53 @@ def test_no_backend_change_skips_automap(monkeypatch, tmp_path):
     assert result["ok"] is True
     assert result["updated"] == ["LLM_NUM_CTX"]
     assert "LLM_MODEL=gemma4-e2b" in content
+
+def test_personal_key_propagation_uses_write_lock_and_matches_case_insensitively(monkeypatch, tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    import db as dbmod
+
+    # Seed BEFORE patching the lock helper so setup uses the real lock.
+    asyncio.run(dbmod.set_user_setting("u-stale", "DEFAULT_CITY", "Bergama"))
+    asyncio.run(dbmod.set_user_setting("u-explicit", "DEFAULT_CITY", "İzmir"))
+    asyncio.run(dbmod.set_user_setting("u-current", "DEFAULT_CITY", "bergama"))
+
+    monkeypatch.setenv("DEFAULT_CITY", "bergama")
+    monkeypatch.setattr(rc, "ENV_PATH", tmp_path / ".env")
+    (tmp_path / ".env").write_text("DEFAULT_CITY=bergama\n")
+
+    state = {"locks": 0, "commits": 0}
+    real_commit = dbmod._commit_with_retry
+
+    class _SpyLock:
+        async def __aenter__(self):
+            state["locks"] += 1
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    async def _spy_commit(db):
+        state["commits"] += 1
+        return await real_commit(db)
+
+    monkeypatch.setattr(dbmod, "_write_lock", lambda: _SpyLock())
+    monkeypatch.setattr(dbmod, "_commit_with_retry", _spy_commit)
+
+    admin = SimpleNamespace(state=SimpleNamespace(user_id="default", is_admin=True))
+    result = asyncio.run(rc.update_settings(
+        rc.SettingsUpdate(values={"DEFAULT_CITY": "Menemen"}), admin))
+
+    assert result["ok"] is True
+    assert result["updated"] == ["DEFAULT_CITY"]
+    assert state["locks"] == 1
+    assert state["commits"] == 1
+
+    stale = asyncio.run(dbmod.get_user_settings("u-stale"))
+    current = asyncio.run(dbmod.get_user_settings("u-current"))
+    explicit = asyncio.run(dbmod.get_user_settings("u-explicit"))
+    assert stale["DEFAULT_CITY"] == "Menemen"
+    assert current["DEFAULT_CITY"] == "Menemen"
+    assert explicit["DEFAULT_CITY"] == "İzmir"
+

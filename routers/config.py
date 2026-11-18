@@ -320,16 +320,30 @@ async def update_settings(body: SettingsUpdate, request: Request):
     # city) from silently overriding the admin's change.
     personal_updated = {k: v for k, v in validated.items() if k in PERSONAL_KEYS}
     if personal_updated:
-        from db import get_db
+        from db import _commit_with_retry, _write_lock, get_db
         db = await get_db()
-        for key, value in personal_updated.items():
-            old_val = old_personal_values.get(key, "")
-            await db.execute(
-                "UPDATE user_settings SET value = ?, updated_at = datetime('now') "
-                "WHERE key = ? AND value = ?",
-                (value, key, old_val),
-            )
-        await db.commit()
+        # One shared aiosqlite connection: keep all propagation writes in the
+        # process write lock so an admin PATCH cannot interleave with a user's
+        # set_user_setting / save_message transaction. The raw db.commit()
+        # that used to live here was the only commit outside db.py.
+        async with _write_lock():
+            for key, value in personal_updated.items():
+                old_norm = str(old_personal_values.get(key, "") or "").strip().casefold()
+                cur = await db.execute(
+                    "SELECT user_id, value FROM user_settings WHERE key = ?", (key,)
+                )
+                for user_id, stored in await cur.fetchall():
+                    # A stale row written when the default was "Bergama" must
+                    # not survive an admin change to "bergama" just because of
+                    # letter case. Explicitly different values are untouched.
+                    if str(stored or "").strip().casefold() != old_norm:
+                        continue
+                    await db.execute(
+                        "UPDATE user_settings SET value = ?, updated_at = datetime('now') "
+                        "WHERE user_id = ? AND key = ?",
+                        (value, user_id, key),
+                    )
+            await _commit_with_retry(db)
 
     # Sync numeric config values into running process (avoids restart)
     from config import sync_config
