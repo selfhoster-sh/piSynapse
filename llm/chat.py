@@ -42,6 +42,7 @@ from .utils import (
     clean_reasoning,
     is_lookup_tool,
     is_mutation_tool,
+    parse_leaked_tool_call,
     should_arm_tool_hint,
     strip_prefix,
     strip_tool_leaks,
@@ -242,6 +243,11 @@ async def chat_with_ollama(
     tools_tokens = 0
     if use_tools and filtered_tools:
         tools_tokens = len(json.dumps(filtered_tools, ensure_ascii=False)) // 4
+    # Parity with the streaming path: bound parse recovery so a model stuck
+    # emitting malformed tool syntax cannot burn the whole iteration budget.
+    parse_recovery_cap = get("LLM_MAX_TOOL_ITERATIONS", 5)
+    parse_recovery_count = 0
+    parse_error_reply = "Tool call could not be parsed (LiteRT). Retry or use the memory panel."
 
     for iteration in range(get("LLM_MAX_TOOL_ITERATIONS", 5)):
         if final_nudge_used:
@@ -259,9 +265,29 @@ async def chat_with_ollama(
             tool_list=filtered_tools, reasoning_effort=reasoning_effort,
             session_cache_key=cache_key,
         )
+        recovered_from_error = None
         if err:
-            logger.error(f"Ollama request failed: {err}")
-            return {"reply": get_message("llm_unreachable"), "pending_action": None, "memories_saved": memories_saved, "thinking": None}
+            err_str = str(err)
+            if "Failed to parse tool calls from code block" in err_str:
+                # LiteRT rejects doubled-brace native calls server-side, before
+                # any text reaches us. The whole call sits in the error body;
+                # recover it exactly like the streaming path does.
+                if parse_recovery_count >= parse_recovery_cap:
+                    logger.error("Non-stream litert parse recovery cap (%d) exhausted: %s",
+                                 parse_recovery_cap, err)
+                    return {"reply": parse_error_reply, "pending_action": None, "memories_saved": memories_saved, "thinking": None}
+                leaked = parse_leaked_tool_call(err_str.split("code block:", 1)[-1])
+                if not leaked:
+                    logger.error("Non-stream litert parse recovery failed: %s", err)
+                    return {"reply": parse_error_reply, "pending_action": None, "memories_saved": memories_saved, "thinking": None}
+                parse_recovery_count += 1
+                logger.info("Recovered litert server-side parse failure (#%d): %s()",
+                            parse_recovery_count, leaked["function"]["name"])
+                recovered_from_error = leaked
+                resp_json, message = {"done_reason": "stop"}, {"content": ""}
+            else:
+                logger.error(f"Ollama request failed: {err}")
+                return {"reply": get_message("llm_unreachable"), "pending_action": None, "memories_saved": memories_saved, "thinking": None}
         if not resp_json or not message:
             logger.error(f"Ollama returned empty response (resp_json={resp_json}, message={message})")
             return {"reply": get_message("llm_empty_response"), "pending_action": None, "memories_saved": memories_saved, "thinking": None}
@@ -269,7 +295,7 @@ async def chat_with_ollama(
         if resp_json.get("done_reason") == "length":
             logger.warning(f"Ollama stopped early (done_reason='length'). Consider raising LLM_NUM_CTX (currently {get('LLM_NUM_CTX', DEFAULT_LLM_NUM_CTX)}).")
 
-        tool_calls = message.get("tool_calls") or []
+        tool_calls = [recovered_from_error] if recovered_from_error else (message.get("tool_calls") or [])
         raw_content = _THINKING_STRIP_RE.sub('', message.get("content", "") or "").strip()
         # Ollama >=0.9 emits thinking as `message.thinking`; accept the older
         # reasoning_content alias too.
@@ -293,6 +319,16 @@ async def chat_with_ollama(
                     logger.info("Recovered tool calls via think-mode retry")
                     tool_calls, message, resp_json = tc2, msg2, resp2
                     thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or "")
+
+        if not tool_calls and use_tools:
+            # Backend-agnostic twin of the stream path's leaked-call recovery.
+            # Never run in pure-chat rounds: external content quoting a call
+            # must not become a one-step write (analysis A1 injection guard).
+            leaked = parse_leaked_tool_call(raw_content)
+            if leaked:
+                logger.info("Recovered leaked tool call (non-stream): %s()",
+                            leaked["function"]["name"])
+                tool_calls = [leaked]
 
         if not tool_calls:
             if (hint_armed and not tools_escalated and not think
