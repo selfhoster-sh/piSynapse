@@ -85,9 +85,11 @@ async def get_config():
 async def get_settings(request: Request = None):
     """System settings (admins) or personal subset (regular users).
 
-    Non-admin callers receive only PERSONAL_KEYS with their effective
-    values — backend/model settings stay invisible to them. A missing
-    request (direct in-process calls) returns the full view.
+    Non-admin callers receive only PERSONAL_KEYS. Admins see the full view,
+    but PERSONAL_KEYS are still overlaid with THEIR OWN user_settings row —
+    otherwise an admin's personal choice was silently replaced by the global
+    .env value in the settings form. Backend/model keys always come from .env.
+    A missing request (direct in-process calls) returns the full global view.
     """
     from config import PERSONAL_KEYS
 
@@ -97,7 +99,7 @@ async def get_settings(request: Request = None):
         is_admin = bool(getattr(request.state, "is_admin", False))
         uid = getattr(request.state, "user_id", None) or None
     personal: dict[str, str] = {}
-    if not is_admin and uid:
+    if uid:
         from db import get_user_settings
 
         personal = await get_user_settings(uid)
@@ -105,7 +107,7 @@ async def get_settings(request: Request = None):
     for key, schema in SETTINGS_SCHEMA.items():
         if not is_admin and key not in PERSONAL_KEYS:
             continue
-        if not is_admin and key in personal:
+        if key in PERSONAL_KEYS and key in personal:
             value = personal[key]
         else:
             raw = os.getenv(key, schema["default"])
