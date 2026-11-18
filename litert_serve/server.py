@@ -16,6 +16,7 @@ Hot reload: POST /v1/admin/reload or send SIGHUP to re-read config.json
 and recreate the engine (handles max_num_tokens, model switch, etc.).
 """
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -137,6 +138,42 @@ def _convert_content(msg: dict) -> dict:
         else:
             converted.append(block)
     return {**msg, "content": converted}
+
+
+def _conversation_fingerprint(
+    messages: list,
+    tools,
+    temperature,
+    top_p,
+    top_k,
+    max_output: int,
+    effort: str,
+) -> str:
+    """Stable fingerprint of conversation-level request inputs.
+
+    A cached conversation is created once with the system prompt, tool schemas
+    and generation settings from the first request of a session. Those values
+    must be part of the cache key: when a later request changes any of them
+    (memory / tool-group / settings update), reusing the old conversation would
+    silently keep the first turn's prompt and toolset.
+
+    Growing conversational history is deliberately EXCLUDED. It is appended
+    inside the conversation by send_message(); hashing it would change the key
+    on every turn and disable KV-cache reuse altogether.
+    """
+    system = [
+        m for m in (messages or [])
+        if isinstance(m, dict) and m.get("role") in ("system", "developer")
+    ]
+    stable = {
+        "system": system,
+        "tools": tools if isinstance(tools, list) else None,
+        "sampler": [temperature, top_p, top_k],
+        "max_output": max_output,
+        "effort": effort,
+    }
+    blob = json.dumps(stable, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
 def _create_engine(cfg: dict) -> Engine:
@@ -475,10 +512,20 @@ class Handler(BaseHTTPRequestHandler):
         prelude = [_convert_content(m) for m in messages[:-1]]
         session_id = str(body.get("session_id") or "").strip() or None
 
-        can_reuse = session_id is not None and self._cache_max() > 0
+        # The cached conversation holds the FIRST request's system prompt,
+        # tool schemas and generation settings. Fold a fingerprint of those
+        # stable inputs into the key so a changed prompt / toolset / sampler
+        # can never reuse a stale conversation. History is intentionally
+        # excluded: it grows inside the conversation and would defeat reuse.
+        fingerprint = _conversation_fingerprint(
+            messages, tools, temp, top_p, top_k, max_output, effort
+        )
+        cache_key = f"{session_id}|{fingerprint}" if session_id else None
+
+        can_reuse = cache_key is not None and self._cache_max() > 0
         reused = None
         if can_reuse:
-            reused = self._cached_conversation(session_id)
+            reused = self._cached_conversation(cache_key)
 
         with self._lock:
             if reused is not None:
@@ -492,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
                     max_output_tokens=max_output,
                 )
                 if can_reuse:
-                    self._preserve_conversation(session_id, conv)
+                    self._preserve_conversation(cache_key, conv)
             try:
                 if stream:
                     self._chat_stream(conv, current, max_output, thinking)

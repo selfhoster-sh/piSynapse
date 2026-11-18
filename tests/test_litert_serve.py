@@ -152,3 +152,99 @@ def test_cache_evicts_least_recently_used():
     assert srv.Handler._cached_conversation("s2") is None
     assert srv.Handler._cached_conversation("s1") is a
     assert srv.Handler._cached_conversation("s3") is not None
+
+# -- fingerprint: cached conversations must match prompt/tools/generation settings --
+
+def _fake_engine_for_chat():
+    engine = types.SimpleNamespace()
+    engine.created = []
+    engine.convs = []
+
+    def create_conversation(**kwargs):
+        conv = _fake_conv(f"conv{len(engine.created)}")
+        conv.kwargs = kwargs
+        conv.send_message = lambda *a, **kw: {"content": "ok", "finish_reason": "stop"}
+        engine.created.append(kwargs)
+        engine.convs.append(conv)
+        return conv
+
+    engine.create_conversation = create_conversation
+    return engine
+
+
+def _chat_with_cache(body):
+    h, sent = _make_handler()
+    h.engine = _fake_engine_for_chat()
+    h._chat(body)
+    return h, sent
+
+
+def test_cache_key_includes_system_prompt_and_toolset():
+    import litert_serve.server as srv
+    _set_cache_max(2)
+    first = {
+        "session_id": "s1",
+        "max_tokens": 128,
+        "messages": [
+            {"role": "system", "content": "prompt A"},
+            {"role": "user", "content": "hi"},
+        ],
+    }
+    second = {
+        "session_id": "s1",
+        "max_tokens": 128,
+        "messages": [
+            {"role": "system", "content": "prompt B"},
+            {"role": "user", "content": "hi again"},
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "get_weather", "parameters": {}},
+        }],
+    }
+    h, _ = _chat_with_cache(first)
+    assert len(h.engine.created) == 1
+    assert h.engine.created[0]["tools"] is None
+
+    h._chat(second)
+    assert len(h.engine.created) == 2, "changed prompt/tools must not reuse a stale conversation"
+    assert h.engine.created[1]["tools"] is not None
+    assert h.engine.created[1]["messages"][0]["content"] == "prompt B"
+
+
+def test_cache_still_reuses_when_stable_inputs_unchanged():
+    import litert_serve.server as srv
+    _set_cache_max(2)
+    tool = {"type": "function", "function": {"name": "get_weather", "parameters": {}}}
+    body = {
+        "session_id": "s2",
+        "max_tokens": 128,
+        "tools": [tool],
+        "temperature": 0.6,
+        "messages": [
+            {"role": "system", "content": "same"},
+            {"role": "user", "content": "one"},
+        ],
+    }
+    h, _ = _chat_with_cache(body)
+    assert len(h.engine.created) == 1
+    h._chat({**body, "messages": [body["messages"][0], {"role": "user", "content": "two"}]})
+    assert len(h.engine.created) == 1, "history growth must keep the cache key stable"
+
+
+def test_fingerprint_changes_with_sampler_and_generation_settings():
+    import litert_serve.server as srv
+    messages = [{"role": "system", "content": "same"}]
+    base = dict(
+        messages=messages, tools=None, temperature=0.6, top_p=0.85, top_k=40,
+        max_output=128, effort="none",
+    )
+    fp = srv._conversation_fingerprint(**base)
+    assert fp == srv._conversation_fingerprint(**base)
+    assert fp != srv._conversation_fingerprint(**{**base, "temperature": 0.9})
+    assert fp != srv._conversation_fingerprint(**{**base, "max_output": 256})
+    assert fp != srv._conversation_fingerprint(**{**base, "effort": "medium"})
+    assert fp == srv._conversation_fingerprint(**{
+        **base, "messages": messages + [{"role": "user", "content": "more"}]
+    })
+
