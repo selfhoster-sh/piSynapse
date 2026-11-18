@@ -1,6 +1,7 @@
 """Constructs LLM request payloads (messages, tool schemas) per backend format."""
 import json
 import logging
+import threading
 
 from tools import TOOLS
 
@@ -28,14 +29,61 @@ def _reasoning_effort(think: bool, requested: str | None = None) -> str:
     return effort
 
 
+# piserve keeps live conversations keyed by the string we send as session_id.
+# Deleting / regenerating a chat in the app leaves the old conversation alive
+# over there (with the pre-delete turn inside its KV cache). Bumping an epoch
+# makes the next call use a fresh key — hence a fresh conversation — without
+# adding a new piserve endpoint or crossing process boundaries.
+_EPOCH_LOCK = threading.Lock()
+_GLOBAL_EPOCH = 0
+_USER_EPOCHS: dict[str, int] = {}
+_PAIR_EPOCHS: dict[tuple[str, str], int] = {}
+_MAX_EPOCH_KEYS = 1024
+
+
+def invalidate_litert_cache(user_id: str | None = None, session_id: str | None = None) -> None:
+    """Make existing piserve conversations in this scope unreachable.
+
+    user_id + session_id -> one chat (delete / regenerate / branch).
+    user_id only         -> all chats of that user (logout).
+    neither              -> all chats in this process (backend / model switch).
+    """
+    global _GLOBAL_EPOCH
+    with _EPOCH_LOCK:
+        if user_id is None:
+            _GLOBAL_EPOCH += 1
+            _USER_EPOCHS.clear()
+            _PAIR_EPOCHS.clear()
+            return
+        uid = user_id or "default"
+        if session_id is None:
+            _USER_EPOCHS[uid] = _USER_EPOCHS.get(uid, 0) + 1
+            _PAIR_EPOCHS.clear()
+            while len(_USER_EPOCHS) > _MAX_EPOCH_KEYS:
+                _USER_EPOCHS.pop(next(iter(_USER_EPOCHS)))
+        else:
+            key = (uid, session_id)
+            _PAIR_EPOCHS[key] = _PAIR_EPOCHS.get(key, 0) + 1
+            while len(_PAIR_EPOCHS) > _MAX_EPOCH_KEYS:
+                _PAIR_EPOCHS.pop(next(iter(_PAIR_EPOCHS)))
+
+
 def litert_cache_key(user_id: str | None, session_id: str) -> str:
-    """User-scoped conversation key for the litert server-side cache.
+    """User-scoped piserve conversation key with an invalidation epoch.
 
     Always sent on litert payloads (the server ignores it while
-    conversation_cache_max is 0); when caching is enabled, two users sharing
-    a session_id can never share a live conversation.
+    conversation_cache_max is 0); two users sharing a session_id can never
+    share a live conversation. The `#g..u..s..` suffix appears only AFTER an
+    explicit invalidation, so the historical key format stays byte-identical
+    at epoch 0.
     """
-    return f"{user_id or 'default'}:{session_id or ''}"
+    uid = user_id or "default"
+    with _EPOCH_LOCK:
+        g = _GLOBAL_EPOCH
+        u = _USER_EPOCHS.get(uid, 0)
+        pair_epoch = _PAIR_EPOCHS.get((uid, session_id), 0)
+    base = f"{uid}:{session_id or ''}"
+    return f"{base}#g{g}u{u}s{pair_epoch}" if (g or u or pair_epoch) else base
 
 
 def _build_payload(

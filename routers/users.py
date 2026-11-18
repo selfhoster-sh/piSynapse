@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from auth import current_user as _authed_user_id
 from auth import require_admin as _require_admin
 
+from llm.payload import invalidate_litert_cache
+
 
 def _set_session_cookie(response: Response, raw_token: str, request: Request | None = None) -> None:
     """Attach the session cookie: HttpOnly + Lax, Secure behind HTTPS.
@@ -127,6 +129,12 @@ async def close_session(request: Request, response: Response):
     """
     from db import SESSION_COOKIE_NAME, revoke_session
 
+    # Read the uid before revoking: after the cookie dies the middleware no
+    # longer sets request.state.user_id. A dead/absent session stays a no-op
+    # so logout can never trap the UI.
+    uid = getattr(request.state, "user_id", "") or None
+    if uid:
+        invalidate_litert_cache(user_id=uid)
     await revoke_session(request.cookies.get(SESSION_COOKIE_NAME, ""))
     response.delete_cookie(SESSION_COOKIE_NAME, path="/")
     return {"ok": True}

@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from auth import current_user as _authed_uid
 from auth import require_admin
 from config import ENV_PATH, PROTECTED_SETTINGS, RESTART_REQUIRED_KEYS, SETTINGS_SCHEMA, get, get_llm_model_options
+from llm.payload import invalidate_litert_cache
 
 logger = logging.getLogger("piSynapse")
 
@@ -344,6 +345,13 @@ async def update_settings(body: SettingsUpdate, request: Request):
                         (value, user_id, key),
                     )
             await _commit_with_retry(db)
+
+    # A backend/model switch leaves piserve conversations behind that were
+    # created for the previous model. Other settings are already covered by
+    # the conversation fingerprint (system prompt / tools / sampler), so only
+    # these two keys need a global epoch bump.
+    if any(k in validated for k in ("LLM_BACKEND", "LLM_MODEL")):
+        invalidate_litert_cache()
 
     # Sync numeric config values into running process (avoids restart)
     from config import sync_config
