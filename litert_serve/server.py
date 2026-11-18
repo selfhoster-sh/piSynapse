@@ -228,14 +228,17 @@ def reload_engine() -> dict:
         except Exception as e:
             return {"ok": False, "error": f"config parse error: {e}"}
 
-        # Compare with current config
+        # Engine-affecting keys need a recreate; everything else (cache size,
+        # host, port, ...) is applied in place. thread_count/cache_dir were
+        # missing here, so editing them never took effect until a restart.
         engine_keys = ("model_path", "max_num_tokens", "speculative_decoding",
-                        "use_ringbuffers_local_attention", "enable_ynnpack")
-        changed = {k: (_cfg.get(k), new_cfg[k]) for k in engine_keys
-                   if _cfg.get(k) != new_cfg.get(k)}
-
-        if not changed and _cfg.get("model_id") == new_cfg.get("model_id"):
-            return {"ok": True, "changed": False, "message": "no engine-level changes"}
+                        "use_ringbuffers_local_attention", "enable_ynnpack",
+                        "thread_count", "cache_dir")
+        engine_changed = {k: (_cfg.get(k), new_cfg[k]) for k in engine_keys
+                          if _cfg.get(k) != new_cfg.get(k)}
+        config_changed = {k: (_cfg.get(k), new_cfg.get(k)) for k in new_cfg
+                          if k not in engine_keys and _cfg.get(k) != new_cfg.get(k)}
+        model_changed = _cfg.get("model_id") != new_cfg.get("model_id")
 
         # Wait for in-flight requests to drain
         LOG.info("reload: waiting for in-flight requests to drain...")
@@ -252,9 +255,12 @@ def reload_engine() -> dict:
                 _active_lock.release()
                 time.sleep(0.1)
                 _active_lock.acquire()
-        LOG.info("reload: all requests drained, swapping engine")
+        LOG.info("reload: all requests drained")
 
-        # Cached conversations belong to the old engine — close and drop them.
+        # Cached conversations belong to the old engine AND the old cache
+        # settings. Drop them on EVERY explicit reload — historically a
+        # config-only edit returned early and left stale conversations alive
+        # even when the operator had just turned the cache off.
         with Handler._conv_cache_lock:
             for _, victim in Handler._conv_cache.items():
                 try:
@@ -262,6 +268,19 @@ def reload_engine() -> dict:
                 except Exception:
                     LOG.warning("reload: failed to close cached conversation", exc_info=True)
             Handler._conv_cache.clear()
+
+        if not engine_changed and not model_changed:
+            # Config-only edit (e.g. conversation_cache_max 2 -> 0): apply it
+            # in place instead of paying for an engine recreate.
+            _cfg = new_cfg
+            Handler.model_id = new_cfg.get("model_id", Handler.model_id)
+            return {
+                "ok": True,
+                "changed": bool(config_changed),
+                "message": "config updated" if config_changed else "no changes",
+                "config": {k: new_cfg[k] for k in engine_keys},
+                "config_changed": sorted(config_changed),
+            }
 
         old_engine = Handler.engine
         try:

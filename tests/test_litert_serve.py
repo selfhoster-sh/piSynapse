@@ -248,3 +248,69 @@ def test_fingerprint_changes_with_sampler_and_generation_settings():
         **base, "messages": messages + [{"role": "user", "content": "more"}]
     })
 
+# -- hot reload: config-only edits must apply immediately --
+
+def _reload_cfg(tmp_path, monkeypatch, **overrides):
+    import json
+    import os
+    import litert_serve.server as srv
+
+    cfg = dict(srv.DEFAULT_CONFIG)
+    cfg["model_path"] = os.path.expanduser(cfg["model_path"])
+    cfg.update(overrides)
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(cfg))
+    monkeypatch.setattr(srv, "_config_path", path)
+    monkeypatch.setattr(srv, "_cfg", dict(cfg))
+    monkeypatch.setattr(srv.Handler, "engine", getattr(srv.Handler, "engine", None), raising=False)
+    return srv, cfg, path
+
+
+def test_reload_applies_cache_only_config_and_clears_cache(tmp_path, monkeypatch):
+    import json
+
+    srv, cfg, path = _reload_cfg(tmp_path, monkeypatch, conversation_cache_max=2)
+    srv.Handler._conv_cache.clear()
+    stale = _fake_conv("stale")
+    srv.Handler._conv_cache["u:s|old"] = stale
+
+    def _no_engine(*a, **k):
+        raise AssertionError("config-only reload must not recreate the engine")
+
+    monkeypatch.setattr(srv, "_create_engine", _no_engine)
+    cfg["conversation_cache_max"] = 0
+    path.write_text(json.dumps(cfg))
+
+    result = srv.reload_engine()
+    assert result["ok"] is True
+    assert result["changed"] is True
+    assert result["config_changed"] == ["conversation_cache_max"]
+    assert srv._cfg["conversation_cache_max"] == 0
+    assert srv.Handler._conv_cache == {}
+    assert stale.closed is True
+
+
+def test_reload_treats_thread_count_as_engine_change(tmp_path, monkeypatch):
+    import json
+    import types
+
+    srv, cfg, path = _reload_cfg(tmp_path, monkeypatch)
+    calls = []
+    srv.Handler.engine = types.SimpleNamespace(close=lambda: calls.append("old-closed"))
+    fake_engine = types.SimpleNamespace(close=lambda: None)
+
+    def _fake_create(new_cfg):
+        calls.append(new_cfg["thread_count"])
+        return fake_engine
+
+    monkeypatch.setattr(srv, "_create_engine", _fake_create)
+    cfg["thread_count"] = 8
+    path.write_text(json.dumps(cfg))
+
+    result = srv.reload_engine()
+    assert result["ok"] is True
+    assert result["changed"] is True
+    assert calls[0] == 8
+    assert "old-closed" in calls
+    assert srv._cfg["thread_count"] == 8
+
