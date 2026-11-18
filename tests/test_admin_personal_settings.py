@@ -25,7 +25,12 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv("DEFAULT_CITY", "Ankara")
     monkeypatch.setenv("UI_LANGUAGE", "en")
     monkeypatch.setenv("LLM_MODEL", "gemma4-e2b")
+    # Host .env may pin different engines — make the global fallback explicit.
+    monkeypatch.setenv("STT_ENGINE", "whisper")
+    monkeypatch.setenv("TTS_ENGINE", "piper")
     monkeypatch.setattr(config_module, "DEFAULT_CITY", "Ankara")
+    monkeypatch.setattr(config_module, "STT_ENGINE", "whisper")
+    monkeypatch.setattr(config_module, "TTS_ENGINE", "piper")
     app = FastAPI()
     app.middleware("http")(mainmod.security_middleware)
     from routers.config import router as config_router
@@ -104,9 +109,11 @@ def test_config_bootstrap_is_personal(api):
 def test_config_bootstrap_direct_call_stays_global(api, monkeypatch):
     import routers.config as rc
 
-    monkeypatch.setenv("ASSISTANT_USER", "GlobalName")
-    monkeypatch.setenv("DEFAULT_CITY", "Ankara")
-    config_module.sync_config()
+    # Patch module attrs directly: sync_config() would re-read the whole host
+    # .env and permanently mutate unrelated globals (e.g. UI_LANGUAGE), which
+    # leaks into later tests.
+    monkeypatch.setattr(config_module, "ASSISTANT_USER", "GlobalName")
+    monkeypatch.setattr(config_module, "DEFAULT_CITY", "Ankara")
     result = asyncio.run(rc.get_config())
     assert result["username"] == "GlobalName"
     assert result["default_city"] == "Ankara"

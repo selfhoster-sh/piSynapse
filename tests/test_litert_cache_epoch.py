@@ -118,6 +118,9 @@ def test_backend_or_model_change_invalidates_globally(monkeypatch, tmp_path):
     monkeypatch.setattr(rconfig, "get_llm_model_options", _options)
     monkeypatch.setattr(rconfig, "invalidate_litert_cache", lambda: seen.append(True))
     monkeypatch.setattr(cfg, "probe_backend", lambda b: (True, ""))
+    # update_settings ends with sync_config(), which would re-read the host .env
+    # and permanently mutate unrelated module attrs (UI_LANGUAGE etc.).
+    monkeypatch.setattr(cfg, "sync_config", lambda: None)
     monkeypatch.setattr(rconfig, "ENV_PATH", tmp_path / ".env")
     (tmp_path / ".env").write_text("LLM_BACKEND=litert\nLLM_MODEL=gemma4-e2b\n")
     monkeypatch.setenv("LLM_BACKEND", "litert")

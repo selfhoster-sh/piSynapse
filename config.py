@@ -200,7 +200,11 @@ SUMMARY_BATCH_SIZE = _safe_int("SUMMARY_BATCH_SIZE", 5)
 SUMMARY_EARLY_TRIGGER = _safe_int("SUMMARY_EARLY_TRIGGER", 6)
 INTENT_LLM_FALLBACK = os.getenv("INTENT_LLM_FALLBACK", "off")
 
-# -- Memory --
+# -- Memory / identity --
+# ASSISTANT_USER must exist as a module attribute: get("ASSISTANT_USER") reads
+# module attrs dynamically, and without this line the display name silently
+# fell back to "" at boot (DEFAULT_USER alone was not enough).
+ASSISTANT_USER = os.getenv("ASSISTANT_USER", "")
 DEFAULT_USER = os.getenv("ASSISTANT_USER", "default") or "default"
 MEMORY_SIMILARITY_THRESHOLD = _safe_float("MEMORY_SIMILARITY_THRESHOLD", 0.68)
 # Cosine threshold for the corpus-feeder "conflict" check: when a confirmed/
