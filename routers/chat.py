@@ -763,13 +763,14 @@ async def create_session(req: RenameRequest | None = None, request: Request = No
     user_id = _uid(request)
     session_id = str(uuid.uuid4())[:12]
     name = (req.name.strip()[:100] if req and req.name else "New Chat") or "New Chat"
-    from db import get_db
+    from db import _write_lock, get_db
     db = await get_db()
-    await db.execute(
-        "INSERT OR IGNORE INTO sessions (id, name, created_at, last_active, user_id) VALUES (?, ?, datetime('now'), datetime('now'), ?)",
-        (session_id, name, user_id),
-    )
-    await _commit_with_retry(db)
+    async with _write_lock():
+        await db.execute(
+            "INSERT OR IGNORE INTO sessions (id, name, created_at, last_active, user_id) VALUES (?, ?, datetime('now'), datetime('now'), ?)",
+            (session_id, name, user_id),
+        )
+        await _commit_with_retry(db)
     return {"ok": True, "session_id": session_id, "name": name}
 
 
