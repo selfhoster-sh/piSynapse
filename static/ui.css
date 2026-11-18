@@ -60,11 +60,14 @@ body.amoled{
   --shadow-md:0 4px 12px rgba(0,0,0,.55); --shadow-lg:0 12px 40px rgba(0,0,0,.7);
 }
 /* Light mode: full day palette. Accent themes only recolor accents/glows,
-   so they compose with all three modes. */
+   so they compose with all three modes.
+   Contrast (WCAG AA) on --bg #e2e5eb: text 13.3, text2 6.1, text3 4.7,
+   text4 3.4. text4 sits at the large/decorative threshold — it is only used
+   for timestamps and rails, never body copy. */
 body.theme-light{
   --bg:#e2e5eb; --surface:#e9ebf1; --surface2:#dde1e9; --surface3:#cfd4e0;
-  --border:#d3d7e3; --text:#1b1d24; --text1:#0e1015; --text2:#4d5266; --text3:#6b7089;
-  --text4:#8b90a5; --user-bg:#e2e5ed; --danger:#c73333; --success:#178a45; --warning:#a15c07;
+  --border:#d3d7e3; --text:#1b1d24; --text1:#0e1015; --text2:#4a4f63; --text3:#5d627a;
+  --text4:#787d93; --user-bg:#e2e5ed; --danger:#c73333; --success:#178a45; --warning:#a15c07;
   --chip-work:#2b6fd4; --chip-habit:#7a4fe0; --chip-general:#5c5c72;
   --btn-primary:#1b1d24; --row-hover:#dde1ea;
   --shadow-sm:0 1px 3px rgba(30,35,60,.10);
@@ -72,7 +75,8 @@ body.theme-light{
   --shadow-lg:0 12px 40px rgba(30,35,60,.18);
 }
 html,body{height:100%;height:100svh;overflow:hidden;padding:0;margin:0}
-body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif,
+  'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji';
   background:var(--bg);color:var(--text);display:flex;font-size:16px;line-height:1.6;
   -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;height:100%;
   font-feature-settings:'cv02','cv03','cv04','cv11';
@@ -145,7 +149,7 @@ body.font-system{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,
 .sess-item:active{transform:scale(.985);background:var(--row-hover);border-color:rgba(255,255,255,.08)}
 /* The rest of the sidebar chrome gets a quick tap shrink too */
 .icon-btn:active,.mem-btn:active,.settings-btn:active,#search-toggle:active,#compact-toggle:active{transform:scale(.93)}
-.sess-item.active{background:var(--accent-d);border-color:rgba(124,108,240,.25);
+.sess-item.active{background:var(--accent-d);border-color:color-mix(in srgb,var(--accent) 25%,transparent);
   box-shadow:inset 3px 0 0 var(--accent)}
 .sess-item.active .sess-name{color:var(--accent);font-weight:600}
 .sess-item.long-press{background:var(--surface3);border-color:rgba(224,85,85,.18);box-shadow:inset 3px 0 0 var(--danger)}
@@ -706,171 +710,7 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .modal-confirm.danger{background:var(--danger);color:#141419}@media (hover:hover){
 .modal-confirm.danger:hover:not(:focus){background:#ef6464;box-shadow:0 4px 12px rgba(224,85,85,.2)}}
 
-/* ── Settings Modal ────────────────────────────────────────────────────────── */
-#settings-modal{position:fixed;inset:0;z-index:200;display:none;
-  align-items:center;justify-content:center;padding:20px}
-#settings-modal.open{display:flex}
-.settings-box{position:relative;background:var(--surface);border:1px solid var(--border);
-  border-radius:20px;max-width:760px;width:100%;max-height:85vh;display:flex;
-  flex-direction:column;overflow:hidden;box-shadow:var(--shadow-lg);animation:modalIn .12s ease-out}
-.settings-title{flex-shrink:0;font-size:18px;font-weight:700;color:var(--text);
-  display:flex;align-items:center;gap:10px;padding:22px 24px 14px;border-bottom:1px solid var(--border)}
-.settings-title svg{color:var(--accent)}
-.settings-body{flex:1;min-height:0;overflow-y:auto;padding:18px 24px 8px;contain:content}
-body.settings-open .setting-input{backdrop-filter:none;-webkit-backdrop-filter:none}
-body.glass-mode.settings-open .modal-backdrop,
-body.glass-mode.settings-open .settings-box,
-body.glass-mode.settings-open .settings-appearance{backdrop-filter:none;-webkit-backdrop-filter:none}
-body.glass-mode.settings-open .modal-backdrop{background:rgba(5,5,9,.85)}
-/* Glass + open settings: solidify the modal itself — translucent surfaces
-   over scrolling text behind is what made rows unreadable. --bg is solid in
-   every mode, so this stays theme-correct (dark/light/AMOLED). */
-body.glass-mode.settings-open .settings-box{background:var(--bg)}
-body.glass-mode.settings-open .sel-menu{background:var(--bg)}
-/* Light-mode glass: dark smudges don't work on day surfaces — rebuild the
-   tints from white/translucent light instead of near-black. */
-body.theme-light.glass-mode{
-  --surface:color-mix(in srgb, var(--accent) 6%, rgba(255,255,255,.66));
-  --surface2:color-mix(in srgb, var(--accent) 5%, rgba(255,255,255,.58));
-  --surface3:color-mix(in srgb, var(--accent) 4%, rgba(244,245,247,.62));
-  --border:color-mix(in srgb, var(--accent) 18%, rgba(30,35,60,.16));
-  --user-bg:color-mix(in srgb, var(--accent) 7%, rgba(255,255,255,.62));
-  --row-hover:color-mix(in srgb, var(--accent) 10%, rgba(30,35,60,.07));
-}
-body.theme-light.glass-mode .modal-backdrop{background:rgba(40,45,65,.45)}
-/* NOTE: a liquid-glass refraction prototype (SVG displacement) was tried and
-   removed — it read as crumpled paper and cost too much GPU for this app.
-   The frosted + specular treatment below is the keeper. */
-/* Fluid-glass speculars: static inset highlights sell the glass without any
-   per-frame cost (no animation, no extra blur passes). */
-body.glass-mode .settings-box, body.glass-mode .modal-box, body.glass-mode .ob-box{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), var(--shadow-lg);
-}
-body.theme-light.glass-mode .settings-box, body.theme-light.glass-mode .modal-box,
-body.theme-light.glass-mode .ob-box{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), var(--shadow-lg);
-}
-.settings-body::-webkit-scrollbar{width:9px}
-.settings-body::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:99px;
-  border:2px solid transparent;background-clip:content-box}
-.settings-body::-webkit-scrollbar-track{background:transparent}
-.settings-actions{flex-shrink:0;display:flex;justify-content:flex-end;gap:10px;
-  padding:14px 24px;border-top:1px solid var(--border)}
-.settings-restart-notice{font-size:12px;color:var(--text3);padding:10px 14px;
-  background:rgba(224,165,50,.08);border:1px solid rgba(224,165,50,.2);border-radius:10px;
-  margin-bottom:16px;display:none}
-.settings-section{margin-bottom:20px}
-.settings-section-title{font-size:11px;font-weight:700;text-transform:uppercase;
-  letter-spacing:.06em;color:var(--text4);margin-bottom:10px;padding:0 2px;
-  display:flex;align-items:center;gap:8px}
-.settings-section-title::after{content:'';flex:1;height:1px;background:var(--border)}
-.settings-section-inner{display:flex;flex-direction:column;gap:14px}
-.setting-item{background:var(--surface2);border:1px solid var(--border);
-  border-radius:var(--r-sm);padding:10px 14px;transition:border-color .2s}@media (hover:hover){
-.setting-item:hover:not(:focus){border-color:var(--text4)}}
-.setting-label{font-size:12px;font-weight:600;color:var(--text2);margin-bottom:6px;
-  display:flex;justify-content:space-between;align-items:center}
-.setting-label .val-display{font-size:11px;color:var(--accent);font-weight:700;
-  background:var(--accent-d);padding:2px 8px;border-radius:6px}
-.setting-input{width:100%;background:var(--surface);border:1px solid var(--border);
-  border-radius:var(--r-sm);color:var(--text);font-size:13px;font-family:inherit;
-  transition:border-color .2s;outline:none}
-.setting-input:focus{border-color:var(--accent)}
-.setting-input[type=text]{padding:8px 10px}
-.setting-input[type=select],select.setting-input{padding:8px 10px;cursor:pointer}
-.setting-input[type=range]{padding:0;height:4px;-webkit-appearance:none;appearance:none;
-  background:var(--surface3);border:none;border-radius:2px;cursor:pointer;margin:8px 0}
-.setting-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
-  width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;
-  box-shadow:0 0 8px var(--accent-d);transition:box-shadow .2s}@media (hover:hover){
-.setting-input[type=range]::-webkit-slider-thumb:hover:not(:focus){box-shadow:0 0 14px var(--accent-d)}}
-.setting-hint{font-size:11px;color:var(--text4);margin-top:4px}
-.setting-desc{font-size:11px;color:var(--text4);margin-top:4px;line-height:1.4}
-.info-btn{flex-shrink:0;width:20px;height:20px;border-radius:50%;border:1px solid var(--border);
-  background:var(--surface3);color:var(--text3);font-size:11px;font-weight:700;cursor:pointer;
-  display:inline-flex;align-items:center;justify-content:center;transition:all .2s;padding:0}@media (hover:hover){
-.info-btn:hover:not(:focus){color:var(--accent);border-color:var(--accent)}}
-.info-btn.on{color:var(--accent);border-color:var(--accent)}
-.setting-label .label-wrap{display:flex;align-items:center;gap:8px;min-width:0}
-.setting-label .label-wrap .info-btn{margin-left:2px}
-.adv-toggle{cursor:pointer;user-select:none}@media (hover:hover){
-.adv-toggle:hover:not(:focus){color:var(--text2)}}
-.adv-toggle .adv-chev{display:inline-block;transition:transform .2s;font-size:10px}
-.adv-toggle.open .adv-chev{transform:rotate(90deg)}
-.settings-appearance{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;
-  padding:14px 16px;background:var(--surface2);border:1px solid var(--border);
-  border-radius:12px}
-.settings-appearance .appearance-group{flex:1;min-width:140px}
-.settings-appearance .appearance-group label{display:block;font-size:11px;font-weight:700;
-  text-transform:uppercase;letter-spacing:.05em;color:var(--text4);margin-bottom:6px}
-.theme-grid{display:flex;gap:6px;flex-wrap:wrap}
-.theme-swatch{width:28px;height:28px;border-radius:8px;border:2px solid transparent;
-  cursor:pointer;transition:all .2s;position:relative;display:flex;align-items:center;justify-content:center}@media (hover:hover){
-.theme-swatch:hover:not(:focus){transform:scale(1.15)}}
-.theme-swatch.active{border-color:var(--text);box-shadow:0 0 0 2px var(--bg),0 0 0 3px currentColor}
-.theme-swatch::after{content:'';width:12px;height:12px;border-radius:50%;background:currentColor}
-.lang-select{width:100%;padding:6px 10px;background:var(--surface);border:1px solid var(--border);
-  border-radius:var(--r-sm);color:var(--text);font-size:13px;font-family:inherit;cursor:pointer}
-/* Sticky category rail (desktop only). Mobile keeps the plain stacked layout:
-   UI-vs-backend split is about resilience, chips are about navigation depth. */
-#settings-chips{flex-shrink:0;display:none;gap:6px;padding:12px 24px 2px;overflow-x:auto}
-@media (pointer:fine) and (min-width:700px){ #settings-chips{display:flex} }
-#settings-chips.min{display:none!important}
-.settings-tabs{display:flex;gap:4px;padding:12px 24px 0;border-bottom:1px solid var(--surface2)}
-.set-tab{flex:0 0 auto;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:600;color:var(--text3);cursor:pointer;letter-spacing:.2px}
-.set-tab:hover{color:var(--text1)}
-.set-tab.active{background:var(--surface2);border-color:var(--surface3);color:var(--accent)}
-#settings-pane-server{padding-top:4px}
-.set-chip{flex:none;padding:5px 12px;border-radius:999px;border:1px solid var(--border);
-  background:var(--surface2);color:var(--text3);font-size:12px;font-weight:600;cursor:pointer;
-  transition:all .15s;white-space:nowrap}
-.set-chip:hover:not(:focus){color:var(--text);border-color:var(--text4)}
-.set-chip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.set-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
-.settings-appearance,.settings-section{scroll-margin-top:8px}
-.settings-appearance .appearance-group .minimal-desc{font-size:11px;color:var(--text4);margin-top:4px;line-height:1.4;font-weight:400;text-transform:none;letter-spacing:0}
-.settings-save{padding:10px 24px;background:var(--accent);border:none;border-radius:10px;
-  color:#141419;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .2s}@media (hover:hover){
-.settings-save:hover:not(:focus){background:var(--accent-h);transform:translateY(-1px)}}
-.settings-save:disabled{opacity:.45;cursor:default;transform:none}
-.settings-search-row{padding:0 16px 10px}
-.settings-search-row .setting-input{width:100%;padding:11px 14px;font-size:14px}
-.settings-dirty{font-size:12px;color:var(--accent);margin-right:auto}
-.settings-empty{padding:18px;text-align:center;color:var(--text3);font-size:13px}
-.settings-readonly{padding:10px 14px;margin-bottom:6px;border:1px dashed var(--border);border-radius:10px;font-size:12.5px;color:var(--text2);background:var(--surface2)}
-.sel-btn:disabled{opacity:.55;cursor:default}
-.setting-item input:disabled,.setting-item select:disabled,.setting-item textarea:disabled{opacity:.6;cursor:default}
-/* Consistent breathing room: sections stack with rhythm, items breathe,
-   action buttons never touch each other. */
-.settings-section{margin-bottom:20px}
-.setting-item{margin-bottom:2px}
-#admin-users-list,#admin-review-list{max-height:260px;overflow-y:auto}
-#admin-users-list > div,#admin-review-list > div{padding:7px 0}
-/* Two-pane settings: nav rail + one visible page (sector standard).
-   Search mode stacks every page and hides the rail. */
-.settings-layout{display:flex;min-height:0;flex:1;overflow:hidden}
-/* Paged mode owns the scroll chain: body flexes, layout fills, main scrolls.
-   (Native keeps the legacy scrolling body — class only set with the rail.) */
-.settings-body.paged{display:flex;flex-direction:column;overflow:hidden}
-.settings-tabs[hidden]{display:none!important}
-#settings-chips:empty{display:none}
-.settings-nav{width:196px;flex-shrink:0;min-height:0;overflow-y:auto;padding:4px 0 12px 2px;display:flex;flex-direction:column;gap:2px}
-.set-nav-btn{border:none;background:transparent;color:var(--text2);font:inherit;font-size:13.5px;font-weight:600;text-align:left;padding:9px 12px;border-radius:9px;cursor:pointer;white-space:nowrap}
-.set-nav-btn:hover{background:var(--surface2);color:var(--text)}
-.set-nav-btn.active{background:var(--accent-d);color:var(--text)}
-.settings-main{flex:1;min-width:0;min-height:0;overflow-y:auto;padding:0 6px 16px 14px}
-.settings-page{display:none}
-.settings-page.active{display:block}
-.seg-row{display:flex;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:3px;gap:3px}
-.seg-btn{flex:1;border:none;background:transparent;color:var(--text2);font:inherit;font-size:13px;font-weight:600;padding:7px 4px;border-radius:7px;cursor:pointer}
-.seg-btn.active{background:var(--surface3);color:var(--text)}
-body.searching .settings-nav{display:none}
-body.searching .settings-page{display:block}
-@media (max-width:680px){
-  .settings-layout{flex-direction:column}
-  .settings-nav{width:100%;flex-direction:row;overflow-x:auto;padding:0 0 8px}
-  .settings-main{padding:0 2px 16px}
-}
+/* ── Settings styles moved to settings.css (v2 registry-driven screen) ─────── */
 
 /* ── Overlay & Toast ───────────────────────────────────────────────────────── */
 #overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);
@@ -918,8 +758,8 @@ body.searching .settings-page{display:block}
   .inline-think-btn{width:44px;height:44px}
   .think-split{height:44px}
   .tts-btn,.mem-btn,.w-start,.modal-cancel,.preview-remove{padding:11px;min-width:44px;min-height:44px}
-  .icon-btn,.settings-btn{padding:8px;width:30px;height:30px}
-  .icon-btn svg,.settings-btn svg,.tts-btn svg{width:14px;height:14px}
+  .icon-btn,.settings-btn{padding:8px;width:44px;height:44px}
+  .icon-btn svg,.settings-btn svg,.tts-btn svg{width:16px;height:16px}
   .mem-btn svg{width:17px;height:17px}
   .new-btn{min-height:40px;padding:0 12px}
   .new-btn svg{width:28px;height:28px}
