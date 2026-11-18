@@ -64,19 +64,33 @@ def _write_env_file(validated: dict[str, str]) -> None:
 
 
 @router.get("")
-async def get_config():
-    """Returns .env configurations needed by the UI on startup."""
+async def get_config(request: Request = None):
+    """Return UI bootstrap config, resolving personal keys per caller.
+
+    The old version read every value from global env, so a user's own
+    ASSISTANT_USER / DEFAULT_CITY / voice preferences were invisible here —
+    the username showed the admin's global value and the personal keys had
+    no runtime consumer outside the settings form. Backend/model keys stay
+    global. Direct in-process calls (no request) keep the global behaviour.
+    """
+    from db import effective_setting
+
+    uid = getattr(request.state, "user_id", None) if request is not None else None
+
+    async def personal(key: str, default: str) -> str:
+        return await effective_setting(uid, key, default)
+
     return {
         # Empty when unset — the UI falls back to a localized "You" label
         # instead of ever displaying a placeholder like "User"/"default".
-        "username": (get("ASSISTANT_USER") or "").strip(),
-        "default_city": get("DEFAULT_CITY", ""),
+        "username": (await personal("ASSISTANT_USER", "")).strip(),
+        "default_city": await personal("DEFAULT_CITY", ""),
         "model": get("LLM_MODEL", "gemma4-e2b"),
         "llm_backend": get("LLM_BACKEND", "litert"),
-        "stt_engine": get("STT_ENGINE", "whisper"),
-        "tts_engine": get("TTS_ENGINE", "piper"),
-        "auto_send_on_voice": get("AUTO_SEND_ON_VOICE", "off"),
-        "auto_tts_on_voice": get("AUTO_TTS_ON_VOICE", "off"),
+        "stt_engine": await personal("STT_ENGINE", "whisper"),
+        "tts_engine": await personal("TTS_ENGINE", "piper"),
+        "auto_send_on_voice": await personal("AUTO_SEND_ON_VOICE", "off"),
+        "auto_tts_on_voice": await personal("AUTO_TTS_ON_VOICE", "off"),
         "llm_title_enrichment": get("LLM_TITLE_ENRICHMENT", "on"),
     }
 

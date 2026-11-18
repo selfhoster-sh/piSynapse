@@ -563,6 +563,10 @@ def sync_config():
         ("REGISTRATION_OPEN", "REGISTRATION_OPEN"),
         ("UI_LANGUAGE", "UI_LANGUAGE"),
         ("DEFAULT_CITY", "DEFAULT_CITY"),
+        # Both names matter: DEFAULT_USER is the legacy user-id fallback,
+        # ASSISTANT_USER is the live display name read by get("ASSISTANT_USER").
+        # Without this line an admin username edit stayed stale in-process.
+        ("ASSISTANT_USER", "ASSISTANT_USER"),
         ("DEFAULT_USER", "ASSISTANT_USER"),
         ("MAIL_PROVIDER", "MAIL_PROVIDER"),
     ):

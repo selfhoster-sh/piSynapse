@@ -70,3 +70,44 @@ def test_regular_users_personal_value_does_not_leak_to_admin(api):
                    ).json()["DEFAULT_CITY"]["value"] == "Ankara"
     assert api.get("/config/settings", headers={"x-api-key": user_key}
                    ).json()["DEFAULT_CITY"]["value"] == "İzmir"
+
+# -- F5/F6: /config bootstrap must resolve personal keys by caller --
+
+def test_config_bootstrap_is_personal(api):
+    import routers.config as rc
+
+    _, alice = asyncio.run(dbmod.create_user("alice"))
+    _, bob = asyncio.run(dbmod.create_user("bob"))
+    assert api.put("/config/my-settings", json={"values": {
+        "ASSISTANT_USER": "Alice", "DEFAULT_CITY": "Bergama",
+        "STT_ENGINE": "gemma4", "TTS_ENGINE": "browser",
+        "AUTO_SEND_ON_VOICE": "on",
+    }}, headers={"x-api-key": alice}).status_code == 200
+    assert api.put("/config/my-settings", json={"values": {
+        "ASSISTANT_USER": "Bob", "DEFAULT_CITY": "İzmir",
+    }}, headers={"x-api-key": bob}).status_code == 200
+
+    a = api.get("/config", headers={"x-api-key": alice}).json()
+    b = api.get("/config", headers={"x-api-key": bob}).json()
+    assert a["username"] == "Alice"
+    assert a["default_city"] == "Bergama"
+    assert a["stt_engine"] == "gemma4"
+    assert a["tts_engine"] == "browser"
+    assert a["auto_send_on_voice"] == "on"
+    assert b["username"] == "Bob"
+    assert b["default_city"] == "İzmir"
+    assert b["stt_engine"] == "whisper"        # global fallback
+    # System keys are never personal.
+    assert a["model"] == b["model"] == "gemma4-e2b"
+
+
+def test_config_bootstrap_direct_call_stays_global(api, monkeypatch):
+    import routers.config as rc
+
+    monkeypatch.setenv("ASSISTANT_USER", "GlobalName")
+    monkeypatch.setenv("DEFAULT_CITY", "Ankara")
+    config_module.sync_config()
+    result = asyncio.run(rc.get_config())
+    assert result["username"] == "GlobalName"
+    assert result["default_city"] == "Ankara"
+
