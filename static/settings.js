@@ -88,6 +88,15 @@ const PS_KEY_MAP = {
   FEEDER_AUTO_INTERVAL_HOURS: ['advanced','Data'],
 };
 
+// F4: mirrors config.PERSONAL_KEYS. A native only-server client saves settings
+// locally (PATCH is intercepted by _nativeApiRoute), so ONLY these keys may be
+// pushed back to the server — system keys are admin-only and would 403.
+const PS_PERSONAL_KEYS = new Set([
+  'UI_LANGUAGE', 'ASSISTANT_USER', 'DEFAULT_CITY',
+  'STT_ENGINE', 'TTS_ENGINE', 'TTS_VOICE',
+  'AUTO_SEND_ON_VOICE', 'AUTO_TTS_ON_VOICE',
+]);
+
 // Owned elsewhere in the UI (language control in Appearance, thinking slider in
 // the composer) — shown nowhere in settings to avoid two sources of truth.
 const PS_HIDDEN_KEYS = new Set(['UI_LANGUAGE', 'LLM_REASONING_EFFORT']);
@@ -754,6 +763,21 @@ async function saveSettings(){
     }
     toast((err && err.detail) ? err.detail : t('connErr'), true);       // eslint-disable-line no-undef
     return;
+  }
+
+  // Native only-server: the PATCH above was intercepted and wrote only the
+  // phone's ConfigStore. Push personal keys to the server as well, otherwise
+  // server-side prompt/city/voice never sees the change (one-way settings).
+  if (_NATIVE && typeof _serverMode !== 'undefined' && _serverMode === 'only-server') {
+    const personal = {};
+    Object.keys(values).forEach(k => { if (PS_PERSONAL_KEYS.has(k)) personal[k] = values[k]; });
+    if (Object.keys(personal).length) {
+      try {
+        await api('PUT', '/config/my-settings', { values: personal });  // eslint-disable-line no-undef
+      } catch (e) {
+        toast(e.detail || t('connErr'), true);                            // eslint-disable-line no-undef
+      }
+    }
   }
 
   // Refresh runtime config so TTS/STT/model changes take effect immediately.
