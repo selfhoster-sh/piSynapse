@@ -28,6 +28,9 @@ module.exports = defineConfig({
     reuseExistingServer: false,
     env: {
       ...process.env,
+      // Hermetic: a host .env with API_KEY set shows the login overlay
+      // and blocks every settings click. Tests stub all API routes; boot keyless.
+      API_KEY: '',
       DB_PATH: path.join(os.tmpdir(), `pisynapse-ui-${process.pid}.db`),
     },
   },
