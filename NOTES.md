@@ -22,6 +22,15 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-11-19 — Aşama 2 non-stream parity research (step 1, no product code change)
+
+- **Scope:** research-first pass for the three deferred non-stream parity gaps (stream "safety net" parity). No runtime behavior changed; findings documented before implementation.
+- **Deliverable:** `docs/asama2-parity-research.md` — per-item current behavior (stream vs non-stream), Gemma 4/LiteRT-piServe constraints (thinking/`reasoning_effort` budgets, `finish_reason` normalization, tool-call leak/parse quirks), industry/common practice, and proposed/guarded directions with risks.
+- **Madde 3 (think-mode retry/leak recovery):** both paths already do a bounded think-mode retry on detected tool leak; parity gap is iteration scope (non-stream guards on `iteration == 0`, stream is round-conditioned without that explicit index guard). Assessment: keep bounded, prefer minimal/no-op unless targeted tests show clear benefit; clarify/align rule deliberately ("işe yarıyor" baseline noted).
+- **Madde 2 (truncation):** stream has narrow detection (`finish_reason==length` or dangling list-marker heuristic) and a one-shot retry that appends a note to the last tool message but does not anchor on partial assistant text (can re-truncate); non-stream only logs `length`. Primary signal is `finish_reason`/`done_reason=="length"` (piServe-normalized). Proposed: continuation-aware, bounded handling and explicit non-stream parity, validated on real truncation cases (single blind retry is insufficient).
+- **Madde 1 (overflow/shrink):** stream classifies overflow (excluding parse failures), shrinks tool messages >600 chars (uniform head cut) and retries once (also on empty-after-tool); non-stream has proactive trim only, no runtime overflow/empty recovery. Shrink+same-request is information-lossy/risky; proposed: information-preserving compaction and bounded fallback, then parity.
+- **Next:** implement per item as separate commits (3 → 2 → 1), each with targeted behavior tests, full `py_compile` + `pytest`, and "değişiklik sonrası model davranışı" observations documented.
+
 ## 2026-11-19 — Backend stability pass (P0/P1/P2) + settings redesign integration
 
 - **Scope:** 15 commits on top of `879de37` (pre-window base `7db28dc`, week window 2026-11-16..18). Full rollback was rejected: it would drop 15 net-live fixes + tests/docs and would NOT fix F3-F6 (they predate the base). Backup taken before any risky work.
