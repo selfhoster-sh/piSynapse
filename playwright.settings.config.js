@@ -31,6 +31,9 @@ module.exports = defineConfig({
       // Hermetic: a host .env with API_KEY set shows the login overlay
       // and blocks every settings click. Tests stub all API routes; boot keyless.
       API_KEY: '',
+      // Hermetic: static asset bursts must not 429 the boot server.
+      RATE_LIMIT_PUBLIC_RPM: '10000',
+      RATE_LIMIT_RPM: '10000',
       DB_PATH: path.join(os.tmpdir(), `pisynapse-ui-${process.pid}.db`),
     },
   },

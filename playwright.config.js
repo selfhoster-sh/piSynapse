@@ -36,6 +36,13 @@ module.exports = defineConfig({
       ...process.env,
       // Unique per run: fresh state, no cross-run bleed; the OS collects
       // tmp leftovers.
+      // Hermetic: a host .env with API_KEY set shows the login overlay
+      // and blocks the shell; all API routes are stubbed by the specs.
+      API_KEY: '',
+      // Static assets are not what these tests measure: ~7 assets/spec blow
+      // past the default 120 RPM public bucket and 429 the shell itself.
+      RATE_LIMIT_PUBLIC_RPM: '10000',
+      RATE_LIMIT_RPM: '10000',
       DB_PATH: path.join(os.tmpdir(), `pisynapse-e2e-${process.pid}.db`),
     },
   },

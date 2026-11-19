@@ -17,6 +17,13 @@ function json(route, obj, status = 200) {
  * @param {{auditId?: number|null, correctionError?: boolean, confirmError?: boolean, history?: object[]}} opts
  */
 async function installBackendStubs(page, opts = {}) {
+  // Boot as an onboarded, keyed client: without these the app opens the
+  // onboarding/login overlay and blocks every click in the shell (the
+  // historical 22-failure e2e debt). All API routes below are stubbed.
+  await page.addInitScript(() => {
+    localStorage.setItem('ps_onboarded', '1');
+    localStorage.setItem('ps_api_key', 'test-key');
+  });
   const auditId = opts.auditId === undefined ? 123 : opts.auditId;
   const sentCorrections = [];
   const sentConfirmations = [];
@@ -92,7 +99,10 @@ async function installBackendStubs(page, opts = {}) {
 }
 
 async function boot(page) {
-  await page.goto('/');
+  // Go straight to the shell. The '/' -> /static/ loader uses location.replace()
+  // to reach web.html; under Playwright that redirect intermittently loses the
+  // race with waitForSelector and leaves us staring at the spinner forever.
+  await page.goto('/static/web.html');
   await page.waitForSelector('#messages .welcome', { timeout: 15_000 });
 }
 
