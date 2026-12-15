@@ -290,6 +290,11 @@ async def chat_with_ollama_stream(
         # summary trigger via the done event).
         usage_acc: dict | None = None
         suppressing = False
+        # True once any content token of THIS round reached the client —
+        # the terminal suppressed path must not re-yield the full stripped
+        # text on top of an already-flushed prefix (duplication garble,
+        # field bug 2026-12-15: 'read_emailread_email(5)').
+        round_token_yielded = False
         escalate_now = False
 
         try:
@@ -397,12 +402,14 @@ async def chat_with_ollama_stream(
                             if not tool_calls_acc and (len(buf) >= EARLY_BUFFER_CHARS or done_reason):
                                 early_buf_flushed = True
                                 if buf:
+                                    round_token_yielded = True
                                     yield {"token": buf}
                                     buf = ""
                             elif tool_calls_acc:
                                 early_buf_flushed = True
                                 buf = ""
                         else:
+                            round_token_yielded = True
                             yield {"token": token}
 
                     if done_reason:
@@ -459,9 +466,14 @@ async def chat_with_ollama_stream(
             logger.warning(f"Model stopped early (done_reason='length'). Consider raising LLM_NUM_CTX (currently {get('LLM_NUM_CTX', DEFAULT_LLM_NUM_CTX)}).")
 
         if not escalate_now and intent_no_tools and hint_armed and not think and not tools_escalated \
+                and not truncation_retried and not final_nudge_used \
                 and (_check_tool_leak(full_text) or _wants_tools_hint(full_text)):
             # Round ended with a tool-signal we could not cut early —
-            # escalate through the same path below.
+            # escalate through the same path below. Gated on hint_armed
+            # (the user's own text matched a tool domain): an ungated leak
+            # escalation would re-open the A1 injection gadget, where
+            # external content quoting a call gets tools attached and the
+            # model executes it on the redo round.
             escalate_now = True
 
         if escalate_now:
@@ -559,9 +571,17 @@ async def chat_with_ollama_stream(
 
                 if suppressing and full_text:
                     stripped = strip_tool_leaks(full_text)
-                    if stripped.strip():
+                    if stripped.strip() and not round_token_yielded:
                         logger.warning(f"No tool call found after suppression, yielding raw text: {full_text[:120]}...")
                         yield {"token": stripped}
+                    elif stripped.strip():
+                        # Tokens already reached the client before the leak
+                        # pattern completed — re-yielding the full stripped
+                        # text duplicates the flushed prefix garbled
+                        # ('read_emailread_email(5)', field bug 2026-12-15).
+                        # The visible prefix stands; the suppressed tail is
+                        # almost always tool-syntax garbage anyway.
+                        logger.warning("Suppressed round already flushed tokens — skipping stripped re-yield (would duplicate)")
                     else:
                         # Nothing survived stripping: the model emitted
                         # nothing but tool-call patterns. Same contract as

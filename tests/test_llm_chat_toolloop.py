@@ -213,3 +213,50 @@ def test_think_retry_fires_on_later_round_leak(monkeypatch, backend):
     assert calls == [(False, 0), (False, 1), (True, 1), (False, 2)]
     assert executed == ["list_notes", "search_notes"]
     assert result["reply"] == "İşte notların."
+
+
+@pytest.mark.parametrize("backend", ["litert", "ollama"])
+def test_pure_chat_read_action_arms_hint_and_escalates(monkeypatch, backend):
+    """Field bug 2026-12-15 (non-stream twin): in a pure-chat round (tools
+    disabled, hint not armed) a leaked tool-call pattern must escalate to a
+    tooled redo instead of returning simulated call text / dying empty.
+    The leaked text itself never executes.
+    """
+    seen_use_tools = []
+    executed = []
+
+    async def fake_req(msgs, *, use_think=False, use_tools=True, tool_list=None,
+                       reasoning_effort=None, session_cache_key=None):
+        seen_use_tools.append(use_tools)
+        if use_tools is False:
+            # Pure-chat round: model simulates the call in plain text.
+            return ({"done_reason": "stop"},
+                    {"content": "read_email(5) çağırıyorum, bekleyin.",
+                     "tool_calls": []},
+                    None)
+        if not any(m.get("role") == "tool" for m in msgs):
+            return _tool_round(_tc("read_email", '{"message_id": "5"}', cid="c9"))
+        return _text_round("Mozilla e-postasının tam metni özeti.")
+
+    async def fake_tool(name, params, context=None):
+        executed.append((name, params))
+        return "MOZILLA TAM METİN", None
+
+    async def fake_verify(*a, **k):
+        return (None, "verified")
+
+    monkeypatch.setattr(config, "LLM_BACKEND", backend)
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "mozilladan gelenin tümünü oku"}],
+        intent="question", tool_group=None,
+    ))
+
+    assert seen_use_tools[0] is False
+    assert all(seen_use_tools[1:])  # escalated rounds offer tools
+    assert executed == [("read_email", {"message_id": "5"})]
+    assert result["reply"] == "Mozilla e-postasının tam metni özeti."
+    assert "read_email(" not in result["reply"]

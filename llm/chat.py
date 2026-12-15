@@ -354,10 +354,15 @@ async def chat_with_ollama(
 
         if not tool_calls:
             if (hint_armed and not tools_escalated and not think
+                    and not truncation_retried
                     and (_check_tool_leak(raw_content) or _wants_tools_hint(raw_content)
                          or _bare_tool_name(raw_content))):
                 # Mid-loop hatch: non-stream twin of the stream escalate path.
                 # Redo this round with the smallest sufficient toolset.
+                # Gated on hint_armed (user's own text matched a tool
+                # domain): an ungated leak escalation would re-open the A1
+                # injection gadget — external content quoting a call must
+                # never get tools attached on the model's say-so.
                 tools_escalated = True
                 use_tools = True
                 # The injected hint says "you have NO tools" — now false, and

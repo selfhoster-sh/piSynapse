@@ -557,19 +557,40 @@ def _chip_clarify_question(tool_group: str, message: str) -> str | None:
     return q_tr if tr_chars else q_en
 
 
+# Read/display action verbs (field bug 2026-12-15): "mozilladan gelenin
+# tümünü oku" matched NO keyword group (bare "oku" is in no list; "gelenin"
+# is not "gelen kutusu"), so the pure-chat gate stayed closed, the model
+# simulated read_email in plain text, and the turn died on the empty
+# fallback. Arming the hint only injects the TOOL_NEEDED escape verb;
+# escalation still requires the model to actually emit the marker or a
+# leaked call — false arms cost one prompt line, never an execution.
+_READ_ACTION_RE = re.compile(
+    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyabilir|okuyabilirsin|"
+    r"göster|listele|getir|aç|read|show|open|list)\b"
+    r"|\boku(?:r|ma|yun|yalım|yayım|yabilir)?\b",
+    re.IGNORECASE,
+)
+
+
 def should_arm_tool_hint(user_text: str) -> bool:
     """Shared pure-chat gate (stream + non-stream parity).
 
-    True only when the message actually touches a tool domain (keyword hit).
-    Pure-chat turns get no hint, so small models are never pushed into
-    spurious TOOL_NEEDED escalations.
+    True only when the message actually touches a tool domain (keyword hit)
+    or is a read/display action ("... oku", "read it", "show me") that
+    needs an item the model cannot reach without tools (field bug
+    2026-12-15). Pure-chat turns get no hint, so small models are never
+    pushed into spurious TOOL_NEEDED escalations.
     """
+    if not user_text:
+        return False
+    if _READ_ACTION_RE.search(user_text):
+        return True
     try:
         from llm.intent import _hit_groups
     except Exception:
         return False
     try:
-        return bool(user_text and _hit_groups(user_text))
+        return bool(_hit_groups(user_text))
     except Exception:
         return False
 
