@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — Tool-execution architecture decision (litert ATC evaluated → rejected; Ollama has no server-side execution)
+
+- Question (user): could we adopt litert-lm's native tool mechanism (automatic tool calling) while keeping the Ollama path, and which is preferable for efficiency?
+- **litert-lm:** has native ATC (`create_conversation(automatic_tool_calling=True)` + `Tool.execute()`, plus an `approve_tool_call` hook). Hybrid adoption would need a piServe→app HTTP callback protocol (new internal contract — approval-gated), would move or duplicate the safety nets (dedup caps, allowed_names rejection, run_verification audit, abort, confirm cards), and would break the CONFIRM_TOOLS UX (`approve_tool_call` returns a bool — it cannot pause a turn, show a preview card, and resume after human confirmation).
+- **Efficiency:** the dominant cost is model generation (Pi e2b: 25-27 s/turn measured); our localhost hops are ~1-5 ms per round; KV-cache warmth is already provided by piServe's conversation cache. ATC would buy ≈0.01% while costing UX/safety/parity. Decision: **the manual client-side tool loop stays canonical** for both backends; litert contributes structured tool_call emission + LL_GUIDANCE constrained decoding only.
+- **Ollama (verified against current docs, 2026-12):** there is NO server-side execution — "Ollama executes nothing": the engine renders tool schemas, parses `message.tool_calls`, and accepts role:tool result messages (native `/api/chat` matches by `tool_name` — exactly the shape our bridge sends; the OpenAI-compatible endpoint instead uses `tool_call_id`, which we do not use). Ollama's own "agent loop" doc example is a client-side while-loop identical in shape to ours. The loop design is therefore not a litert-specific workaround — it is the only execution model on Ollama, hence canonical across backends.
+- Risk-profile note: Ollama tool schemas are ADVISORY (no constrained decoding — malformed/leaked calls likelier, so the parse/leak-recovery nets matter most there); piServe applies LL_GUIDANCE constrained decoding on tool rounds.
+
 ## 2026-12-15 — piServe tool-result fix for litert-lm >= 0.20 (pre-upgrade blocker, found by laptop real-stack testing)
 
 - **Found by smoke (laptop: piServe + e4b + litert-lm 0.20.1):** a `role:"tool"` message with plain-string content is silently DROPPED by litert-lm >= 0.20 — the model answered "no emails found" right after a `search_emails` result. Direct engine probe (variants A/B): plain string → model ignores the result; canonical `{"type":"tool_response","name":...,"response":...}` content block → model uses it. 0.19.x (the Pi's engine) accepted the plain string, so this is a 0.20 wire-format change, not an old bug.
