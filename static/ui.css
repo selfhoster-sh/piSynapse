@@ -318,40 +318,41 @@ body:not(.glass-mode) .sb-footer{border-top-color:rgba(255,255,255,.09)}
 
 #topbar{height:calc(56px + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);padding-right:20px;padding-left:20px;
   padding-bottom:0;display:flex;align-items:center;justify-content:space-between;
-  border-bottom:1px solid var(--border);flex-shrink:0;
-  background:rgba(10,10,15,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--md-sys-color-outline-variant);flex-shrink:0;
+  background:color-mix(in srgb,var(--md-sys-color-surface-container-low) 92%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none;
   position:absolute;top:0;width:100%;z-index:20;box-sizing:border-box}
 
-#logo-btn{background:transparent;border:none;cursor:pointer;padding:6px;border-radius:10px;
-  display:flex;align-items:center;margin-right:8px;transition:background .2s;outline:none}
-.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent),var(--accent-h));
-  border-radius:10px;display:flex;align-items:center;justify-content:center;
-  color:#000;flex-shrink:0;box-shadow:0 2px 10px var(--accent-d);
-  transition:transform .4s cubic-bezier(.34,1.56,.64,1),box-shadow .25s,filter .25s}@media (hover:hover){
-#logo-btn:hover .logo-icon{transform:scale(1.15) rotate(10deg);
-  box-shadow:0 0 18px var(--accent);filter:brightness(1.12)}}
-@media (hover:none){#logo-btn:active .logo-icon{transform:scale(1.15) rotate(10deg);
-  box-shadow:0 0 18px var(--accent);filter:brightness(1.12)}}
+#logo-btn{background:transparent;border:none;cursor:pointer;padding:6px;border-radius:var(--md-shape-md);
+  display:flex;align-items:center;margin-right:8px;transition:background var(--md-motion-fast) var(--md-motion-easing-standard);outline:none}
+/* Menu-toggle logo plate: tonal primary-container (the two-dots mark), no
+   gradient, no shadow — the Expressive playfulness lives in the spring
+   hover/press rotation, spatial-eased. */
+.logo-icon{width:32px;height:32px;background:var(--md-sys-color-primary-container);
+  border-radius:var(--md-shape-md);display:flex;align-items:center;justify-content:center;
+  color:var(--md-sys-color-on-primary-container);flex-shrink:0;
+  transition:transform var(--md-motion-slow) var(--md-motion-easing-spatial),filter var(--md-motion-fast) var(--md-motion-easing-standard)}@media (hover:hover){
+#logo-btn:hover .logo-icon{transform:scale(1.15) rotate(10deg);filter:brightness(1.08)}}
+@media (hover:none){#logo-btn:active .logo-icon{transform:scale(1.15) rotate(10deg);filter:brightness(1.08)}}
 #logo-btn.btn-press .logo-icon{transform:scale(.88);filter:brightness(.85);transition-duration:.06s}
 
-#sess-title{flex:1;font-size:14px;font-weight:600;color:var(--text2);
+#sess-title{flex:1;font-size:var(--md-typescale-title-s-size);line-height:var(--md-typescale-title-s-lh);font-weight:var(--md-typescale-weight-medium);color:var(--md-sys-color-on-surface-variant);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-#srv-status{margin-right:2px;display:flex;align-items:center;padding:6px 8px;border-radius:10px;transition:background .15s}
-#srv-status:hover{background:color-mix(in srgb, var(--text3) 12%, transparent)}
-#srv-dot{width:9px;height:9px;border-radius:50%;background:var(--text4);transition:background .25s;box-shadow:0 0 0 0 rgba(0,0,0,.3)}
-#srv-status.online #srv-dot{background:#34c759;box-shadow:0 0 6px rgba(52,199,89,.45)}
-#srv-status.local #srv-dot{background:#f0943a;box-shadow:0 0 6px rgba(240,148,58,.4)}
-#srv-status.offline #srv-dot{background:#ff3b30;box-shadow:0 0 6px rgba(255,59,48,.35)}
+#srv-status{margin-right:2px;display:flex;align-items:center;padding:6px 8px;border-radius:var(--md-shape-sm);transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
+#srv-status:hover{background:var(--md-state-hover-color)}
+#srv-dot{width:9px;height:9px;border-radius:50%;background:var(--md-sys-color-outline);transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
+#srv-status.online #srv-dot{background:var(--md-sys-color-success);box-shadow:0 0 6px color-mix(in srgb,var(--md-sys-color-success) 45%,transparent)}
+#srv-status.local #srv-dot{background:var(--md-sys-color-primary);box-shadow:0 0 6px color-mix(in srgb,var(--md-sys-color-primary) 40%,transparent)}
+#srv-status.offline #srv-dot{background:var(--md-sys-color-error);box-shadow:0 0 6px color-mix(in srgb,var(--md-sys-color-error) 35%,transparent)}
 #srv-status.hidden{display:none}
 
 #topbar-right-widgets{display:none;align-items:center;gap:10px;animation:fadeIn .2s ease}
-#top-ticker{height:32px;padding:0 4px;background:var(--surface2);border:1px solid var(--border);
-  border-radius:var(--r-sm);display:flex;align-items:center;width:220px;overflow:hidden}
-.top-new-btn{background:var(--btn-primary);border:none;border-radius:var(--r-sm);color:var(--bg);
-  font-size:12.5px;font-weight:600;padding:6px 12px;cursor:pointer;
-  display:flex;align-items:center;gap:4px;font-family:inherit;transition:transform .15s,opacity .15s}@media (hover:hover){
-.top-new-btn:hover{opacity:.9}}
+#top-ticker{height:32px;padding:0 4px;background:var(--md-sys-color-surface-container);border:1px solid var(--md-sys-color-outline-variant);
+  border-radius:var(--md-shape-sm);display:flex;align-items:center;width:220px;overflow:hidden}
+.top-new-btn{background:transparent;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-primary);
+  font-size:var(--md-typescale-label-m-size);font-weight:var(--md-typescale-weight-medium);padding:6px 12px;cursor:pointer;
+  display:flex;align-items:center;gap:4px;font-family:inherit;transition:color var(--md-motion-fast) var(--md-motion-easing-standard),opacity var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial)}@media (hover:hover){
+.top-new-btn:hover{opacity:.9;background:var(--md-state-hover-color)}}
 
 /* ── Messages ──────────────────────────────────────────────────────────────── */
 #messages{flex:1;overflow-y:auto;padding:calc(80px + env(safe-area-inset-top,0px)) 20px 160px;display:flex;
@@ -1089,18 +1090,24 @@ body.searching .settings-page{display:block}
   .fb-tabs .fb-tabs-cap{padding:11px 2px 11px 0;line-height:1}
 }
 
-/* Top-bar New chat is a bare theme-colored icon — NO box, just the glyph.
+/* Top-bar New chat = FAB-style bare glyph (M3 Expressive): primary icon on
+   transparent, hover gets a state layer, press/tap-flash tints with the
+   primary state layer AND shape-morphs full-round -> 16px (border-radius
+   only; resting transform stays none — cta-tap.spec.cjs contract).
    The invisible 40x40 hit area stays for a comfortable tap target. */
 .top-new-btn{width:40px;height:40px;min-height:40px;min-width:40px;padding:0;display:grid;place-items:center;gap:0;
-  background:transparent;border:none;color:var(--accent);box-shadow:none;
+  background:transparent;border:none;color:var(--md-sys-color-primary);box-shadow:none;
   backdrop-filter:none;-webkit-backdrop-filter:none;
-  transition:color .15s,opacity .15s,filter .15s,transform .15s}
+  transition:color var(--md-motion-fast) var(--md-motion-easing-standard),opacity var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),transform var(--md-motion-fast) var(--md-motion-easing-standard)}
 .top-new-btn #lbl-top-new{display:none}
 .top-new-btn svg{width:30px;height:30px}
 @media (hover:hover){
-  .top-new-btn:hover{opacity:1;color:color-mix(in srgb, var(--accent) 75%, #fff);
-    filter:drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent))}
+  .top-new-btn:hover{opacity:1;background:var(--md-state-hover-color);
+    color:color-mix(in srgb, var(--md-sys-color-primary) 85%, var(--md-sys-color-on-surface))}
 }
+.top-new-btn:active,.top-new-btn.tap-flash{
+  background:color-mix(in srgb,var(--md-sys-color-primary) 10%,transparent);
+  border-radius:var(--md-shape-lg)}
 
 /* Focus-visible for inputs and select (form fields). The chat textarea
    intentionally has no per-field outline: #input-container:focus-within
@@ -1476,8 +1483,8 @@ body.glass-mode .settings-appearance{
   /* ── Glass & Blur ──────────────────────────────────────────────── */
   /* Normal-mode bars stay on the palette: --surface at high opacity rather
      than a hand-picked clamp, so the pure-black base harmonises everywhere */
-  #topbar{background:color-mix(in srgb, var(--surface) 92%, transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
-  #sidebar{background:color-mix(in srgb, var(--surface) 96%, transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+  #topbar{background:color-mix(in srgb, var(--md-sys-color-surface-container-low) 92%, transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+  #sidebar{background:color-mix(in srgb, var(--md-sys-color-surface-container-low) 96%, transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
 
   /* ── Message Animations ───────────────────────────────────────── */
   @keyframes msgSlideIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}

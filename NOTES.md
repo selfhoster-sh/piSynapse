@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): topbar restyle (Step 3)
+
+- Top app bar = tonal surface-container-low (92% over background, no blur, no elevation); title uses the title-s type token on on-surface-variant; ticker = surface-container chip.
+- Menu-toggle logo plate: flat primary-container (two-dots mark in on-primary-container ink) — gradient and accent glow removed; the playful spring hover/press rotation now uses the spatial easing token.
+- Server status dot: online/local/offline = success/primary/error roles (was hardcoded iOS greens/reds); hover = state layer.
+- Top-bar New chat = Expressive FAB treatment: bare primary glyph, hover state layer, press/tap-flash tints with the primary state layer and shape-morphs full-round→16px (border-radius only; resting transform stays none — cta-tap.spec.cjs contract). Glass-mode topbar/top-new rules untouched (identity).
+- Suite: 1056 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): composer restyle (Step 2)
 
 - Composer bar = surface-container-high + 28px (2xl) shape; focus = M3 field treatment (primary border + soft 12% primary ring, no elevation change). Textarea, inline think/attach/mic buttons, think-split and the think-effort popover (highest container, 16px shape, tokenized slider track/fill/thumb) consume roles directly; press states morph full-round→16px via border-radius (resting transforms untouched — e2e contract).
