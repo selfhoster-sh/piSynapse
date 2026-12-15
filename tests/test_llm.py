@@ -1529,3 +1529,86 @@ def test_should_arm_tool_hint_read_actions():
     assert should_arm_tool_hint("") is False
     # 'okul' (school) must not false-positive on the 'oku' stem.
     assert should_arm_tool_hint("okul nasıl gidiyor") is False
+
+
+# ── Field bug 2026-12-15 (retest): think-on pure chat must still escalate ─────
+# With think enabled the model plans in the reasoning channel and emits the
+# TOOL_NEEDED marker as content. The hatch used to be gated on `not think`,
+# so the marker leaked as the final answer and nothing executed. The marker
+# is an explicit escape verb in the USER's tool-domain request — think mode
+# no longer disables the hatch (reasoning-channel mentions alone never
+# trigger it; only the content marker / leaked call do).
+
+class _ThinkMarkerClient:
+    """Round 1 (think on, no tools): reasoning scaffold + TOOL_NEEDED marker
+    as content. Round 2 (escalated): structured read_email. Round 3: reply.
+    """
+
+    def __init__(self):
+        self._round = 0
+
+    def stream(self, method, url, json=None):
+        r = self._round
+        self._round += 1
+        if r == 0:
+            lines = [
+                'data: {"choices":[{"delta":{"reasoning_content":"Thinking Process:\\n\\n1. Analyze the request."},"finish_reason":null}]}',
+                _sse_chunk("TOOL_NEEDED"),
+                _sse_chunk(finish="stop"),
+                "data: [DONE]",
+            ]
+        elif r == 1:
+            lines = [
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"read_email","arguments":""}}]},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"message_id\\": \\"5\\"}"}}]},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
+                "data: [DONE]",
+            ]
+        else:
+            lines = [_sse_chunk("Mozilla e-postasının tam metni özeti."),
+                     _sse_chunk(finish="stop"), "data: [DONE]"]
+        return _SSELinesResp(lines)
+
+
+def test_stream_think_mode_pure_chat_marker_escalates(monkeypatch):
+    import llm.stream as llm_stream
+    import prompt as prompt_mod
+
+    fake = _ThinkMarkerClient()
+    executed = []
+
+    async def fake_run_tool(name, params, context=None):
+        executed.append(name)
+        return "MOZILLA TAM METİN", None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    async def _empty_emails(session_id, user_id="default"):
+        return []
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+    monkeypatch.setattr(llm_stream, "run_tool", fake_run_tool)
+    monkeypatch.setattr(llm_stream, "run_verification", fake_verify)
+    monkeypatch.setattr(prompt_mod, "get_email_context", _empty_emails)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "mozilladan gelenin tümünü oku"}],
+        intent="question", tool_group=None, think=True,
+    )
+    assert any(e.get("gen_retry", {}).get("reason") == "tools_escalated" for e in events)
+    assert executed == ["read_email"]
+    text = "".join(e.get("token", "") for e in events)
+    assert "Mozilla e-postasının tam metni özeti." in text
+    assert "TOOL_NEEDED" not in text
+    done = events[-1]
+    assert not done.get("reasoning", "").startswith("Thinking Process:")
+
+
+def test_clean_reasoning_strips_thinking_process_header():
+    from llm.utils import clean_reasoning
+
+    assert clean_reasoning("Thinking Process:\n\n1. Analyze the request.") == "1. Analyze the request."
+    assert clean_reasoning("  Thinking Process:\nAdım adım düşünüyorum.") == "Adım adım düşünüyorum."
+    assert clean_reasoning("normal düşünce metni") == "normal düşünce metni"

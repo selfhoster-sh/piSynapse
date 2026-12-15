@@ -424,11 +424,15 @@ def _check_tool_leak(text: str) -> bool:
 def clean_reasoning(text: str) -> str:
     """Normalize raw thinking-channel text for display.
 
-    Strips channel/tag wrappers and collapses excessive blank lines.
+    Strips channel/tag wrappers, the Gemma reasoning scaffold header
+    ("Thinking Process:" — every litert/ollama reasoning stream starts
+    with it; showing it verbatim reads as leaked machinery), and collapses
+    excessive blank lines.
     """
     if not text:
         return ""
     cleaned = _REASONING_WRAP_RE.sub("", text)
+    cleaned = re.sub(r"^\s*Thinking Process:\s*\n?", "", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 

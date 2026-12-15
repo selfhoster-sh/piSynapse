@@ -260,3 +260,43 @@ def test_pure_chat_read_action_arms_hint_and_escalates(monkeypatch, backend):
     assert executed == [("read_email", {"message_id": "5"})]
     assert result["reply"] == "Mozilla e-postasının tam metni özeti."
     assert "read_email(" not in result["reply"]
+
+
+def test_pure_chat_think_mode_marker_escalates(monkeypatch):
+    """Field bug 2026-12-15 retest (non-stream twin): think-on pure chat
+    emitting TOOL_NEEDED as content must escalate to a tooled redo; the
+    marker itself never executes anything.
+    """
+    seen = []
+    executed = []
+
+    async def fake_req(msgs, *, use_think=False, use_tools=True, tool_list=None,
+                       reasoning_effort=None, session_cache_key=None):
+        seen.append((use_think, use_tools))
+        if use_tools is False:
+            return ({"done_reason": "stop"},
+                    {"content": "TOOL_NEEDED", "tool_calls": []}, None)
+        if not any(m.get("role") == "tool" for m in msgs):
+            return _tool_round(_tc("read_email", '{"message_id": "5"}', cid="c9"))
+        return _text_round("Mozilla e-postasının tam metni özeti.")
+
+    async def fake_tool(name, params, context=None):
+        executed.append(name)
+        return "MOZILLA TAM METİN", None
+
+    async def fake_verify(*a, **k):
+        return (None, "verified")
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "mozilladan gelenin tümünü oku"}],
+        intent="question", tool_group=None, think=True,
+    ))
+    assert seen[0] == (True, False)
+    assert all(t for _th, t in seen[1:])
+    assert executed == ["read_email"]
+    assert result["reply"] == "Mozilla e-postasının tam metni özeti."

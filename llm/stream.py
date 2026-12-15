@@ -382,7 +382,7 @@ async def chat_with_ollama_stream(
 
                     if token:
                         full_text += token
-                        hatch_armed = intent_no_tools and hint_armed and not tools_escalated and not think
+                        hatch_armed = intent_no_tools and hint_armed and not tools_escalated
                         if not suppressing and not tool_calls_acc:
                             if _check_tool_leak(full_text) or _check_tool_leak(buf + token):
                                 suppressing = True
@@ -465,7 +465,7 @@ async def chat_with_ollama_stream(
         if done_reason == "length":
             logger.warning(f"Model stopped early (done_reason='length'). Consider raising LLM_NUM_CTX (currently {get('LLM_NUM_CTX', DEFAULT_LLM_NUM_CTX)}).")
 
-        if not escalate_now and intent_no_tools and hint_armed and not think and not tools_escalated \
+        if not escalate_now and intent_no_tools and hint_armed and not tools_escalated \
                 and not truncation_retried and not final_nudge_used \
                 and (_check_tool_leak(full_text) or _wants_tools_hint(full_text)):
             # Round ended with a tool-signal we could not cut early —
@@ -473,7 +473,10 @@ async def chat_with_ollama_stream(
             # (the user's own text matched a tool domain): an ungated leak
             # escalation would re-open the A1 injection gadget, where
             # external content quoting a call gets tools attached and the
-            # model executes it on the redo round.
+            # model executes it on the redo round. Deliberately NOT gated
+            # on `think`: in pure chat a thinking model plans the call in
+            # reasoning and emits the marker as content — with think on
+            # there is no other recovery (field bug 2026-12-15 retest).
             escalate_now = True
 
         if escalate_now:

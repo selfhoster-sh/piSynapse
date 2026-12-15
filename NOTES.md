@@ -49,6 +49,14 @@
 - **REAL-STACK validation (e4b + piServe, 40k-char tool result ≈ 10.7k tokens > 8192):** overflow → 500+body → classified → shrink+evict → retry on a fresh conversation → the model READ the compacted results, called `read_email`, and filled the `send_email` confirm card with the actual bill fields (Fatura No 12345, 456.78 TL, tarih, gönderen) — the decisive fields survived compaction. A second oversized tool result in the same turn legitimately exhausts the one-shot retry (bounded by design).
 - **Tests:** compaction suite (head+tail marker, JSON list/dict boundaries, small-untouched, non-tool-untouched, `_http_error_detail`), non-stream overflow retry / empty-after-tool / second-empty fallback, stream 500-body → shrink-retry with REAL httpx error shapes, eviction unit tests + engine-failure-evicts-cached-conversation. Suite: **1056 passed**; ruff + py_compile clean.
 
+## 2026-12-15 — Field bugfix 2: the hatch must fire in think mode too (Mozilla retest)
+
+- **Retest of the same turn (think mode on):** hint armed ✓, model planned in reasoning and emitted `TOOL_NEEDED` as content — but the hatch was gated on `not think`, so no escalation fired; the marker leaked as the final answer (reproduced exactly: reasoning scaffold + `TOOL_NEEDED\nread_email` content, suppressed-duplicate warning, done).
+- **Fix:** hatch arming is now think-independent in both paths (`hatch_armed` and the terminal escalate check in stream; the mid-loop hatch in non-stream). The trigger remains the strong content signals (marker at start / leaked call pattern in CONTENT) gated on hint_armed — reasoning-channel tool mentions alone never escalate, and the A1 gadget stays closed.
+- **Cosmetic:** `clean_reasoning` now strips the Gemma "Thinking Process:" scaffold header (present in every litert/ollama reasoning stream; verbatim display read as leaked machinery in the think box).
+- **Live proof (think on, real e2b):** hatch escalates → search_emails + read_email execute → clean Mozilla summary; done reasoning starts at the analysis itself, header gone.
+- **Tests:** stream think-marker escalation, non-stream think-marker escalation, clean_reasoning header strip; escalation + guard + parity suites green. Suite: **1074 passed**; ruff + py_compile clean.
+
 ## 2026-12-15 — Field bugfix: pure-chat tool simulation (Mozilla email turn) + wrong-item numbering
 
 - **Report (live local stack):** "mozilladan gelenin tümünü oku" → the model emitted its internal plan ("Thinking Process: … read_email(list_number=5)") and the turn died on the empty-answer fallback. Log forensics: intent=question (pure chat, tools disabled), hint_armed=False. Two compounding defects:
