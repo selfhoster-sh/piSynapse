@@ -46,6 +46,12 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Goal: try all three, pick the favorite as the DEFAULT, keep the others user-selectable.
   - Glass note (user): glass mode is liked aesthetically, but the current default look is not the target — no action requested for now; its fate is a separate discussion.
 
+- [ ] **Proposed (user idea, 2026-12-15): Liquid Glass skin for glass mode**
+  - Direction: evolve the EXISTING glass-mode into a Liquid Glass skin (Apple-style specular edge highlights, layered translucency gradients, saturation-boosted backdrop blur, press morphing) instead of adding a new mode — the `ps_glass` toggle + body class stay exactly as-is (JS frozen), only the `body.glass-mode` CSS layer changes.
+  - Feasibility: CSS-only approximation is possible today (backdrop-filter + layered gradients + inset specular shadows + transform/opacity press animations); true refraction (SVG feDisplacementMap) is rejected — too costly on Pi-class hardware.
+  - Risks: backdrop-filter cost on low-end GPUs/CPU rendering (already true of current glass) — mitigate with small blur radii, `effects-lite` opt-out, `prefers-reduced-motion` static speculars, and a Pi-measured perf check before making it default-adjacent.
+  - Sequence: after the M3 vs Apple/GNOME variant pick; as its own commit series on `ui-material` (or a `ui-liquid-glass` branch off it). Kept separate from the default tonal look by design.
+
 - [ ] **Investigate & restore think-effort selection (if supported)**
   - Context: effort picker UI was disabled earlier (`static/ui.js`: `THINK_EFFORT_PICKER = false`, comment: litert 0.15 mapped enabled levels to same token budget, bug ref b/514760339; "backend chain already works" but split/caret markup + lv fill classes need restoring in `#think-wrap`).
   - Runtime evidence (2026-11-19, Pi): piServe uses litert-lm **0.19.2** and already maps per-level budgets via `ThinkingConfig(thinking_token_budget=...)` (minimal 256..xhigh 4096). `/v1/chat/completions` accepts `reasoning_effort`; live probes (`minimal`/`high`) returned thinking content successfully.
