@@ -279,7 +279,13 @@ async def chat_with_ollama(
         # pattern justifies the extra call — a legitimate plain-text answer
         # must not pay for it. reasoning_effort is preserved so litert's
         # thinking budget matches the original request.
-        if not tool_calls and not think and use_tools and iteration == 0 and _check_tool_leak(raw_content):
+        # Round-scope parity with the stream path (2026-12-15, Aşama 2 item 3):
+        # the stream retry is conditioned on the leak itself, not on the
+        # round index — a finalize-round leak (after tool results) previously
+        # fell straight to returning raw leak text to the user here. No loop
+        # risk: each firing needs a fresh round and rounds are capped by
+        # LLM_MAX_TOOL_ITERATIONS; a failed retry falls through as before.
+        if not tool_calls and not think and use_tools and _check_tool_leak(raw_content):
             logger.info("No tool calls produced (tool leak), retrying with think-mode...")
             think_msgs = await _build_full_messages(messages, memories or [], summary, session_id, tool_group=tool_group, user_id=user_id or "default")
             think_msgs = _normalize_messages_for_backend(think_msgs + current_msgs, backend=get("LLM_BACKEND", "litert"))

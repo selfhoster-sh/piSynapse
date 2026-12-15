@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — Aşama 2 item 3: non-stream think-mode retry round-scope parity
+
+- **Change:** `llm/chat.py` think-mode retry no longer requires `iteration == 0` — it now mirrors the stream path's round-conditioned semantics (`not tool_calls && not think && use_tools && _check_tool_leak`). Rationale: a finalize-round leak (after tool results) previously bypassed the retry and returned RAW leak text (`<|tool_call|>…`) to the user; stream never does that (it retries every round). Also the standing **LLM backend parity rule (2026-10-11)** explicitly requires the non-stream path not to lag the stream path's recovery logic.
+- **Boundedness preserved:** each firing needs a fresh loop round; rounds are capped by `LLM_MAX_TOOL_ITERATIONS`; a failed retry falls through unchanged. No per-turn flag needed — same shape as the stream retry.
+- **Tests:** new `test_think_retry_fires_on_later_round_leak` (parametrized litert+ollama per the parity rule) pins the exact call sequence `[(F,0),(F,1),(T,1),(F,2)]` — real call → finalize leak → think-retry recovers a real call → clean final answer; leak text never reaches the user. Existing pins (`test_chat_plain_text_cannot_fire_tool`, `test_chat_think_retry_preserves_reasoning_effort`, `test_chat_no_retry_on_plain_answer_without_leak`) unchanged and green.
+- **Validation:** `py_compile` OK, ruff clean, full suite **1028 passed** (was 1026; +2 parametrized). **Live-model verification pending:** the Pi/piServe stack is offline; unit tests pin the loop mechanics deterministically, a real-stack smoke check is deferred to the Pi reconciliation step.
+
 ## 2026-12-15 — Local continuation (Pi offline): environment switch to GitHub base
 
 - The Pi host is currently offline (powered down, not reachable). The Pi checkout is AHEAD of GitHub and unpushed: `879de37..12d2dee` (backend stability pass P0/P1/P2 + settings integration, e2e debt closure 40/40, Aşama 2 research/task docs). Nothing is lost — those commits live on the Pi disk. When the Pi is back: reconcile histories BEFORE continuing there (merge or rebase one side onto the other; never force-push either side).

@@ -13,15 +13,11 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
 
 ## Aşama 2 parity items (1 madde = 1 commit + py_compile + tam pytest + behavior test + docs)
 
-- [ ] **Madde 3 — Think-mode retry (leak recovery), non-stream parity/rule check**
+- [x] **Madde 3 — Think-mode retry (leak recovery), non-stream parity/rule check** — DONE 2026-12-15 (local commit; live-stack smoke pending Pi return)
   - Scope: `llm/chat.py` vs `llm/stream.py` (non-stream guarded by `iteration == 0`; stream round-conditioned). `llm/utils.py` leak detection as needed.
-  - Actions:
-    - [ ] Verify current behavior with targeted tests (leak on iteration 0 and, if reproducible, later iteration) against real stack assumptions/mocks.
-    - [ ] Check Gemma 4 official docs + LiteRT/piServe thinking behavior; confirm whether iteration-scope difference is intentional/harmless.
-    - [ ] Decide: minimal safe parity fix **or** document as intentional (no behavior change) with evidence.
-    - [ ] If code changes: implement smallest safe fix, keep retry bounded/single-attempt, preserve `reasoning_effort`/cache-key semantics.
-    - [ ] Run `py_compile` (touched modules) + full `pytest`; record observed model/runtime behavior.
-    - [ ] Update docs/NOTES with outcome; commit separately.
+  - Decision: dropped the `iteration == 0` guard — round-conditioned parity with stream (finalize-round leaks previously reached the user as raw leak text; parity rule 2026-10-11). Bounded: each firing needs a fresh round, capped by `LLM_MAX_TOOL_ITERATIONS`; failed retry falls through unchanged.
+  - Test: `test_think_retry_fires_on_later_round_leak` (litert+ollama) pins the exact call sequence; existing iteration-0/no-leak pins unchanged.
+  - Validation: py_compile + ruff clean, full suite **1028 passed** (base 1026). Open item: real-stack (piServe) smoke check at Pi reconciliation.
 
 - [ ] **Madde 2 — Truncation detection & recovery (final reply)**
   - Scope: `llm/stream.py`, `llm/chat.py` (and shared helpers if extracted), `litert_serve` finish_reason semantics as reference.

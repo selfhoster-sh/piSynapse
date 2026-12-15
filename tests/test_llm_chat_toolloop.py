@@ -9,6 +9,8 @@ is refused instead of executed.
 """
 import asyncio
 
+import pytest
+
 import config
 import llm.chat as llm_chat
 
@@ -156,3 +158,58 @@ def test_confirm_preview_for_update_calendar_event(monkeypatch):
 from datetime import datetime, timedelta, timezone
 
 _DT = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d") + " 10:00"
+
+
+@pytest.mark.parametrize("backend", ["litert", "ollama"])
+def test_think_retry_fires_on_later_round_leak(monkeypatch, backend):
+    """Aşama 2 item 3 — round-scope parity with the stream path.
+
+    A leaked tool-call pattern in a FINALIZE round (after tool results) must
+    get the same one-shot think-mode retry the stream path gives every round.
+    Previously the guard was iteration-0-only, so a later-round leak fell
+    straight through and the raw leak text reached the user. No loop risk:
+    each firing needs a fresh round; rounds are capped by
+    LLM_MAX_TOOL_ITERATIONS; a failed retry falls through as before.
+    """
+    calls = []  # (use_think, tool_msgs_seen)
+    executed = []
+
+    async def fake_req(msgs, *, use_think=False, use_tools=True, tool_list=None,
+                       reasoning_effort=None, session_cache_key=None):
+        tool_msgs = sum(1 for m in msgs if m.get("role") == "tool")
+        calls.append((use_think, tool_msgs))
+        if tool_msgs == 0:
+            return _tool_round(_tc("list_notes", cid="c1"))
+        if tool_msgs == 1 and not use_think:
+            # Finalize round leaked the call as plain text, no tool_calls.
+            return ({"done_reason": "stop"},
+                    {"content": '<|tool_call|>search_notes {"q": "x"}',
+                     "tool_calls": []},
+                    None)
+        if tool_msgs == 1 and use_think:
+            # Think-mode retry recovers a real call.
+            return _tool_round(_tc("search_notes", cid="c2"))
+        return _text_round("İşte notların.")
+
+    async def fake_tool(name, params, context=None):
+        executed.append(name)
+        return "OK", None
+
+    async def fake_verify(*a, **k):
+        return (None, "verified")
+
+    monkeypatch.setattr(config, "LLM_BACKEND", backend)
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "notlarımı listele"}],
+        intent="action", tool_group="notes",
+    ))
+
+    # Exact sequence: round 0 real call → round 1 leak → think-retry with the
+    # recovered call → round 2 clean final answer.
+    assert calls == [(False, 0), (False, 1), (True, 1), (False, 2)]
+    assert executed == ["list_notes", "search_notes"]
+    assert result["reply"] == "İşte notların."
