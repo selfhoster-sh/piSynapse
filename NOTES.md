@@ -49,6 +49,14 @@
 - **REAL-STACK validation (e4b + piServe, 40k-char tool result ≈ 10.7k tokens > 8192):** overflow → 500+body → classified → shrink+evict → retry on a fresh conversation → the model READ the compacted results, called `read_email`, and filled the `send_email` confirm card with the actual bill fields (Fatura No 12345, 456.78 TL, tarih, gönderen) — the decisive fields survived compaction. A second oversized tool result in the same turn legitimately exhausts the one-shot retry (bounded by design).
 - **Tests:** compaction suite (head+tail marker, JSON list/dict boundaries, small-untouched, non-tool-untouched, `_http_error_detail`), non-stream overflow retry / empty-after-tool / second-empty fallback, stream 500-body → shrink-retry with REAL httpx error shapes, eviction unit tests + engine-failure-evicts-cached-conversation. Suite: **1056 passed**; ruff + py_compile clean.
 
+## 2026-12-15 — e2b production-model parity smokes (deferred validations closed)
+
+- **Madde 2 (truncation):** forced 60-token cut on e2b/ollama → `done_reason=length` → anchor+continue fired → the model RESUMED the list ("…12. On iki" → 13…20) and completed it; no restart/duplication. Seam artifact found (predicted in the design review): line-boundary cuts can CONCATENATE lines ("On iki13. On üç") — the continuation note now instructs "start on a NEW line".
+- **Madde 1 (overflow) on ollama:** ollama does NOT hard-fail oversized prompts — it silently windows/truncates them to num_ctx (num_ctx=512 + ~10k-token prompt → a normal answer). So the overflow-error classifier is the LITERT path's safety net (litert hard-fails with the engine text); on ollama the effective defenses are the empty-after-tool recovery + the new token-pressure summary trigger.
+- **Usage plumbing validated on the production model:** ollama `prompt_eval_count` flows end-to-end — loop done events carry `{prompt_tokens: 699/1513, …}`; the pressure trigger now has real data on BOTH backends.
+- **Loop health on e2b/ollama-GPU:** structured tool_calls clean (search_emails → read_email → recipient clarification before sending — no leak events; the leak machinery stays as the rare-path safety net). Turn latency ~5 s (GPU) vs ~50 s (e4b/CPU laptop) — the laptop GPU is now the fastest available test rig.
+- Aşama 2's deferred e2b validations are CLOSED. Remaining Pi-bound items: e2b-on-piServe staircase confirm + THINK_EFFORT_PICKER restore + history reconcile + litert-lm upgrade.
+
 ## 2026-12-15 — Token-pressure-aware summary trigger (usage plumbing 2/2)
 
 - **App capture:** `llm/chat.py` captures the latest backend usage (piServe `usage` block / ollama `prompt_eval_count`) and returns it on every terminal path incl. confirm; `llm/stream.py` carries it on done events; the routers forward `prompt_tokens` into the background `_update_summary` task (the STREAM path registers the task post-stream so the real count reaches the trigger; ollama counts come free from `prompt_eval_count`).

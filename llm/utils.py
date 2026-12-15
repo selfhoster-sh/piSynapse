@@ -112,8 +112,8 @@ CONTINUATION_NOTE = (
 # Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
 TRUNCATION_RETRY_NOTE = (
     "[Note: The previous reply was cut off mid-answer. "
-    "Continue where you left off and COMPLETE the answer fully "
-    "without stopping early. Do not repeat items already listed.]"
+    "Continue where you left off — start on a NEW line — and COMPLETE "
+    "the answer fully without stopping early. Do not repeat items already listed.]"
 )
 
 
