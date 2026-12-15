@@ -36,10 +36,10 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
 ## Related / new request — LiteRT think-effort UI
 
 - [ ] **Backlog: token usage + context gauge (user, 2026-12-15)**
-  - piServe can count tokens EXACTLY with the engine's own tokenizer (`Engine.tokenize`, already used for the output-cap `length` detection). Additive `usage` block (prompt_tokens/completion_tokens) on non-stream + final SSE chunk → app → UI.
-  - UI ideas: per-answer token count, context-fullness gauge (ties into Madde 1: proactive warning instead of reactive shrink), thinking-budget usage (bundle with the think-effort picker restore).
+  - **Design READY (2026-12-15):** `docs/ui-usage-gauge-tasarim.md` — external research (SillyTavern/OpenWebUI/LM Studio/Dartmouth pattern) validated against code: USABLE=6144 (reserve is min(4096, ctx/4)=2048, not the research's 1024 assumption); CRITICAL FINDING — our summarizer triggers by MESSAGE COUNT (HISTORY_LIMIT 12 / batch 5), not token pressure, so the auto-summarize tier is v2 (token-aware trigger proposed as a separate backend improvement); exact counts available on BOTH backends (piServe Engine.tokenize / ollama prompt_eval_count — no estimates needed at turn end).
+  - Implementation = SSE `context`/`summary` events + `GET /sessions/{id}/summary` (new endpoint, product change) + frontend JS → runs AFTER the frozen-JS redesign window (or explicitly coordinated).
+  - UI ideas folded in: per-answer token count, context chip/ring, thinking-budget usage (bundle with think-effort picker restore), **rolling-summary visibility** (folded count + before/after tokens + sheet detail, privacy-safe: numbers never content), "tool result shortened" chip (Madde 1 compaction's UI face).
   - **User note:** also show what happens during ROLLING SUMMARY stages — what the summary kept/dropped and how much it changed (old vs new summary size/diff), so summarization is visible instead of silent.
-  - Cost: tokenizer runs are microseconds vs generation; response-shape is additive (no new endpoint). Needs explicit user approval when picked up.
 
 - [ ] **Planned (user, 2026-12-15): experimental design variants — Apple-style + GNOME-style**
   - After the Material 3 Expressive redesign (branch `ui-material`, in progress), two more design-language skins will be tried on separate experimental branches — same semantic token architecture, different VALUES (shape/motion/color roles).
