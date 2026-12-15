@@ -3,7 +3,9 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 /* Focus handling: suppress sticky post-click highlight residue, keep keyboard focus visible */
 button:focus{outline:none}
-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offset:2px}
+/* M3 selection: primary-tinted overlay */
+::selection{background:color-mix(in srgb,var(--md-sys-color-primary) 30%,transparent)}
 
 /* ══════════════════════════════════════════════════════════════════════════
    MATERIAL 3 EXPRESSIVE — SEMANTIC TOKEN FOUNDATION (branch ui-material)
@@ -129,7 +131,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
    dark-tinted surface -> keep its default white icon there. */
 .theme-black .settings-save{color:var(--md-sys-color-on-primary)}
 body:not(.glass-mode) #send-btn{color:var(--md-sys-color-on-primary)}
-body.theme-black:not(.glass-mode) #send-btn{box-shadow:0 3px 14px rgba(242,242,245,.22)}
+body.theme-black:not(.glass-mode) #send-btn{box-shadow:0 3px 14px color-mix(in srgb,var(--md-sys-color-primary) 22%,transparent)}
 /* AMOLED: surface ramp floor-shifted so blacks are true #000 on OLED panels.
    Orthogonal to accent theme — chromatic roles inherit the dark scheme. */
 body.amoled{
@@ -1119,7 +1121,7 @@ body.searching .settings-page{display:block}
    already rings the whole bar, and an extra box around the text is unwanted. */
 input:focus-visible,
 select:focus-visible{
-  outline:2px solid var(--accent);
+  outline:2px solid var(--md-sys-color-primary);
   outline-offset:2px;
 }
 

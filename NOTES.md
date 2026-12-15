@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): motion + a11y closing pass (Step 6)
+
+- Motion audit: ZERO literal durations/easings remain in the non-glass CSS — every transition/animation consumes the tiered motion tokens (glass section exempt by design decision, identity preserved).
+- Markup fix (both shells): the menu-toggle logo SVG had a hardcoded `stroke="#000"` — invisible on the new primary-container plate; switched to `currentColor` (inherits on-primary-container). Only hardcoded color left in markup.
+- Focus rings (buttons/inputs) bound to the primary role; M3 primary-tinted `::selection` added; the theme-black send-button shadow rewritten as a primary color-mix (last hardcoded rgba in a non-glass component rule).
+- Visual evidence: Playwright chromium download started on the flaky link and was still running when this step committed — screenshots (desktop + 390px, light + dark) are PENDING until the browser lands; no "done" claim without them.
+- Suite after step: 1056 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): modals + onboarding + toast restyle (Step 5)
 
 - Dialogs (confirm/settings/onboarding) = M3: surface-container-high on a plain dark scrim (backdrop blur dropped in base mode — glass keeps its own), no borders, 28px (2xl) shape, spatial-eased modalIn. Confirm header icon = primary-container plate; warn block = error-container/on-error-container.
