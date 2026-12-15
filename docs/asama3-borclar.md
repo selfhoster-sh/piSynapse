@@ -53,6 +53,11 @@ Sınıflar: **A** hazır/işin-içinde (tetikleyici var) · **B** kullanıcı ka
 | "Frontend modularization (split monolithic index.html)" | JS donmuş M3 redesign ile ÇAKIŞIR; redesign sonrası yeni karar (modularization ayrı bir mimari oturum) — not düşüldü, madde açık kalır ama sırası redesign sonrası |
 | Docker compose yeniden değerlendirmesi (R6) | R6 kararı net: clean-install doğrulanana kadar yok — zaten kayıtlı, değişiklik yok |
 
+## Yeni aktif maddeler (kullanıcı tetikleyicisi, 2026-12-15)
+
+- [ ] **Kullanıcılar-arası PAYLAŞIM** (yeni ihtiyaç) — birden fazla gerçek kullanıcı var; aralarında içerik paylaşmak (not? takvim? oturum?) şu an hesap değiştirmekten geçiyor — görünürlük kuralında paylaşım mekanizması yok. Bu bir auth/JWT sorunu DEĞİL, uygulama katmanı özelliği (madde bazlı paylaşım veya ortak alan + RO/RW izinleri). JWT değerlendirildi ve PARK EDİLDİ (register/login/session-cookie/device-key/admin-onay zaten var; tek süreçli Pi'de cookie→token takası kâr etmiyor). Ürün kararı bekler: hangi varlıklar, hangi granülerlik, hangi izinler.
+- [ ] **Onboarding screen (tetikleyici AKTİF)** — Future Plan'daki 🔴 High satırının yazılı tetikleyicisi geldi: kullanıcı yeni-kullanıcı sürtünmesini adıyla söyledi (çok kullanıcılı hane). Kapsam: yeni kullanıcı sunucu adresine nasıl ulaşır, kayıt olur, tek başına başlar.
+
 ## Öncelik önerisi (sıradaki ilk 3)
 
 > **Güncelleme (2026-12-15, kullanıcı):** Pi dönüşü paketi SÜRESİZ ASKIDA — Pi başka şehirde unutuldu. E sınıfı kapatmalar onaylandı ve NOTES'a işlendi (FC Roadmap #3 router-kararı kapandı, fine-tuning planı Future Plan'a taşındı; #6/#7 kapandı; #5'in "done" iddiası stale bulundu ve düzeltildi). Sonraki odak: D sınıfı değerlendirmesi (JWT öncelikli) + FunctionGemma fine-tune fizibilite (GPU uygun; veri Pi'de).
