@@ -353,7 +353,7 @@ async def chat_with_ollama(
                     thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or "")
 
         if not tool_calls:
-            if (hint_armed and not tools_escalated and not think
+            if (hint_armed and not tools_escalated
                     and not truncation_retried
                     and (_check_tool_leak(raw_content) or _wants_tools_hint(raw_content)
                          or _bare_tool_name(raw_content))):
