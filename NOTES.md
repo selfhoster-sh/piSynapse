@@ -108,6 +108,13 @@
 - **REAL-STACK validation (e4b + piServe, 40k-char tool result ≈ 10.7k tokens > 8192):** overflow → 500+body → classified → shrink+evict → retry on a fresh conversation → the model READ the compacted results, called `read_email`, and filled the `send_email` confirm card with the actual bill fields (Fatura No 12345, 456.78 TL, tarih, gönderen) — the decisive fields survived compaction. A second oversized tool result in the same turn legitimately exhausts the one-shot retry (bounded by design).
 - **Tests:** compaction suite (head+tail marker, JSON list/dict boundaries, small-untouched, non-tool-untouched, `_http_error_detail`), non-stream overflow retry / empty-after-tool / second-empty fallback, stream 500-body → shrink-retry with REAL httpx error shapes, eviction unit tests + engine-failure-evicts-cached-conversation. Suite: **1056 passed**; ruff + py_compile clean.
 
+## 2026-12-15 — Field bugfix 3: wrong-city weather (hardcoded London fallback removed)
+
+- **Report:** "Bugün hava nasıl?" answered with London weather while the prompt's promised default city was Bergama ("yanlış konum").
+- **Root cause:** split city resolution — the chat prompt resolves DEFAULT_CITY per-user via `effective_setting`, but `weather.py` read only the GLOBAL `config.DEFAULT_CITY` (env attr; empty on a fresh clone without .env) and then silently fell back to a hardcoded `"London"`. The widget at least errored honestly; the tool lied with a real forecast for the wrong city.
+- **Fix:** no invented locations anywhere — `weather.py` resolves explicit → global → honest None/ERROR ("no city specified and no default city configured"); the dispatcher resolves the CALLER's city via `effective_setting(user_id, "DEFAULT_CITY")` before calling (what the prompt promises is what the tool fetches); the widget resolves the same per-user chain (auth failures re-raised, calendar-widget pattern).
+- **Tests:** new `tests/test_weather.py` (no-city honest error, None data, config-default use), dispatcher pin updated (resolves user default "Bergama"), widget tests updated to the request+effective_setting signature. Suite: **1077 passed**; ruff + py_compile clean.
+
 ## 2026-12-15 — Field bugfix 2: the hatch must fire in think mode too (Mozilla retest)
 
 - **Retest of the same turn (think mode on):** hint armed ✓, model planned in reasoning and emitted `TOOL_NEEDED` as content — but the hatch was gated on `not think`, so no escalation fired; the marker leaked as the final answer (reproduced exactly: reasoning scaffold + `TOOL_NEEDED\nread_email` content, suppressed-duplicate warning, done).

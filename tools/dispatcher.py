@@ -165,7 +165,17 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
 
     if name == "get_weather":
         from weather import get_weather
-        return await get_weather(params.get("city", "")), None
+        city = params.get("city", "") or ""
+        if not city:
+            # Resolve the CALLER's default city (personal setting wins over
+            # the global env default) — the prompt already promises this
+            # city to the model, so the tool must fetch the same one
+            # (field bug 2026-12-15: prompt said Bergama, tool fetched
+            # its hardcoded London fallback).
+            from db import effective_setting
+
+            city = await effective_setting(context.get("user_id"), "DEFAULT_CITY", "")
+        return await get_weather(city), None
 
     if name in {"create_calendar_event", "list_calendar_events", "update_calendar_event", "delete_calendar_event", "find_free_slots"}:
         session_id = context.get("session_id", "")
