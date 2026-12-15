@@ -401,6 +401,11 @@ body.theme-black .msg-group.user .msg-meta .who{color:var(--md-sys-color-on-surf
 .bubble{max-width:100%;padding:16px 20px;
   border-radius:var(--md-shape-2xl);font-size:var(--md-typescale-title-l-size);
   line-height:var(--md-typescale-title-l-lh);word-break:break-word}
+/* No thin empty bar under the think-box while streaming prepares the first
+   token (user field report 2026-12-15): an empty bubble has padding but no
+   content, rendering as a stray strip. The first token's render makes it
+   non-empty (caret included), so streaming appearance is unchanged. */
+.bubble:empty{display:none}
 .msg-group.user .bubble{background:var(--md-sys-color-primary-container);
   color:var(--md-sys-color-on-primary-container);
   border-bottom-right-radius:var(--md-shape-sm)}
@@ -788,17 +793,19 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   font-size:var(--md-typescale-body-l-size);line-height:var(--md-typescale-body-l-lh);padding:8px 0;resize:none;max-height:200px;
   min-height:40px;font-family:inherit;overflow-y:auto}
 #msg-input::placeholder{color:var(--md-sys-color-on-surface-variant)}
-/* Send = M3 Expressive primary icon button: flat primary fill, full-round at
-   rest, springs to a wide-corner shape on press (border-radius morph only —
-   no transform at rest). Interrupt/stop state = error role. */
-#send-btn{width:40px;height:40px;border:none;border-radius:var(--md-shape-full);
+/* Send = M3 Expressive primary action button, redesigned 2026-12-15 at
+   user request: rounded-square (shape-xl) flat primary fill with an
+   up-arrow glyph — the old 40px paper-plane circle read as alien next to
+   the pill composer. Press feedback is scale-only (no radius morph — the
+   morph was removed as a flicker bug). Interrupt/stop = error role. */
+#send-btn{width:44px;height:44px;border:none;border-radius:var(--md-shape-xl);
   color:var(--md-sys-color-on-primary);cursor:pointer;display:flex;align-items:center;justify-content:center;
   flex-shrink:0;
-  transition:border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard);
+  transition:transform var(--md-motion-fast) var(--md-motion-easing-spatial),background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard);
   background:var(--md-sys-color-primary)}@media (hover:hover){
 #send-btn:hover:not(:focus):not(:disabled){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface));
   box-shadow:0 2px 10px color-mix(in srgb,var(--md-sys-color-primary) 28%,transparent)}}
-#send-btn:active:not(:disabled){
+#send-btn:active:not(:disabled){transform:scale(.94);
   background:color-mix(in srgb,var(--md-sys-color-primary) 85%,var(--md-sys-color-surface))}
 #send-btn:disabled{background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);cursor:not-allowed;box-shadow:none}
 #send-btn.stop{background:var(--md-sys-color-error);color:var(--md-sys-color-on-error);box-shadow:0 4px 14px color-mix(in srgb,var(--md-sys-color-error) 35%,transparent)}

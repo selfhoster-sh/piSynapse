@@ -363,7 +363,7 @@ const GROUP_LABELS={
 function groupLabel(g){ return (GROUP_LABELS[lang] && GROUP_LABELS[lang][g]) || g; }
 
 let currentSid = null; let sessionList = []; let loading = false; let memOpen = false;
-const SEND_ICON='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+const SEND_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
 const STOP_ICON='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 let userAborted=false;
 let pendingAction = null; let tickerItems = []; let tickerIdx = 0; let typingEl = null;
