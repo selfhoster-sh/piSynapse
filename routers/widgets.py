@@ -15,8 +15,21 @@ router = APIRouter(tags=["widgets"])
 
 
 @router.get("/widget/weather")
-async def widget_weather():
-    city = config.DEFAULT_CITY
+async def widget_weather(request: Request):
+    # Same city resolution as the chat tool: the CALLER's DEFAULT_CITY
+    # (personal setting wins over the global env default) via
+    # effective_setting — the widget must show the city the chat prompt
+    # promises, not whatever the global happens to hold.
+    try:
+        from auth import current_user
+        from db import effective_setting
+
+        city = await effective_setting(current_user(request), "DEFAULT_CITY", "")
+    except HTTPException:
+        raise  # auth failures must not masquerade as "not set"
+    except Exception as e:
+        logger.warning(f"Weather widget city resolution failed: {e}")
+        city = config.DEFAULT_CITY
     if not city:
         return {"ok": False, "error": "DEFAULT_CITY is not set", "city": "", "summary": ""}
     try:

@@ -119,7 +119,12 @@ def test_widget_weather_missing_city(monkeypatch):
     from routers import widgets
 
     monkeypatch.setattr(config, "DEFAULT_CITY", "")
-    result = asyncio.run(widgets.widget_weather())
+
+    async def _eff(uid, key, default=""):
+        return ""
+
+    monkeypatch.setattr("db.effective_setting", _eff)
+    result = asyncio.run(widgets.widget_weather(_widget_request()))
     assert result["ok"] is False
     assert result["error"]
     assert result["summary"] == ""
@@ -135,8 +140,13 @@ def test_widget_weather_returns_structured_data(monkeypatch):
                 "condition": "Parçalı bulutlu", "wmo_code": 2, "kind": "partly"}
 
     monkeypatch.setattr(config, "DEFAULT_CITY", "Ankara")
+
+    async def _eff(uid, key, default=""):
+        return "Ankara"
+
+    monkeypatch.setattr("db.effective_setting", _eff)
     monkeypatch.setattr("weather._weather_data", fake_weather)
-    result = asyncio.run(widgets.widget_weather())
+    result = asyncio.run(widgets.widget_weather(_widget_request()))
     assert result["ok"] is True
     assert result["temp_c"] == 24
     assert result["feels_c"] == 26
@@ -154,8 +164,13 @@ def test_widget_weather_unknown_city_returns_ok_false(monkeypatch):
         return None
 
     monkeypatch.setattr(config, "DEFAULT_CITY", "Atlantis")
+
+    async def _eff(uid, key, default=""):
+        return "Atlantis"
+
+    monkeypatch.setattr("db.effective_setting", _eff)
     monkeypatch.setattr("weather._weather_data", fake_weather)
-    result = asyncio.run(widgets.widget_weather())
+    result = asyncio.run(widgets.widget_weather(_widget_request()))
     assert result["ok"] is False
     assert result["error"]
     assert result["summary"] == ""

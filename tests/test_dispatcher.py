@@ -29,10 +29,15 @@ class TestWeather:
             result = await run_tool("get_weather", {"city": "Istanbul"})
         assert result[0] == "sunny 25C"
 
-    async def test_get_weather_without_city(self):
-        with patch("weather.get_weather", new=AsyncMock(return_value="cloudy")) as w:
-            result = await run_tool("get_weather", {})
-        w.assert_awaited_once_with("")
+    async def test_get_weather_without_city_resolves_user_default(self):
+        # Field bug 2026-12-15: without a city the dispatcher must resolve
+        # the caller's DEFAULT_CITY (personal setting via effective_setting)
+        # instead of passing "" down to weather.py's old London fallback.
+        with patch("weather.get_weather", new=AsyncMock(return_value="cloudy")) as w, \
+             patch("db.effective_setting", new=AsyncMock(return_value="Bergama")) as eff:
+            result = await run_tool("get_weather", {}, {"user_id": "u1"})
+        eff.assert_awaited_once_with("u1", "DEFAULT_CITY", "")
+        w.assert_awaited_once_with("Bergama")
         assert result[0] == "cloudy"
 
 

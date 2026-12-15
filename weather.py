@@ -84,9 +84,16 @@ def _wmo_kind(code: int | None) -> str:
 
 async def _weather_data(city: str = "") -> dict | None:
     """Structured weather payload for the widget. Returns None on any failure
-    (geocoding miss, HTTP error, parsing). City is always resolved before use.
+    (no city resolvable, geocoding miss, HTTP error, parsing). City is
+    always resolved before use — callers pass the already-resolved city
+    (explicit argument, else the caller's DEFAULT_CITY via
+    effective_setting). There is deliberately NO hardcoded fallback city:
+    silently answering for London when the user meant their own city was
+    the field bug of 2026-12-15 ("yanlış konum").
     """
-    city = city or config.DEFAULT_CITY or "London"
+    city = city or config.DEFAULT_CITY
+    if not city:
+        return None
     client = _get_client()
     coords = _geo_lookup(city)
     if coords is None:
@@ -134,7 +141,13 @@ def format_weather_summary(data: dict) -> str:
 
 
 async def get_weather(city: str = "") -> str:
-    city = city or config.DEFAULT_CITY or "London"
+    city = city or config.DEFAULT_CITY
+    if not city:
+        # Never invent a location: the caller (dispatcher) resolves the
+        # per-user DEFAULT_CITY via effective_setting before calling; if
+        # that is empty too, say so plainly instead of fetching some
+        # hardcoded default city's weather (2026-12-15 field bug).
+        return "ERROR: no city specified and no default city configured"
     try:
         data = await _weather_data(city)
         if data is None:
