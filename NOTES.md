@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): sidebar/drawer restyle (Step 4)
+
+- Drawer = surface-container-low pane; brand/labels on the type tokens; status-dot states → success/primary/warning/error roles (was hardcoded).
+- Sidebar New chat = M3 filled button (primary + on-primary ink, full-round rest → 2xl shape on press); desktop hover scale kept — `cta-tap.spec.cjs` pins `#btn-new` hover matrix(1.02).
+- Session rows = M3 nav-drawer pills: state-layer hover/press (currentColor 8%/10%), press shape morph full→16px, ACTIVE row = secondary-container pill with on-secondary-container ink (the old accent inset-rail + hardcoded rgba borders/glow removed); long-press/delete flows → error role.
+- Memory cards: surface-container-high + 12px shape; importance rail = outline/success/warning/error roles; category chips keep their custom chip hues (custom roles). Footer buttons/ticker/search/compact-toggle converted; the hardcoded white footer hairline became an on-surface 9% wash. Mobile drawer mechanics unchanged; glass sidebar rules untouched.
+- Suite: 1056 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): topbar restyle (Step 3)
 
 - Top app bar = tonal surface-container-low (92% over background, no blur, no elevation); title uses the title-s type token on on-surface-variant; ticker = surface-container chip.
