@@ -1019,3 +1019,51 @@ def test_chat_no_truncation_retry_on_complete_answer(monkeypatch):
     ))
     assert len(calls) == 1
     assert result["reply"] == "Tam bir cevap."
+
+
+def test_stream_length_cut_with_empty_partial_yields_fallback(monkeypatch):
+    """done_reason=length with NOTHING generated (thinking ate the budget)
+    must yield the localized fallback, not an empty bubble — and no retry
+    round (there is nothing to anchor).
+    """
+    import llm.stream as llm_stream
+
+    class _EmptyLenClient:
+        def __init__(self):
+            self.calls = 0
+
+        def stream(self, method, url, json=None):
+            self.calls += 1
+            return _SSELinesResp([
+                _sse_chunk(finish="length"), "data: [DONE]",
+            ])
+
+    fake = _EmptyLenClient()
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "uzun cevap"}], intent="action", tool_group="notes",
+    )
+    assert fake.calls == 1
+    text = "".join(e.get("token", "") for e in events)
+    assert text.strip()  # fallback, not empty
+    assert any(e.get("done") for e in events)
+
+
+def test_chat_length_cut_with_empty_partial_returns_fallback(monkeypatch):
+    import llm.chat as llm_chat
+
+    calls = []
+
+    async def fake_llm_request(msgs, **kwargs):
+        calls.append(msgs)
+        return ({"done_reason": "length"}, {"content": "", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "uzun cevap"}], intent="action", tool_group="notes",
+    ))
+    assert len(calls) == 1  # no retry — nothing to anchor
+    assert result["reply"].strip()  # friendly fallback, not an empty reply

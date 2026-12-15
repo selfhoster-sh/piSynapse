@@ -341,6 +341,12 @@ async def chat_with_ollama(
                 current_msgs.append({"role": "user", "content": TRUNCATION_RETRY_NOTE})
                 logger.info("Final reply looked truncated — continuing once from the partial answer (non-stream)")
                 continue
+            if ((resp_json.get("done_reason") == "length" or _looks_truncated(partial))
+                    and not truncation_retried and not partial):
+                # Length-cut with NOTHING generated (e.g. thinking ate the
+                # whole output budget): return a friendly fallback, never an
+                # empty reply.
+                return {"reply": _empty_answer_fallback(), "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
             reply = strip_prefix(raw_content)
             if continuation_anchor:
                 reply = continuation_anchor + "\n" + reply

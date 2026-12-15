@@ -202,3 +202,59 @@ def test_tool_result_non_tool_messages_untouched(monkeypatch):
     assert srv._convert_tool_result(user) is user
     asst = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}]}
     assert srv._convert_tool_result(asst) is asst
+
+
+# ── Output-cap finish_reason detection (litert-lm exposes no stop reason) ──
+# litert-lm <= 0.20.1 returns NO stop_reason on a max_output_tokens cut; the
+# capped generation is indistinguishable from a natural stop. piServe now
+# counts tokens with the engine's own tokenizer and reports "length".
+
+class _FakeTokEngine:
+    def __init__(self, n):
+        self._n = n
+
+    def tokenize(self, text):
+        return [0] * self._n
+
+
+def test_output_hit_cap_exact_boundary():
+    import litert_serve.server as srv
+    assert srv._output_hit_cap(_FakeTokEngine(40), "uzun cevap", 40) is True
+    assert srv._output_hit_cap(_FakeTokEngine(39), "uzun cevap", 40) is False
+
+
+def test_output_hit_cap_conservative_edges():
+    import litert_serve.server as srv
+    assert srv._output_hit_cap(None, "x", 40) is False
+    assert srv._output_hit_cap(_FakeTokEngine(40), "", 40) is False
+    assert srv._output_hit_cap(_FakeTokEngine(40), "x", 0) is False
+
+    class _Boom:
+        def tokenize(self, text):
+            raise RuntimeError("boom")
+
+    assert srv._output_hit_cap(_Boom(), "x", 40) is False
+
+
+def test_chat_once_reports_length_when_cap_hit():
+    h, sent = _make_handler()
+    h.engine = _FakeTokEngine(40)
+
+    class _Conv:
+        def send_message(self, current, max_output_tokens=None, thinking_config=None):
+            return {"role": "assistant", "content": "1. Bir\n2. İki\n3."}
+
+    h._chat_once(_Conv(), {"role": "user", "content": "listele"}, 40, None)
+    assert sent["obj"]["choices"][0]["finish_reason"] == "length"
+
+
+def test_chat_once_keeps_stop_below_cap():
+    h, sent = _make_handler()
+    h.engine = _FakeTokEngine(39)
+
+    class _Conv:
+        def send_message(self, current, max_output_tokens=None, thinking_config=None):
+            return {"role": "assistant", "content": "kısa cevap"}
+
+    h._chat_once(_Conv(), {"role": "user", "content": "selam"}, 40, None)
+    assert sent["obj"]["choices"][0]["finish_reason"] == "stop"

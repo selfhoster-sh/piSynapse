@@ -298,6 +298,25 @@ def reload_engine() -> dict:
 _TRUNCATION_REASONS = {"length", "max_tokens", "token_limit", "truncated"}
 
 
+def _output_hit_cap(engine, text: str, max_output: int) -> bool:
+    """True when the generated output used its whole token budget.
+
+    litert-lm (<= 0.20.1) exposes NO stop reason: a generation cut by
+    max_output_tokens is indistinguishable from a natural stop in the
+    response message (verified 2026-12-15: capped runs return finish
+    "stop" with no stop_reason key anywhere). The engine DOES expose its
+    own tokenizer, so count exactly: len(tokenize(text)) >= max_output
+    means the cap was hit (generation can never exceed the cap, so >= is
+    effectively ==). Conservative on any tokenizer failure (False).
+    """
+    if engine is None or not text or max_output <= 0:
+        return False
+    try:
+        return len(engine.tokenize(text)) >= max_output
+    except Exception:
+        return False
+
+
 def _finish_reason(resp: dict | None = None, *, saw_tool_calls: bool = False) -> str:
     """Map an engine result to an OpenAI-style finish_reason.
 
@@ -558,6 +577,11 @@ class Handler(BaseHTTPRequestHandler):
         }
         if resp.get("tool_calls"):
             message["tool_calls"] = resp["tool_calls"]
+        reason = _finish_reason(resp)
+        if reason == "stop" and not resp.get("tool_calls") and _output_hit_cap(
+            self.engine, message["content"], max_output
+        ):
+            reason = "length"
         self._send_json(200, {
             "id": f"chatcmpl-{int(time.time() * 1000)}",
             "object": "chat.completion",
@@ -566,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
             "choices": [{
                 "index": 0,
                 "message": message,
-                "finish_reason": _finish_reason(resp),
+                "finish_reason": reason,
             }],
         })
 
@@ -579,6 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         saw_tool_calls = False
         last_chunk: dict | None = None
+        text_acc: list[str] = []
         try:
             for chunk in conv.send_message_async(
                 current, max_output_tokens=max_output, thinking_config=thinking
@@ -591,15 +616,21 @@ class Handler(BaseHTTPRequestHandler):
                     text = _text_of(chunk)
                     if text:
                         delta["content"] = text
+                        text_acc.append(text)
                 if chunk.get("tool_calls"):
                     delta["tool_calls"] = chunk["tool_calls"]
                     saw_tool_calls = True
                 if delta:
                     self._sse({"choices": [{"index": 0, "delta": delta, "finish_reason": None}]})
+            reason = _finish_reason(last_chunk, saw_tool_calls=saw_tool_calls)
+            if reason == "stop" and not saw_tool_calls and _output_hit_cap(
+                self.engine, "".join(text_acc), max_output
+            ):
+                reason = "length"
             self._sse({"choices": [{
                 "index": 0,
                 "delta": {},
-                "finish_reason": _finish_reason(last_chunk, saw_tool_calls=saw_tool_calls),
+                "finish_reason": reason,
             }]})
             self._sse_done()
         except Exception as e:

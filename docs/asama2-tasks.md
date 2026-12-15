@@ -24,7 +24,7 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Stream redesign: old shape (note on last tool msg, partial discarded → duplicate regenerate) replaced; pure-chat truncation now recoverable (old guard required tool msgs).
   - Non-stream parity: was log-only; now same anchor+continue, reply accumulates partial+continuation.
   - Shared helpers moved to `llm/utils.py` (`TRUNCATION_RETRY_NOTE`, `_looks_truncated`).
-  - Validation: py_compile + ruff clean; suite **1039 passed** (base 1033); 6 new tests (stream anchor/pure-chat/second-cut, chat parity/accumulate/no-retry). Pending: real e2b forced-length check when the Ollama pull completes.
+  - Validation: py_compile + ruff clean; suite **1039 passed** (base 1033); 6 new tests (stream anchor/pure-chat/second-cut, chat parity/accumulate/no-retry). **Real-stack validation (2026-12-15, e4b + piServe):** forced 60-token cut → length detected (after the piServe cap-counting fix — litert exposed no stop reason, see NOTES) → anchor+continue fired → the model RESUMED the list correctly, no restart/duplication; seam shows a brief model apology (cosmetic, acceptable); second cut delivers what we have. e2b parity check deferred to the Pi.
 
 - [ ] **Madde 1 — Context overflow recovery (shrink + retry)**
   - Scope: `llm/stream.py` (`_is_context_overflow`, `_shrink_tool_responses`, overflow/empty-after-tool paths), `llm/chat.py` parity, proactive trim in `llm/payload.py`.

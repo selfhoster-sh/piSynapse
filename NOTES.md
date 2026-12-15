@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — litert truncation detection was BROKEN end-to-end: piServe cap-counting fix + empty-partial fallback + real-stack validation
+
+- **Found via the forced-length smoke (e4b + piServe, laptop):** litert-lm (<= 0.20.1, latest PyPI) exposes NO stop reason — a generation cut by `max_output_tokens` returns no stop_reason key anywhere (probed the response dict, the stream chunks, the FFI exports: nothing). piServe therefore reported `finish_reason: "stop"` on capped runs, so the app's `done_reason == "length"` detection could NEVER fire on the litert backend — Madde 2's retry was dead code there in practice.
+- **Fix (piServe):** `_output_hit_cap` — count output tokens with the engine's OWN tokenizer (`Engine.tokenize`) and report `finish_reason: "length"` when `tokens >= max_output` (generation cannot exceed the cap, so >= is ==). Conservative on tokenizer failure (False). Applied in `_chat_once` and `_chat_stream` (stream accumulates content text); tool-call finish priority unchanged.
+- **Fix (app, review feedback):** `done_reason=length` with NOTHING generated (e.g. thinking ate the whole output budget — observed earlier with small max_tokens) now yields/returns the localized fallback (`llm_empty_reply`) instead of an empty bubble/reply; no retry in that case (nothing to anchor). Stream + non-stream parity.
+- **REAL-STACK validation of the whole chain (e4b):** forced 60-token cut → piServe `length` → anchor+continue fired → **the model RESUMED the list ("7. Yedi, 8. Sekiz… 13. On üç") instead of restarting — no duplication.** Observed seam artifact: the model inserts a brief apology at the continuation point ("Özür dilerim, önceki cevabım yarım kalmış…") — no mid-word cuts, list numbering correct; acceptable cosmetic behavior, documented.
+- **Tests:** 4 piServe cap-detection tests (fake-tokenizer engine: exact boundary, below-cap, conservative edges, reason mapping in `_chat_once`) + 2 empty-partial fallback tests. Suite: **1045 passed** (was 1039), ruff + py_compile clean.
+
 ## 2026-12-15 — Aşama 2 item 2: continuation-aware truncation retry (stream redesign + non-stream parity)
 
 - **Change (both loops):** a length-cut final answer is retried ONCE with the partial answer ANCHORED into the conversation (assistant message) + a user-role continuation note (shared `TRUNCATION_RETRY_NOTE` + `_looks_truncated` moved to `llm/utils.py`). The old stream shape appended the note to the last tool message and DISCARDED the partial — the model regenerated from scratch, typically re-cut at the same output cap, and the streamed UI showed the cut answer followed by a whole duplicate regenerate.

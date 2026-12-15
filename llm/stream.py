@@ -543,6 +543,12 @@ async def chat_with_ollama_stream(
                     current_msgs.append({"role": "user", "content": TRUNCATION_RETRY_NOTE})
                     logger.info("Final reply looked truncated — continuing once from the partial answer")
                     continue
+                if truncated and not partial and not truncation_retried:
+                    # Length-cut with NOTHING generated (e.g. thinking ate the
+                    # whole output budget): never an empty bubble — say so.
+                    yield {"token": _empty_answer_fallback()}
+                    yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning)}
+                    return
 
                 if suppressing and full_text:
                     stripped = strip_tool_leaks(full_text)
