@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): modals + onboarding + toast restyle (Step 5)
+
+- Dialogs (confirm/settings/onboarding) = M3: surface-container-high on a plain dark scrim (backdrop blur dropped in base mode — glass keeps its own), no borders, 28px (2xl) shape, spatial-eased modalIn. Confirm header icon = primary-container plate; warn block = error-container/on-error-container.
+- Buttons: text-button Cancel (state-layer hover), filled Confirm/Save/Next (primary + on-primary, full-round rest → 2xl press morph); danger variant = error role. All remaining hardcoded inks (#141419/#fff pairs) replaced by on-* roles.
+- Settings internals (JS-generated DOM styled CSS-only): items on surface-container-highest, inputs surface-container-high + outline-variant borders (focus = primary), nav rail + segmented rows = secondary-container active pills, tabs = primary underline indicators, filter chips = full-round outline chips with secondary-container active state, M3 switch (outline handle off / primary track + on-primary handle on), type/label tokens throughout, range thumbs/progress bar/val-display chips on primary.
+- Custom select menu: opaque surface-container-highest (the old dual-gradient + blur compositional trick retired); toast = highest container pill (err = error-container); overlay scrim plain.
+- Post-step audit: no component-level hardcoded colors remain outside the (exempt) glass section and the closed legacy-alias/token blocks. Suite: 1056 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): sidebar/drawer restyle (Step 4)
 
 - Drawer = surface-container-low pane; brand/labels on the type tokens; status-dot states → success/primary/warning/error roles (was hardcoded).
