@@ -40,6 +40,7 @@ from .utils import (
     _get_client,
     _is_context_overflow,
     _looks_truncated,
+    _normalize_usage,
     _shrink_tool_responses,
     _wants_tools_hint,
     chip_clarify_response,
@@ -266,6 +267,9 @@ async def chat_with_ollama(
     # the final return can deliver partial + continuation as ONE reply.
     truncation_retried = False
     continuation_anchor = ""
+    # Usage plumbing (2026-12-15): latest backend token usage — feeds the
+    # token-pressure-aware summary trigger in the router.
+    last_usage: dict | None = None
     # Aşama 2 item 1 — runtime overflow / empty-after-tool recovery (parity
     # with the stream path): one shrink+retry attempt, then a clear fallback.
     overflow_retried = False
@@ -291,6 +295,10 @@ async def chat_with_ollama(
             tool_list=filtered_tools, reasoning_effort=reasoning_effort,
             session_cache_key=cache_key,
         )
+        if isinstance(resp_json, dict):
+            usage = _normalize_usage(resp_json)
+            if usage:
+                last_usage = usage
         if err:
             # Aşama 2 item 1 — runtime overflow classification (parity with
             # the stream path). _llm_request now carries the HTTP error BODY,
@@ -339,14 +347,22 @@ async def chat_with_ollama(
                 if tc2:
                     logger.info("Recovered tool calls via think-mode retry")
                     tool_calls, message, resp_json = tc2, msg2, resp2
+                    usage2 = _normalize_usage(resp2)
+                    if usage2:
+                        last_usage = usage2
                     thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or "")
 
         if not tool_calls:
             if (hint_armed and not tools_escalated and not think
+                    and not truncation_retried
                     and (_check_tool_leak(raw_content) or _wants_tools_hint(raw_content)
                          or _bare_tool_name(raw_content))):
                 # Mid-loop hatch: non-stream twin of the stream escalate path.
                 # Redo this round with the smallest sufficient toolset.
+                # Gated on hint_armed (user's own text matched a tool
+                # domain): an ungated leak escalation would re-open the A1
+                # injection gadget — external content quoting a call must
+                # never get tools attached on the model's say-so.
                 tools_escalated = True
                 use_tools = True
                 # The injected hint says "you have NO tools" — now false, and
@@ -396,7 +412,7 @@ async def chat_with_ollama(
                 reply = _empty_answer_fallback()
             if continuation_anchor:
                 reply = continuation_anchor + "\n" + reply
-            return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
+            return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking, "usage": last_usage}
 
         non_confirm_calls = [c for c in tool_calls if c.get("function", {}).get("name", "") not in CONFIRM_TOOLS]
         confirm_calls = [c for c in tool_calls if c.get("function", {}).get("name", "") in CONFIRM_TOOLS]
@@ -419,7 +435,7 @@ async def chat_with_ollama(
                 reply = _empty_answer_fallback()
             if continuation_anchor:
                 reply = continuation_anchor + "\n" + reply
-            return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
+            return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking, "usage": last_usage}
 
         allowed_names = {t["function"]["name"] for t in filtered_tools} if use_tools and filtered_tools else set()
         if non_confirm_calls:
@@ -542,7 +558,7 @@ async def chat_with_ollama(
                 action["preview"] = preview
             logger.info(f"Confirmation required for tool: {tn}")
             return {"reply": "", "pending_action": action,
-                    "memories_saved": memories_saved, "thinking": thinking}
+                    "memories_saved": memories_saved, "thinking": thinking, "usage": last_usage}
 
         if non_confirm_calls and iteration < get("LLM_MAX_TOOL_ITERATIONS", 5) - 1:
             round_names = {c["function"]["name"] for c in non_confirm_calls}

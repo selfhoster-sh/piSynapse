@@ -198,6 +198,8 @@ HISTORY_LIMIT = _safe_int("HISTORY_LIMIT", 12)
 MEMORY_LIMIT = _safe_int("MEMORY_LIMIT", 10)
 SUMMARY_BATCH_SIZE = _safe_int("SUMMARY_BATCH_SIZE", 5)
 SUMMARY_EARLY_TRIGGER = _safe_int("SUMMARY_EARLY_TRIGGER", 6)
+SUMMARY_TOKEN_TRIGGER_PCT = _safe_int("SUMMARY_TOKEN_TRIGGER_PCT", 75)
+SUMMARY_PRESSURE_KEEP = _safe_int("SUMMARY_PRESSURE_KEEP", 6)
 INTENT_LLM_FALLBACK = os.getenv("INTENT_LLM_FALLBACK", "off")
 
 # -- Memory --
@@ -423,6 +425,10 @@ SETTINGS_SCHEMA: dict = {
         "desc": {"tr": "Kullanıcı düzeltme/onay sinyallerini toplayan corpus_feeder.py bu aralıkla ayrı bir süreçte otomatik çalışır (haftalık varsayılan).", "en": "corpus_feeder.py — which mines user correction/confirmation signals into intent examples — runs automatically in a separate process at this interval (weekly by default)."}},
     "SUMMARY_BATCH_SIZE": {"type": "int",   "default": "5",    "label": {"tr": "Özetleme Batch Boyutu",       "en": "Summary Batch Size"},     "min": 2, "max": 20, "step": 1},
     "SUMMARY_EARLY_TRIGGER": {"type": "int", "default": "6",   "label": {"tr": "Erken Özet Tetikleyici",      "en": "Early Summary Trigger"},    "min": 1, "max": 20, "step": 1},
+    "SUMMARY_TOKEN_TRIGGER_PCT": {"type": "int", "default": "75", "label": {"tr": "Baskı Özeti Eşiği (%)",     "en": "Pressure Summary Threshold (%)"}, "min": 10, "max": 100, "step": 5,
+        "desc": {"tr": "Prompt token kullanımı bu yüzdeye ulaşınca özetleyici baskı moduna geçer: son birkaç mesaj dışındaki geçmişi beklemeksizin katlar.",
+                  "en": "When prompt-token usage reaches this percent of the usable context, the summarizer switches to pressure mode: it folds aged-out history immediately, keeping only the last few messages verbatim."}},
+    "SUMMARY_PRESSURE_KEEP": {"type": "int", "default": "6",   "label": {"tr": "Baskı Modunda Korunan Mesaj", "en": "Messages Kept in Pressure Mode"}, "min": 2, "max": 20, "step": 1},
     "LLM_BACKEND":        {"type": "select", "default": "litert", "label": {"tr": "LLM Motoru",                 "en": "LLM Engine"},
     "options": [
         {"value": "litert", "label": {"tr": "LiteRT (yerel, hızlı)", "en": "LiteRT (local, fast)"}},
@@ -511,6 +517,7 @@ _NUMERIC_KEYS = {
     "SSE_READ_IDLE_TIMEOUT": (float, 300.0),
     "HISTORY_LIMIT": (int, 12), "MEMORY_LIMIT": (int, 10),
     "SUMMARY_BATCH_SIZE": (int, 5), "SUMMARY_EARLY_TRIGGER": (int, 6),
+    "SUMMARY_TOKEN_TRIGGER_PCT": (int, 75), "SUMMARY_PRESSURE_KEEP": (int, 6),
     "WEATHER_TIMEOUT": (int, 10), "NEXTCLOUD_TIMEOUT": (int, 10),
     "IMAP_PORT": (int, 993), "SMTP_PORT": (int, 465),
     "IMAP_TIMEOUT": (int, 20), "SMTP_TIMEOUT": (int, 20),

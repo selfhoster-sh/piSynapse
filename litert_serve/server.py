@@ -317,6 +317,30 @@ def _output_hit_cap(engine, text: str, max_output: int) -> bool:
         return False
 
 
+def _prompt_tokens(engine, messages: list) -> int | None:
+    """Content-exact prompt token count for the request's message list.
+
+    litert-lm does not report prompt usage; the engine's own tokenizer
+    gives an exact CONTENT count (chat-template/role overhead is
+    approximated with a small per-message constant, ~4 tokens). On cached
+    conversations the prelude texts still represent the occupied context,
+    so counting prelude + current is the right pressure signal. None on
+    any failure — the caller then omits the usage block entirely.
+    """
+    if engine is None or not messages:
+        return None
+    try:
+        total = 0
+        for m in messages:
+            text = _text_of(m)
+            if text:
+                total += len(engine.tokenize(text))
+            total += 4  # role/turn template overhead per message
+        return total
+    except Exception:
+        return None
+
+
 def _finish_reason(resp: dict | None = None, *, saw_tool_calls: bool = False) -> str:
     """Map an engine result to an OpenAI-style finish_reason.
 
@@ -556,6 +580,9 @@ class Handler(BaseHTTPRequestHandler):
 
         current = _convert_tool_result(_convert_content(messages[-1]))
         prelude = [_convert_tool_result(_convert_content(m)) for m in messages[:-1]]
+        # Context-pressure signal for the app (usage block): content-exact
+        # count via the engine tokenizer (see _prompt_tokens).
+        prompt_tokens = _prompt_tokens(self.engine, prelude + [current])
         session_id = str(body.get("session_id") or "").strip() or None
 
         can_reuse = session_id is not None and self._cache_max() > 0
@@ -578,9 +605,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._preserve_conversation(session_id, conv)
             try:
                 if stream:
-                    self._chat_stream(conv, current, max_output, thinking, session_id)
+                    self._chat_stream(conv, current, max_output, thinking, session_id, prompt_tokens)
                 else:
-                    self._chat_once(conv, current, max_output, thinking)
+                    self._chat_once(conv, current, max_output, thinking, prompt_tokens)
             except Exception:
                 # Engine failure poisons the cached conversation (see
                 # _evict_conversation) — drop it so the client's retry
@@ -595,7 +622,21 @@ class Handler(BaseHTTPRequestHandler):
                 if reused is None and not can_reuse:
                     conv.close()
 
-    def _chat_once(self, conv, current, max_output, thinking):
+    def _usage_block(self, prompt_tokens: int | None, text: str) -> dict | None:
+        """OpenAI-style usage for a response (additive; omitted on failure)."""
+        if prompt_tokens is None:
+            return None
+        usage: dict = {"prompt_tokens": prompt_tokens}
+        try:
+            if text:
+                usage["completion_tokens"] = len(self.engine.tokenize(text))
+            else:
+                usage["completion_tokens"] = 0
+        except Exception:
+            pass
+        return usage
+
+    def _chat_once(self, conv, current, max_output, thinking, prompt_tokens=None):
         resp = conv.send_message(
             current, max_output_tokens=max_output, thinking_config=thinking
         )
@@ -611,7 +652,7 @@ class Handler(BaseHTTPRequestHandler):
             self.engine, message["content"], max_output
         ):
             reason = "length"
-        self._send_json(200, {
+        out = {
             "id": f"chatcmpl-{int(time.time() * 1000)}",
             "object": "chat.completion",
             "created": int(time.time()),
@@ -621,9 +662,13 @@ class Handler(BaseHTTPRequestHandler):
                 "message": message,
                 "finish_reason": reason,
             }],
-        })
+        }
+        usage = self._usage_block(prompt_tokens, message["content"])
+        if usage is not None:
+            out["usage"] = usage
+        self._send_json(200, out)
 
-    def _chat_stream(self, conv, current, max_output, thinking, session_id=None):
+    def _chat_stream(self, conv, current, max_output, thinking, session_id=None, prompt_tokens=None):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -656,11 +701,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.engine, "".join(text_acc), max_output
             ):
                 reason = "length"
-            self._sse({"choices": [{
-                "index": 0,
-                "delta": {},
-                "finish_reason": reason,
-            }]})
+            final = {
+                "choices": [{
+                    "index": 0,
+                    "delta": {},
+                    "finish_reason": reason,
+                }],
+            }
+            usage = self._usage_block(prompt_tokens, "".join(text_acc))
+            if usage is not None:
+                final["usage"] = usage
+            self._sse(final)
             self._sse_done()
         except Exception as e:
             LOG.exception("stream failed")

@@ -112,8 +112,8 @@ CONTINUATION_NOTE = (
 # Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
 TRUNCATION_RETRY_NOTE = (
     "[Note: The previous reply was cut off mid-answer. "
-    "Continue where you left off and COMPLETE the answer fully "
-    "without stopping early. Do not repeat items already listed.]"
+    "Continue where you left off — start on a NEW line — and COMPLETE "
+    "the answer fully without stopping early. Do not repeat items already listed.]"
 )
 
 
@@ -129,6 +129,33 @@ def _looks_truncated(text: str) -> bool:
 
 # ── Context-overflow recovery (Aşama 2 item 1) ────────────────────────────────
 # Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
+
+def _normalize_usage(payload: dict | None) -> dict | None:
+    """Normalize backend token usage into {prompt_tokens, completion_tokens}.
+
+    piServe (litert): OpenAI-style ``usage`` block on the response / final
+    SSE chunk (content-exact via the engine tokenizer). Ollama:
+    ``prompt_eval_count`` / ``eval_count`` on the final response. Accepts
+    either the container (response/chunk) or the usage dict itself.
+    Returns None when nothing usable is present — callers omit usage.
+    """
+    if not isinstance(payload, dict):
+        return None
+    if isinstance(payload.get("usage"), dict):
+        payload = payload["usage"]
+    pt = payload.get("prompt_tokens")
+    if not isinstance(pt, int):
+        pt = payload.get("prompt_eval_count")
+    ct = payload.get("completion_tokens")
+    if not isinstance(ct, int):
+        ct = payload.get("eval_count")
+    out: dict = {}
+    if isinstance(pt, int):
+        out["prompt_tokens"] = pt
+    if isinstance(ct, int):
+        out["completion_tokens"] = ct
+    return out or None
+
 
 def _is_context_overflow(err: Exception) -> bool:
     msg = str(err).lower()
@@ -530,19 +557,40 @@ def _chip_clarify_question(tool_group: str, message: str) -> str | None:
     return q_tr if tr_chars else q_en
 
 
+# Read/display action verbs (field bug 2026-12-15): "mozilladan gelenin
+# tümünü oku" matched NO keyword group (bare "oku" is in no list; "gelenin"
+# is not "gelen kutusu"), so the pure-chat gate stayed closed, the model
+# simulated read_email in plain text, and the turn died on the empty
+# fallback. Arming the hint only injects the TOOL_NEEDED escape verb;
+# escalation still requires the model to actually emit the marker or a
+# leaked call — false arms cost one prompt line, never an execution.
+_READ_ACTION_RE = re.compile(
+    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyabilir|okuyabilirsin|"
+    r"göster|listele|getir|aç|read|show|open|list)\b"
+    r"|\boku(?:r|ma|yun|yalım|yayım|yabilir)?\b",
+    re.IGNORECASE,
+)
+
+
 def should_arm_tool_hint(user_text: str) -> bool:
     """Shared pure-chat gate (stream + non-stream parity).
 
-    True only when the message actually touches a tool domain (keyword hit).
-    Pure-chat turns get no hint, so small models are never pushed into
-    spurious TOOL_NEEDED escalations.
+    True only when the message actually touches a tool domain (keyword hit)
+    or is a read/display action ("... oku", "read it", "show me") that
+    needs an item the model cannot reach without tools (field bug
+    2026-12-15). Pure-chat turns get no hint, so small models are never
+    pushed into spurious TOOL_NEEDED escalations.
     """
+    if not user_text:
+        return False
+    if _READ_ACTION_RE.search(user_text):
+        return True
     try:
         from llm.intent import _hit_groups
     except Exception:
         return False
     try:
-        return bool(user_text and _hit_groups(user_text))
+        return bool(_hit_groups(user_text))
     except Exception:
         return False
 

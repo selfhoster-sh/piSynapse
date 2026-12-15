@@ -1315,3 +1315,217 @@ def test_stream_overflow_500_body_triggers_shrink_retry(monkeypatch):
     text = "".join(e.get("token", "") for e in events)
     assert text == "İşte notların özeti."
     assert any(e.get("done") for e in events)
+
+
+# ── Usage plumbing (2026-12-15): exact token counts reach the app layer ──────
+
+def test_normalize_usage_backends():
+    from llm.utils import _normalize_usage
+    # piServe/litert: OpenAI-style usage block on the response.
+    assert _normalize_usage({"usage": {"prompt_tokens": 22, "completion_tokens": 13}}) == {
+        "prompt_tokens": 22, "completion_tokens": 13}
+    # Usage dict passed directly.
+    assert _normalize_usage({"prompt_tokens": 5}) == {"prompt_tokens": 5}
+    # Ollama: prompt_eval_count/eval_count on the final response.
+    assert _normalize_usage({"prompt_eval_count": 100, "eval_count": 9}) == {
+        "prompt_tokens": 100, "completion_tokens": 9}
+    # Nothing usable.
+    assert _normalize_usage({}) is None
+    assert _normalize_usage(None) is None
+    assert _normalize_usage("nope") is None
+
+
+def test_chat_result_carries_usage(monkeypatch):
+    import llm.chat as llm_chat
+
+    async def fake_llm_request(msgs, **kwargs):
+        return ({"done_reason": "stop", "usage": {"prompt_tokens": 41, "completion_tokens": 6}},
+                {"content": "Tamam.", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "selam"}], intent="action", tool_group="notes",
+    ))
+    assert result["usage"] == {"prompt_tokens": 41, "completion_tokens": 6}
+
+
+def test_stream_done_event_carries_usage(monkeypatch):
+    import llm.stream as llm_stream
+
+    class _UsageClient:
+        def stream(self, method, url, json=None):
+            return _SSELinesResp([
+                _sse_chunk("Merhaba!"),
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}], "usage": {"prompt_tokens": 42, "completion_tokens": 7}}',
+                "data: [DONE]",
+            ])
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: _UsageClient())
+    events = _collect_stream_events(
+        [{"role": "user", "content": "selam"}], intent="action", tool_group="notes",
+    )
+    done = next(e for e in events if e.get("done"))
+    assert done["usage"] == {"prompt_tokens": 42, "completion_tokens": 7}
+
+
+# ── Field bug 2026-12-15: pure-chat tool simulation must escalate, not die ────
+# Live turn: 'mozilladan gelenin tümünü oku' classified intent=question (tools
+# disabled, hint not armed). The model simulated read_email(...) in plain text;
+# the round was suppressed and died on the empty fallback. A leaked tool-call
+# pattern in a pure-chat round now escalates (redo with the smallest toolset,
+# gen_retry resets the client bubble) — the leaked text is never executed.
+
+class _LeakThenEscalateClient:
+    """Round 1 (no tools): leaks `read_email(5)` as plain text in two chunks
+    (early flush happens before the '(' completes the pattern). Round 2
+    (escalated, tools attached): structured read_email call. Round 3: reply.
+    """
+
+    def __init__(self):
+        self.rounds_seen = []
+        self._round = 0
+
+    def stream(self, method, url, json=None):
+        self.rounds_seen.append(bool(json and json.get("tools")))
+        r = self._round
+        self._round += 1
+        if r == 0:
+            lines = [_sse_chunk("Şimdi okuyorum: read_email"),
+                     _sse_chunk("(5) numarasını çağırıyorum."),
+                     _sse_chunk(finish="stop"), "data: [DONE]"]
+        elif r == 1:
+            lines = [
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"read_email","arguments":""}}]},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"message_id\\": \\"5\\"}"}}]},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
+                "data: [DONE]",
+            ]
+        else:
+            lines = [_sse_chunk("Mozilla e-postasının tam metni: katkıda bulunmadığınızı görüyoruz."),
+                     _sse_chunk(finish="stop"), "data: [DONE]"]
+        return _SSELinesResp(lines)
+
+
+def test_stream_pure_chat_read_action_arms_hint_and_escalates(monkeypatch):
+    import llm.stream as llm_stream
+
+    fake = _LeakThenEscalateClient()
+    executed = []
+
+    async def fake_run_tool(name, params, context=None):
+        executed.append((name, params))
+        return "MOZILLA TAM METİN", None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    import prompt as prompt_mod
+
+    async def _empty_emails(session_id, user_id="default"):
+        return []
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+    monkeypatch.setattr(llm_stream, "run_tool", fake_run_tool)
+    monkeypatch.setattr(llm_stream, "run_verification", fake_verify)
+    monkeypatch.setattr(prompt_mod, "get_email_context", _empty_emails)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "mozilladan gelenin tümünü oku"}],
+        intent="question", tool_group=None,
+    )
+
+    # Round 1 offered no tools; the escalated rounds did.
+    assert fake.rounds_seen[0] is False  # pure-chat round offered no tools
+    assert all(fake.rounds_seen[1:])
+    assert any(e.get("gen_retry", {}).get("reason") == "tools_escalated" for e in events)
+    # The leaked text never executed; the structured redo call did.
+    assert executed and executed[0][0] == "read_email"
+    text = "".join(e.get("token", "") for e in events)
+    assert "Mozilla e-postasının tam metni" in text
+    assert "read_emailread_email" not in text  # no suppression garble
+
+
+def test_stream_suppressed_round_no_duplicate_yield(monkeypatch):
+    """Tools round: leak pattern completes AFTER early tokens already flushed
+    and neither think-retry nor leaked-parse recovers a call. The terminal
+    stripped text must NOT be re-yielded on top of the flushed prefix.
+    """
+    import llm.stream as llm_stream
+
+    class _LateLeakClient(_FakeTextStreamClient):
+        pass
+
+    fake = _FakeTextStreamClient("Önce bunu söyleyeyim: read_email(5) çağırıyorum ve devam ediyorum.")
+    posts = []
+
+    async def fake_post(url, json=None):
+        posts.append(url)
+
+        class _R:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"choices": [{"message": {"content": "yine sızıntı read_email(5)", "tool_calls": []}}]}
+
+        return _R()
+
+    fake.post = fake_post
+
+    async def fake_run_tool(name, params, context=None):
+        raise AssertionError("leaked text must never execute")
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+    monkeypatch.setattr(llm_stream, "run_tool", fake_run_tool)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "postaları oku"}], intent="action", tool_group="email",
+    )
+    text = "".join(e.get("token", "") for e in events)
+    # Flushed prefix appears exactly once — no stripped re-yield duplication.
+    assert text.count("Önce bunu söyleyeyim") == 1
+    assert text.count("read_email") == 1
+
+
+def test_prompt_preserves_original_list_numbers():
+    """Field bug 2026-12-15 (wrong email read): the system prompt told the
+    model to renumber items consecutively and ignore tool-output numbers,
+    so the user's '3.' (presented bullet) and read_email's list number
+    diverged. The prompt must now demand ORIGINAL numbers verbatim.
+    """
+    from prompt import get_system_prompt, get_tool_system_prompt
+
+    main = get_system_prompt()
+    assert "ORIGINAL list number" in main
+    assert "never renumber consecutively" in main
+    assert "CONSECUTIVELY starting at 1" not in main
+
+    email_prompt = get_tool_system_prompt("email")
+    assert "never renumber consecutively" in email_prompt
+    assert "do NOT copy any" not in email_prompt
+
+
+def test_should_arm_tool_hint_read_actions():
+    """Field bug 2026-12-15: 'mozilladan gelenin tümünü oku' hit NO keyword
+    group (bare 'oku' is in no list), so the pure-chat gate stayed closed
+    and the model simulated the tool call in text. Read/display actions in
+    the USER's own words arm the hint; innocent chat never does.
+    """
+    from llm.utils import should_arm_tool_hint
+
+    assert should_arm_tool_hint("mozilladan gelenin tümünü oku") is True
+    assert should_arm_tool_hint("3. mailin tümünü okur musun") is True
+    assert should_arm_tool_hint("bunu oku") is True
+    assert should_arm_tool_hint("read the whole email") is True
+    assert should_arm_tool_hint("show me the last one") is True
+
+    assert should_arm_tool_hint("selam") is False
+    assert should_arm_tool_hint("nasılsın") is False
+    assert should_arm_tool_hint("bana bir hikaye anlat") is False
+    assert should_arm_tool_hint("") is False
+    # 'okul' (school) must not false-positive on the 'oku' stem.
+    assert should_arm_tool_hint("okul nasıl gidiyor") is False

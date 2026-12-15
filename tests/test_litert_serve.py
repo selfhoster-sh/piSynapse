@@ -282,8 +282,10 @@ def test_evict_conversation_closes_and_drops():
 
 def test_chat_engine_failure_evicts_cached_conversation():
     import threading
-    import litert_serve.server as srv
+
     import pytest as _pytest
+
+    import litert_serve.server as srv
 
     _set_cache_max(2)
     h, sent = _make_handler()
@@ -306,3 +308,59 @@ def test_chat_engine_failure_evicts_cached_conversation():
     # build a fresh one from the full message list.
     assert srv.Handler._cached_conversation("s1") is None
     assert conv.closed is True
+
+
+# ── Usage block (context-pressure signal, 2026-12-15) ────────────────────────
+# litert-lm reports no usage; piServe counts content tokens with the engine's
+# own tokenizer (+~4/message template overhead) and emits an additive
+# OpenAI-style usage block on both paths.
+
+class _CharTokEngine:
+    """Deterministic fake: one token per character."""
+
+    def tokenize(self, text):
+        return [0] * len(text)
+
+
+def test_prompt_tokens_counts_content_plus_overhead():
+    import litert_serve.server as srv
+    msgs = [
+        {"role": "system", "content": "abc"},       # 3 + 4
+        {"role": "user", "content": "de"},          # 2 + 4
+        {"role": "user", "content": [{"type": "text", "text": "fgh"}]},  # 3 + 4 (blocks)
+    ]
+    assert srv._prompt_tokens(_CharTokEngine(), msgs) == 20
+    assert srv._prompt_tokens(None, msgs) is None
+    assert srv._prompt_tokens(_CharTokEngine(), []) is None
+
+    class _Boom:
+        def tokenize(self, text):
+            raise RuntimeError("boom")
+
+    assert srv._prompt_tokens(_Boom(), msgs) is None
+
+
+def test_chat_once_includes_usage_block():
+    h, sent = _make_handler()
+    h.engine = _CharTokEngine()
+
+    class _Conv:
+        def send_message(self, current, max_output_tokens=None, thinking_config=None):
+            return {"role": "assistant", "content": "kısa"}
+
+    h._chat_once(_Conv(), {"role": "user", "content": "q"}, 40, None, prompt_tokens=100)
+    obj = sent["obj"]
+    assert obj["usage"]["prompt_tokens"] == 100
+    assert obj["usage"]["completion_tokens"] == len("kısa")
+
+
+def test_chat_once_omits_usage_without_prompt_tokens():
+    h, sent = _make_handler()
+    h.engine = _CharTokEngine()
+
+    class _Conv:
+        def send_message(self, current, max_output_tokens=None, thinking_config=None):
+            return {"role": "assistant", "content": "kısa"}
+
+    h._chat_once(_Conv(), {"role": "user", "content": "q"}, 40, None, prompt_tokens=None)
+    assert "usage" not in sent["obj"]
