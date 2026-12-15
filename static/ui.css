@@ -240,7 +240,10 @@ body.font-system{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,
   cursor:pointer;text-align:left;font-family:inherit;display:flex;align-items:center;gap:8px;
   transition:transform var(--md-motion-fast) var(--md-motion-easing-spatial),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial)}@media (hover:hover){
 .new-btn:hover{background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface))}}
-.new-btn:active,.new-btn.tap-flash{transform:scale(.98);border-radius:var(--md-shape-2xl)}
+/* Press feedback is scale/tint ONLY (user field report 2026-12-15): the
+   shape-morph (:active border-radius full->lg) read as an angular flicker
+   glitch on every button, so the :active radius changes were removed. */
+.new-btn:active,.new-btn.tap-flash{transform:scale(.98)}
 .top-new-btn:active,.top-new-btn.tap-flash{transform:scale(.98)}
 
 #sidebar-scroll-container{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:10px}
@@ -268,7 +271,7 @@ body.font-system{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,
 .sess-item:hover:not(:focus) .sess-del{opacity:1;pointer-events:auto}}
 /* Press/tap feedback: scale + tint so touch users never feel a "stuck" row.
    :active shows nothing on touch until the finger lands, then brightens. */
-.sess-item:active{transform:scale(.985);background:var(--md-state-pressed-color);border-radius:var(--md-shape-lg)}
+.sess-item:active{transform:scale(.985);background:var(--md-state-pressed-color)}
 /* The rest of the sidebar chrome gets a quick tap shrink too */
 .icon-btn:active,.mem-btn:active,.settings-btn:active,#search-toggle:active,#compact-toggle:active{transform:scale(.93)}
 .sess-item.active{background:var(--md-sys-color-secondary-container)}
@@ -553,7 +556,6 @@ body.glass-mode .group-picker .gp-foot{background:rgba(30,30,42,.7);border-top-c
 @keyframes fbTabIn{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
 .fb-tab{animation:fbTabIn .18s ease-out}
 .fb-tab:hover:not(:focus){background:var(--md-state-hover-color)}
-.fb-tab:active{border-radius:var(--md-shape-lg)}
 .fb-tab.done{color:var(--md-sys-color-primary);border-color:color-mix(in srgb, var(--md-sys-color-primary) 50%, transparent);background:color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent);font-weight:var(--md-typescale-weight-medium)}
 body.glass-mode .fb-tab{background:rgba(30,30,42,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 body.glass-mode .fb-tab:hover:not(:focus){background:rgba(40,40,56,.9);color:var(--text)}
@@ -613,7 +615,6 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   font-size:var(--md-typescale-body-m-size);padding:7px 13px;border-radius:var(--md-shape-full);cursor:pointer;
   transition:border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),border-color var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard)}
 @media (hover:hover){.w-chip:hover{border-color:var(--md-sys-color-primary);color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
-.w-chip:active{border-radius:var(--md-shape-lg)}
 /* Filled button: primary fill, full-round at rest, wide-corner on press
    (shape morph, transform-free). */
 .w-start{padding:10px 24px;background:var(--md-sys-color-primary);
@@ -622,7 +623,6 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   font-family:inherit;transition:border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard)}@media (hover:hover){
 .w-start:hover:not(:focus){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface));
   box-shadow:0 2px 10px color-mix(in srgb,var(--md-sys-color-primary) 28%,transparent)}}
-.w-start:active{border-radius:var(--md-shape-2xl)}
 
 /* ── Input Area ────────────────────────────────────────────────────────────── */
 .hidden{display:none!important}
@@ -662,13 +662,11 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);flex-shrink:0;position:relative;width:40px;height:40px}@media (hover:hover){
 .inline-think-btn:hover:not(:focus){color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
 .inline-think-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
-.inline-think-btn:active{border-radius:var(--md-shape-lg)}
 .think-wrap{position:relative;flex-shrink:0}
 .think-split{display:flex;align-items:center;gap:1px;padding:3px 5px 3px 3px;border:1px solid var(--md-sys-color-outline);
   border-radius:var(--md-shape-md);background:var(--md-sys-color-surface-container-high);transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);height:40px}@media (hover:hover){
 .think-split:hover:not(:focus){border-color:color-mix(in srgb,var(--md-sys-color-primary) 45%,var(--md-sys-color-outline))}}
 .think-split.active{border-color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
-.think-split:active{border-radius:var(--md-shape-lg)}
 .think-bolt,.think-caret{background:none;border:none;padding:4px;margin:0;display:flex;align-items:center;
   justify-content:center;cursor:pointer;color:var(--md-sys-color-on-surface-variant);transition:color var(--md-motion-fast) var(--md-motion-easing-standard);border-radius:var(--md-shape-sm)}@media (hover:hover){
 .think-bolt:hover:not(:focus),.think-caret:hover:not(:focus){color:var(--md-sys-color-on-surface)}}
@@ -800,11 +798,10 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   background:var(--md-sys-color-primary)}@media (hover:hover){
 #send-btn:hover:not(:focus):not(:disabled){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface));
   box-shadow:0 2px 10px color-mix(in srgb,var(--md-sys-color-primary) 28%,transparent)}}
-#send-btn:active:not(:disabled){border-radius:var(--md-shape-lg);
+#send-btn:active:not(:disabled){
   background:color-mix(in srgb,var(--md-sys-color-primary) 85%,var(--md-sys-color-surface))}
 #send-btn:disabled{background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);cursor:not-allowed;box-shadow:none}
 #send-btn.stop{background:var(--md-sys-color-error);color:var(--md-sys-color-on-error);box-shadow:0 4px 14px color-mix(in srgb,var(--md-sys-color-error) 35%,transparent)}
-#send-btn.stop:active{border-radius:var(--md-shape-lg)}
 @media (hover:hover){#send-btn.stop:hover:not(:focus){filter:brightness(1.08)}}
 
 /* ── Memory Cards ──────────────────────────────────────────────────────────── */
@@ -867,7 +864,6 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   color:var(--md-sys-color-on-primary);font-size:var(--md-typescale-label-l-size);font-weight:var(--md-typescale-weight-medium);cursor:pointer;font-family:inherit;
   transition:background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial)}@media (hover:hover){
 .modal-confirm:hover:not(:focus){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface))}}
-.modal-confirm:active{border-radius:var(--md-shape-2xl)}
 .modal-confirm.danger{background:var(--md-sys-color-error);color:var(--md-sys-color-on-error)}@media (hover:hover){
 .modal-confirm.danger:hover:not(:focus){background:color-mix(in srgb,var(--md-sys-color-error) 88%,var(--md-sys-color-surface))}}
 
@@ -999,7 +995,6 @@ body.theme-light.glass-mode .ob-box{
   color:var(--md-sys-color-on-primary);font-size:var(--md-typescale-label-l-size);font-weight:var(--md-typescale-weight-medium);cursor:pointer;font-family:inherit;
   transition:background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial)}@media (hover:hover){
 .settings-save:hover:not(:focus){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface))}}
-.settings-save:active{border-radius:var(--md-shape-2xl)}
 .settings-save:disabled{opacity:.45;cursor:default}
 .settings-search-row{padding:0 16px 10px}
 .settings-search-row .setting-input{width:100%;padding:11px 14px;font-size:var(--md-typescale-body-l-size)}
@@ -1119,7 +1114,7 @@ body.searching .settings-page{display:block}
 }
 .top-new-btn:active,.top-new-btn.tap-flash{
   background:color-mix(in srgb,var(--md-sys-color-primary) 10%,transparent);
-  border-radius:var(--md-shape-lg)}
+}
 
 /* Focus-visible for inputs and select (form fields). The chat textarea
    intentionally has no per-field outline: #input-container:focus-within
@@ -1616,7 +1611,7 @@ body.glass-mode .settings-appearance{
     color:var(--md-sys-color-on-primary);font-size:var(--md-typescale-label-l-size);font-weight:var(--md-typescale-weight-medium);padding:11px 22px;cursor:pointer;font-family:inherit;
     transition:background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),transform var(--md-motion-fast) var(--md-motion-easing-standard)}
   .ob-btn:hover{background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface))}
-  .ob-btn:active{transform:scale(.97);border-radius:var(--md-shape-2xl)}
+  .ob-btn:active{transform:scale(.97)}
   .ob-btn.ghost{background:transparent;border:1px solid var(--md-sys-color-outline-variant);color:var(--md-sys-color-on-surface-variant);font-weight:var(--md-typescale-weight-medium)}
   .ob-btn.ghost:hover{color:var(--md-sys-color-on-surface);border-color:var(--md-sys-color-outline)}
   .ob-perm-icon{flex-shrink:0;color:var(--md-sys-color-on-surface-variant)}
