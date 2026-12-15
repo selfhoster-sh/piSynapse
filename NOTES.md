@@ -22,6 +22,12 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): composer restyle (Step 2)
+
+- Composer bar = surface-container-high + 28px (2xl) shape; focus = M3 field treatment (primary border + soft 12% primary ring, no elevation change). Textarea, inline think/attach/mic buttons, think-split and the think-effort popover (highest container, 16px shape, tokenized slider track/fill/thumb) consume roles directly; press states morph full-round→16px via border-radius (resting transforms untouched — e2e contract).
+- Send button rebuilt as a flat primary icon button (on-primary ink, full-round rest, 16px shape on press); stop/interrupt state = error role; disabled = highest container. The non-glass "generating" breath (subtleGlow) no longer animates box-shadow: it is now an opacity-animated `::after` halo (transform/opacity-only rule); effects-lite kills it explicitly. Legacy hardcoded ink overrides (`#141419`) replaced with on-primary; mic recording/timer/hold states moved to the error role.
+- Suite: 1056 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): chat screen restyle (Step 1)
 
 - **Chat area converted to M3 Expressive roles (CSS-only, JS frozen):** user bubbles = primary-container fill + on-primary-container text, assistant bubbles = surface-container-low; both use the 28px shape scale with an 8px "tail" corner pointing to the sender side; borders and bubble shadows removed (tonal emphasis).
