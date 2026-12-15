@@ -46,11 +46,10 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Goal: try all three, pick the favorite as the DEFAULT, keep the others user-selectable.
   - Glass note (user): glass mode is liked aesthetically, but the current default look is not the target — no action requested for now; its fate is a separate discussion.
 
-- [ ] **Proposed (user idea, 2026-12-15): Liquid Glass skin for glass mode**
-  - Direction: evolve the EXISTING glass-mode into a Liquid Glass skin (Apple-style specular edge highlights, layered translucency gradients, saturation-boosted backdrop blur, press morphing) instead of adding a new mode — the `ps_glass` toggle + body class stay exactly as-is (JS frozen), only the `body.glass-mode` CSS layer changes.
-  - Feasibility: CSS-only approximation is possible today (backdrop-filter + layered gradients + inset specular shadows + transform/opacity press animations); true refraction (SVG feDisplacementMap) is rejected — too costly on Pi-class hardware.
-  - Risks: backdrop-filter cost on low-end GPUs/CPU rendering (already true of current glass) — mitigate with small blur radii, `effects-lite` opt-out, `prefers-reduced-motion` static speculars, and a Pi-measured perf check before making it default-adjacent.
-  - Sequence: after the M3 vs Apple/GNOME variant pick; as its own commit series on `ui-material` (or a `ui-liquid-glass` branch off it). Kept separate from the default tonal look by design.
+- [ ] **Proposed (user idea, 2026-12-15): Liquid Glass skin for glass mode** — RESEARCH DONE 2026-12-16 (`docs/liquid-glass-research.md`, live demo `~/ui-shots/liquid-demo.html` + PNG)
+  - Finding: real refraction IS possible in CSS via SVG `feDisplacementMap` in `backdrop-filter: url()` — Chromium-only in practice (Chrome/Edge/Brave + Android WebView = our Capacitor target ✓); Safari/Firefox fall back to frosted blur when layered correctly.
+  - Demo proof: SDF-generated bevel maps per element size bend the backdrop visibly at pill/button edges in headless Chromium; specular rim layer lifts the frosted card noticeably even without refraction.
+  - Plan: L1 specular+frost upgrade (CSS-only, all engines) → L2 displacement refraction on composer/send/chips only (size-matched maps via a small ResizeObserver JS module, @supports-gated separate layer) → L3 optional chromatic aberration/pointer specular. Sequenced after the M3/Apple/GNOME variant pick, as its own commit series; glass toggle (`ps_glass`) becomes the Liquid Glass skin, tonal default untouched.
 
 - [ ] **Investigate & restore think-effort selection (if supported)**
   - Context: effort picker UI was disabled earlier (`static/ui.js`: `THINK_EFFORT_PICKER = false`, comment: litert 0.15 mapped enabled levels to same token budget, bug ref b/514760339; "backend chain already works" but split/caret markup + lv fill classes need restoring in `#think-wrap`).
