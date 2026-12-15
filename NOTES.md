@@ -1290,13 +1290,13 @@ ollama structured-outputs docs, FunctionGemma release.
 |---|---|---|
 | ~~1~~ ✅ Adopted+stress-verified 2026-08-24 | Constrained decoding overhead ≈ **0%** (8 measurements, difference at noise level); piServe now applies the LL_GUIDANCE constraint on tool-calling rounds — stress battery (multi-turn, 5-param email, detailed event) zero errors |
 | ~~2~~ ✅ Already-on 2026-08-24 | piServe already runs per-request Conversation with RawSchemaTool passthrough (our exact schemas) + ATC off — verified in code & live |
-| 3 | FunctionGemma 270M as intent/slot router — wait for .litertlm packaging vs test HF form now | DECIDE |
+| ~~3~~ ⛔ Closed 2026-12-15 (router decision superseded by the embedding+corpus routing direction) | FunctionGemma 270M as intent/slot router — wait for .litertlm packaging vs test HF form now — the ROUTER idea is closed; the user keeps a separate FINE-TUNING plan (moved to Future Plan: feasibility on the RTX 3060 laptop + data audit pending — the training data lives on the Pi) | ~~DECIDE~~ |
 | ✅ Verified 2026-08-26 | **Multi-domain routing + chaining**: ≥2 group keyword hits → combined toolset pre-check (`_hit_groups`); base Rule 13 chains fetch→act (live: weather fetched then send_email confirm card auto-filled w/ real data — user approves to send) |
 | 4 | Arg-arity diet
 | 4 | Arg-arity diet — REVISED under constrained decoding: 5-param send_email extracted perfectly in 31s w/ full confirm card; update_note sequencing (search→update by title) still flaky → fold into #7 slot-extraction design instead of splitting tools | RE-EVALUATED |
-| ~~5~~ ✅ Done 2026-08-24 | `_convert_content` wraps role:tool results into structured `tool_response` blocks (name+response) matching gemma template expectations |
-| 6 | Dual-backend support continues; audit ollama official docs for equivalent gaps | ONGOING |
-| 7 | Constrained-decoding benchmarks both backends; ollama native FC constraints unavailable → use schema-constrained slot-extraction call (`format=json_schema`) instead | WITH #1 |
+| ~~5~~ ✅ ~~Done 2026-08-24~~ — claim stale (2026-12-15 currency check): the A/B engine probe proved piServe was sending PLAIN-STRING tool results, not tool_response blocks — properly implemented only now by `_convert_tool_result` (litert >= 0.20 compat, commit `2f6dc1b`+`0a9c6ba`) | `_convert_content` wraps role:tool results into structured `tool_response` blocks (name+response) matching gemma template expectations |
+| ~~6~~ ⛔ Closed 2026-12-15 | Dual-backend support continues; audit ollama official docs for equivalent gaps — covered by the Aşama 2 dual-backend parity work + the tool-execution architecture decision (Ollama docs verified: no server-side execution, schemas advisory) | ~~ONGOING~~ |
+| ~~7~~ ⛔ Closed 2026-12-15 | Constrained-decoding benchmarks both backends — premise moot: Ollama has no constrained decoding at all (verified 2026-12-15: "schemas are advisory"); the json_schema slot-extraction alternative was never adopted and the manual loop + leak/overflow recovery nets (Aşama 2) address the same failure modes | ~~WITH #1~~ |
 | ~~8~~ ✅ Review complete 2026-08-24 | ALL current components necessary (8192 ctx cap lift, OpenAI SSE contract, admin/hot-reload); nothing to trim — incremental enhancements only |
 
 **Embedding model comparison (2026-08-25):** multilingual-e5-large vs MiniLM-L12 on the
@@ -1386,4 +1386,5 @@ user. One of the options above should be implemented for a real fix.
 | ~~🟢 Low~~ ✅ Done 2026-11-16 | **Better session auto-titles** — first-38-chars truncation yields clipped sentences; use a tiny LLM summary instead | Already shipped: instant title = first 4 words (capped 40 chars) + background LLM enrichment (2-5 words) in `routers/chat.py::_enrich_title` (runs up to 4 messages, never overwrites a renamed session). The "first-38-chars truncation" no longer exists in the code.
 | 🟢 Idea | **Proactive features** (morning briefings, reminders push) — required to fully match branded assistants |
 | 🟢 Parked | **Installer web wizard** — deferred until external testers report CLI friction points |
+| 🟢 Idea (user plan, 2026-12-15) | **FunctionGemma fine-tune** — the 270M router model fine-tuned for piSynapse intent/slot routing. Feasibility on the dev laptop (RTX 3060 6GB CUDA): LoRA trivially fits, full FT fits with bf16 + 8-bit optimizer; torch+CUDA not installed locally (~3GB download — flaky internet is the friction). DATA: the real corpus/eval/feedback data lives on the Pi's disk (currently away) — data audit deferred until access; locally only code + test fixtures exist |
 | ~~🟢 Low~~ ✅ Done 2026-08-23 | More language support — tr/en shipped via UI_LANGUAGE setting |

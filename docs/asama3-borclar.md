@@ -55,8 +55,10 @@ Sınıflar: **A** hazır/işin-içinde (tetikleyici var) · **B** kullanıcı ka
 
 ## Öncelik önerisi (sıradaki ilk 3)
 
-1. **Pi dönüşü paketi** (reconcile → litert-lm 0.20 yükseltme → piServe fix'lerin devreye alınması → e2b teyitleri → THINK_EFFORT_PICKER) — tek seferde en çok borcu kapatan hareket.
+> **Güncelleme (2026-12-15, kullanıcı):** Pi dönüşü paketi SÜRESİZ ASKIDA — Pi başka şehirde unutuldu. E sınıfı kapatmalar onaylandı ve NOTES'a işlendi (FC Roadmap #3 router-kararı kapandı, fine-tuning planı Future Plan'a taşındı; #6/#7 kapandı; #5'in "done" iddiası stale bulundu ve düzeltildi). Sonraki odak: D sınıfı değerlendirmesi (JWT öncelikli) + FunctionGemma fine-tune fizibilite (GPU uygun; veri Pi'de).
+
+1. ~~**Pi dönüşü paketi**~~ ⛔ süresiz askıda (Pi uzakta).
 2. **UI redesign'un tamamlanması + üç varyant denemesi** (kullanıcının aktif isteği) — bitince C sınıfındaki C1/C2/C10 browser işleri de açılır.
-3. **B sınıfı kullanıcı aksiyonları** (secret rotation + backup encryption + restart) — Pi paketiyle aynı oturumda yapılabilir; kullanıcı takvimi belirler.
+3. **B sınıfı kullanıcı aksiyonları** (secret rotation + backup encryption) — Pi erişimi geri gelene kadar erteli; JWT/D sınıfı değerlendirmesi aktif odağa geçti.
 
 Açık ama önceliksiz: Retry button (🟡), Session search (🟡), Onboarding screen (🔴 — yeni kullanıcı deneyimi istendiğinde tetiklenir), HTTPS/mikrofon (🟡, Known Limitations Option A-D hazır), Nextcloud'suz mod (🟡).
