@@ -817,3 +817,205 @@ def test_litert_payload_carries_namespaced_session_key():
     # Absent key: wire-compatible with the old payloads.
     payload = _build_payload([{"role": "user", "content": "hi"}], backend="litert")
     assert "session_id" not in payload
+
+
+# ── Aşama 2 item 2: continuation-aware truncation retry (stream + non-stream) ──
+
+class _SSELinesResp:
+    """Fake SSE response from explicit (chunk, finish_reason) lines."""
+
+    def __init__(self, lines):
+        self._lines = lines
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_lines(self):
+        for line in self._lines:
+            yield line
+
+    async def aiter_bytes(self):
+        async for line in self.aiter_lines():
+            yield line.encode("utf-8") + b"\n"
+
+
+def _sse_chunk(text="", finish=None):
+    delta = {"content": text} if text else {}
+    return f'data: {json.dumps({"choices": [{"delta": delta, "finish_reason": finish}]})}'
+
+
+class _TruncateThenContinueClient:
+    """Round 1: cut-off answer (finish_reason=length). Round 2: continuation.
+
+    Captures every stream() payload so tests can assert the continuation
+    anchor (partial assistant message + user note) actually reached the wire.
+    """
+
+    def __init__(self, partial, continuation, second_finish="stop"):
+        self.partial, self.continuation = partial, continuation
+        self.second_finish = second_finish
+        self.requests = []
+        self._round = 0
+
+    def stream(self, method, url, json=None):
+        self.requests.append(json)
+        round_ = self._round
+        self._round += 1
+        if round_ == 0:
+            lines = [_sse_chunk(self.partial), _sse_chunk(finish="length"), "data: [DONE]"]
+        else:
+            lines = [_sse_chunk(self.continuation), _sse_chunk(finish=self.second_finish), "data: [DONE]"]
+        return _SSELinesResp(lines)
+
+
+def test_stream_truncation_retry_anchors_partial(monkeypatch):
+    """A length-cut final answer must be anchored (assistant partial + user
+    note) and the round retried once; the user sees partial + continuation
+    as one coherent stream.
+    """
+    import llm.stream as llm_stream
+
+    partial = "1. Elma\n2. Armut\n3."
+    continuation = " Kiraz\n4. İncir."
+    fake = _TruncateThenContinueClient(partial, continuation)
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "1'den 4'e meyveleri listele"}],
+        intent="action", tool_group="notes",
+    )
+
+    assert len(fake.requests) == 2
+    retry_msgs = fake.requests[1]["messages"]
+    assert {"role": "assistant", "content": partial} in retry_msgs
+    note = next(m for m in retry_msgs if m.get("role") == "user" and "cut off" in m.get("content", ""))
+    assert "Continue where you left off" in note["content"]
+    text = "".join(e.get("token", "") for e in events)
+    assert text == partial + continuation
+    assert any(e.get("done") for e in events)
+
+
+def test_stream_truncation_retry_pure_chat_without_tool_msgs(monkeypatch):
+    """Pure-chat rounds (no tools, no tool msgs) get the same retry — the old
+    guard required non-empty current_msgs, so a cut-off plain answer could
+    never recover.
+    """
+    import llm.stream as llm_stream
+
+    partial = "Bu sorunun çözümü adım adım şöyle: önce verileri toplarız, sonra"
+    fake = _TruncateThenContinueClient(partial, " modeli eğitiriz ve sonucu değerlendiririz.")
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "uzun bir cevap yaz"}],
+        intent="question", tool_group=None,
+    )
+    assert len(fake.requests) == 2
+    text = "".join(e.get("token", "") for e in events)
+    assert text.startswith(partial)
+    assert any(e.get("done") for e in events)
+
+
+def test_stream_truncation_second_cut_delivers_what_we_have(monkeypatch):
+    """If the continuation round also cuts, we stop (no loop) and deliver
+    partial + fragment instead of regenerating forever.
+    """
+    import llm.stream as llm_stream
+
+    partial = "1. Elma\n2."
+    fragment = " Armut\n3."
+    fake = _TruncateThenContinueClient(partial, fragment, second_finish="length")
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "listele"}], intent="action", tool_group="notes",
+    )
+    assert len(fake.requests) == 2  # one retry only
+    text = "".join(e.get("token", "") for e in events)
+    assert text == partial + fragment
+    assert any(e.get("done") for e in events)
+
+
+def test_chat_truncation_retry_parity(monkeypatch):
+    """Non-stream parity: a length-cut answer is anchored + retried once and
+    the returned reply is partial + continuation as ONE text.
+    """
+    import llm.chat as llm_chat
+
+    partial = "1. Elma\n2. Armut\n3."
+    continuation = "Kiraz\n4. İncir."
+    calls = []
+
+    async def fake_llm_request(msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            return ({"done_reason": "length"}, {"content": partial, "tool_calls": []}, None)
+        return ({"done_reason": "stop"}, {"content": continuation, "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "1'den 4'e meyveleri listele"}],
+        intent="action", tool_group="notes",
+    ))
+
+    assert len(calls) == 2
+    assert {"role": "assistant", "content": partial} in calls[1]
+    note = next(m for m in calls[1] if m.get("role") == "user" and "cut off" in m.get("content", ""))
+    assert "Continue where you left off" in note["content"]
+    assert result["reply"] == partial + "\n" + continuation
+
+
+def test_chat_truncation_second_cut_accumulates(monkeypatch):
+    """A still-truncated continuation round delivers partial + fragment and
+    never loops a third time.
+    """
+    import llm.chat as llm_chat
+
+    partial = "1. Elma\n2."
+    fragment = "Armut\n3."
+    calls = []
+
+    async def fake_llm_request(msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            return ({"done_reason": "length"}, {"content": partial, "tool_calls": []}, None)
+        return ({"done_reason": "length"}, {"content": fragment, "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "listele"}], intent="action", tool_group="notes",
+    ))
+    assert len(calls) == 2
+    assert result["reply"] == partial + "\n" + fragment
+
+
+def test_chat_no_truncation_retry_on_complete_answer(monkeypatch):
+    """A complete answer (stop, no dangling marker) must not pay for a retry
+    round — exactly one LLM call.
+    """
+    import llm.chat as llm_chat
+
+    calls = []
+
+    async def fake_llm_request(msgs, **kwargs):
+        calls.append(msgs)
+        return ({"done_reason": "stop"}, {"content": "Tam bir cevap.", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "selam"}], intent="action", tool_group="notes",
+    ))
+    assert len(calls) == 1
+    assert result["reply"] == "Tam bir cevap."

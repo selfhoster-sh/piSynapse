@@ -19,15 +19,12 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Test: `test_think_retry_fires_on_later_round_leak` (litert+ollama) pins the exact call sequence; existing iteration-0/no-leak pins unchanged.
   - Validation: py_compile + ruff clean, full suite **1028 passed** (base 1026). Real-stack note (2026-12-15, laptop e4b/piServe): a full email tool turn produced structured tool_calls every round — no leak on e4b (leak-prone behavior is an e2b trait; unit tests pin the retry mechanics, e2b observation deferred to the Pi).
 
-- [ ] **Madde 2 — Truncation detection & recovery (final reply)**
-  - Scope: `llm/stream.py`, `llm/chat.py` (and shared helpers if extracted), `litert_serve` finish_reason semantics as reference.
-  - Known issues: stream retry appends note to last tool msg without anchoring partial assistant text (can re-truncate); detection narrow (`length` or dangling `N.`); non-stream only logs `length`.
-  - Actions:
-    - [ ] Design bounded, continuation-aware strategy (prefer `finish_reason/done_reason=="length"`; avoid noisy heuristics; distinguish final-text vs tool-call truncation).
-    - [ ] Add/align non-stream handling (parity or safe fallback) without breaking tool-loop invariants.
-    - [ ] Evaluate continuation anchoring / budget-context pressure; avoid "retry same thing" loops.
-    - [ ] Targeted behavior tests (forced/real truncation cases) + `py_compile` + full `pytest`.
-    - [ ] Document observed model behavior and limits; commit separately.
+- [x] **Madde 2 — Truncation detection & recovery (final reply)** — DONE 2026-12-15 (local commit; e2b forced-length observation pending)
+  - Decision: continuation-aware single retry in BOTH loops — partial answer anchored (assistant msg) + user-role `TRUNCATION_RETRY_NOTE`; still-truncated second round delivers partial+fragment. Detection unchanged (`length` primary, dangling-list heuristic secondary).
+  - Stream redesign: old shape (note on last tool msg, partial discarded → duplicate regenerate) replaced; pure-chat truncation now recoverable (old guard required tool msgs).
+  - Non-stream parity: was log-only; now same anchor+continue, reply accumulates partial+continuation.
+  - Shared helpers moved to `llm/utils.py` (`TRUNCATION_RETRY_NOTE`, `_looks_truncated`).
+  - Validation: py_compile + ruff clean; suite **1039 passed** (base 1033); 6 new tests (stream anchor/pure-chat/second-cut, chat parity/accumulate/no-retry). Pending: real e2b forced-length check when the Ollama pull completes.
 
 - [ ] **Madde 1 — Context overflow recovery (shrink + retry)**
   - Scope: `llm/stream.py` (`_is_context_overflow`, `_shrink_tool_responses`, overflow/empty-after-tool paths), `llm/chat.py` parity, proactive trim in `llm/payload.py`.

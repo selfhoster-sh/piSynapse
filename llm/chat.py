@@ -33,10 +33,12 @@ from .utils import (
     _THINKING_STRIP_RE,
     _TOOL_ASK_HINT,
     CONTINUATION_NOTE,
+    TRUNCATION_RETRY_NOTE,
     _bare_tool_name,
     _check_tool_leak,
     _escalation_tools,
     _get_client,
+    _looks_truncated,
     _wants_tools_hint,
     chip_clarify_response,
     clean_reasoning,
@@ -237,6 +239,11 @@ async def chat_with_ollama(
     sig_exec_counts: dict[str] = {}
     final_nudge_used = False
     tools_escalated = False
+    # Aşama 2 item 2 — truncation continuation (parity with the stream path).
+    # continuation_anchor holds the partial answer from a cut-off round so
+    # the final return can deliver partial + continuation as ONE reply.
+    truncation_retried = False
+    continuation_anchor = ""
     mutation_executed = False
     continuation_noted = False
     tools_tokens = 0
@@ -244,7 +251,7 @@ async def chat_with_ollama(
         tools_tokens = len(json.dumps(filtered_tools, ensure_ascii=False)) // 4
 
     for iteration in range(get("LLM_MAX_TOOL_ITERATIONS", 5)):
-        if final_nudge_used:
+        if truncation_retried or final_nudge_used:
             use_tools = False
             filtered_tools = None
         iter_msgs = _normalize_messages_for_backend(full_msgs + current_msgs, backend=get("LLM_BACKEND", "litert"))
@@ -319,7 +326,25 @@ async def chat_with_ollama(
                     filtered_tools, esc_scope = get_combined_tools(), "combined"
                 logger.info("Hatch escalating (non-stream): scope=%s (%d tools)", esc_scope, len(filtered_tools))
                 continue
-            return {"reply": strip_prefix(raw_content), "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
+            # Aşama 2 item 2 — continuation-aware truncation retry (parity
+            # with the stream path). The partial answer is ANCHORED into the
+            # conversation as an assistant message + a user-role continuation
+            # note, so the model resumes instead of regenerating from
+            # scratch. One attempt; an empty partial never retries; a
+            # still-truncated second round delivers what we have.
+            partial = raw_content.strip()
+            if ((resp_json.get("done_reason") == "length" or _looks_truncated(partial))
+                    and not truncation_retried and partial):
+                truncation_retried = True
+                continuation_anchor = partial
+                current_msgs.append({"role": "assistant", "content": partial})
+                current_msgs.append({"role": "user", "content": TRUNCATION_RETRY_NOTE})
+                logger.info("Final reply looked truncated — continuing once from the partial answer (non-stream)")
+                continue
+            reply = strip_prefix(raw_content)
+            if continuation_anchor:
+                reply = continuation_anchor + "\n" + reply
+            return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
 
         non_confirm_calls = [c for c in tool_calls if c.get("function", {}).get("name", "") not in CONFIRM_TOOLS]
         confirm_calls = [c for c in tool_calls if c.get("function", {}).get("name", "") in CONFIRM_TOOLS]
@@ -340,6 +365,8 @@ async def chat_with_ollama(
             reply = strip_prefix(raw_content)
             if not reply.strip():
                 reply = _empty_answer_fallback()
+            if continuation_anchor:
+                reply = continuation_anchor + "\n" + reply
             return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
 
         allowed_names = {t["function"]["name"] for t in filtered_tools} if use_tools and filtered_tools else set()

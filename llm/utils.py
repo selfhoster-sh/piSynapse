@@ -105,6 +105,27 @@ CONTINUATION_NOTE = (
     "Do NOT write a final reply until that action has been performed.]"
 )
 
+# Truncation continuation (Aşama 2 item 2). Appended as a user-role message
+# right after the PARTIAL assistant answer is anchored into the conversation:
+# the model must resume from where it stopped, not regenerate from scratch
+# (a blind regenerate tends to hit the same output cap at the same point).
+# Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
+TRUNCATION_RETRY_NOTE = (
+    "[Note: The previous reply was cut off mid-answer. "
+    "Continue where you left off and COMPLETE the answer fully "
+    "without stopping early. Do not repeat items already listed.]"
+)
+
+
+def _looks_truncated(text: str) -> bool:
+    """Heuristic: True when the reply ends at a dangling list marker (e.g. '4.')"""
+    if not text:
+        return False
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return False
+    return bool(re.match(r"^\d+\.\s*$", lines[-1].strip()))
+
 
 def empty_answer_fallback() -> str:
     """User-facing fallback in the instance's UI_LANGUAGE.

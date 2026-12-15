@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — Aşama 2 item 2: continuation-aware truncation retry (stream redesign + non-stream parity)
+
+- **Change (both loops):** a length-cut final answer is retried ONCE with the partial answer ANCHORED into the conversation (assistant message) + a user-role continuation note (shared `TRUNCATION_RETRY_NOTE` + `_looks_truncated` moved to `llm/utils.py`). The old stream shape appended the note to the last tool message and DISCARDED the partial — the model regenerated from scratch, typically re-cut at the same output cap, and the streamed UI showed the cut answer followed by a whole duplicate regenerate.
+- **Non-stream parity:** `llm/chat.py` previously only LOGGED `done_reason="length"` and returned the cut text; it now runs the same anchor+continue. The final reply accumulates partial + continuation as ONE text (`continuation_anchor`), including the still-truncated second-cut case (deliver what we have, never loop).
+- **Scope widening (intentional):** the old guard required non-empty `current_msgs`, so pure-chat truncation could never recover; with the anchor, empty-tool contexts work — the condition is now a non-empty partial. Empty partials (thinking ate the whole budget) never retry.
+- **Detection unchanged (conservative):** `done_reason=="length"` primary + dangling-list heuristic secondary; no noisy heuristics added.
+- **Boundedness:** single retry per turn; tools disabled on the continuation round (loop-top guard now `truncation_retried or final_nudge_used` in both paths); rounds capped by `LLM_MAX_TOOL_ITERATIONS`.
+- **Tests:** 6 new (stream: wire anchor, pure-chat recovery, second-cut delivery; non-stream: parity accumulate, second-cut accumulate, no-retry on complete answers). Suite: **1039 passed** (was 1033), ruff clean, py_compile OK.
+- **Deferred validation:** forced-length observation on real e2b — the Ollama pull keeps failing on the current connection (DNS errors); retry when the link stabilizes. e4b/piServe local runs can also force `length` for a smoke check before that.
+
 ## 2026-12-15 — Tool-execution architecture decision (litert ATC evaluated → rejected; Ollama has no server-side execution)
 
 - Question (user): could we adopt litert-lm's native tool mechanism (automatic tool calling) while keeping the Ollama path, and which is preferable for efficiency?

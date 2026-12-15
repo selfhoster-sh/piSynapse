@@ -2,7 +2,6 @@
 import asyncio
 import json
 import logging
-import re
 import time
 
 from config import (
@@ -32,10 +31,12 @@ from .payload import (
 from .utils import (
     _TOOL_ASK_HINT,
     CONTINUATION_NOTE,
+    TRUNCATION_RETRY_NOTE,
     _bare_tool_name,
     _check_tool_leak,
     _escalation_tools,
     _get_client,
+    _looks_truncated,
     _wants_tools_hint,
     chip_clarify_response,
     clean_reasoning,
@@ -59,22 +60,6 @@ from .utils import (
 logger = logging.getLogger("piSynapse")
 
 EARLY_BUFFER_CHARS = 8
-
-TRUNCATION_RETRY_NOTE = (
-    "\n\n[Note: The previous reply was cut off mid-answer. "
-    "Continue where you left off and COMPLETE the answer fully "
-    "without stopping early. Do not repeat items already listed.]"
-)
-
-
-def _looks_truncated(text: str) -> bool:
-    """Heuristic: True when the reply ends at a dangling list marker (e.g. '4.')"""
-    if not text:
-        return False
-    lines = [ln for ln in text.splitlines() if ln.strip()]
-    if not lines:
-        return False
-    return bool(re.match(r"^\d+\.\s*$", lines[-1].strip()))
 
 
 async def _iter_sse_lines(resp, idle_timeout: float):
@@ -541,14 +526,22 @@ async def chat_with_ollama_stream(
                 logger.info(f"Recovered leaked tool call: {leaked['function']['name']}() — executing")
                 tool_calls_acc = [leaked]
             else:
-                truncated = done_reason == "length" or _looks_truncated(full_text or buf)
-                if truncated and not truncation_retried and current_msgs:
+                # Aşama 2 item 2 — continuation-aware truncation retry.
+                # The partial answer is ANCHORED into the conversation as an
+                # assistant message, followed by a user-role continuation
+                # note. The old shape (note appended to the last tool
+                # message, partial discarded) regenerated from scratch and
+                # typically hit the same output cap again; with the anchor
+                # the model resumes where it stopped. Works for pure-chat
+                # turns too (current_msgs may be empty), and an empty
+                # partial (thinking ate the budget) never retries.
+                partial = (full_text or buf).strip()
+                truncated = done_reason == "length" or _looks_truncated(partial)
+                if truncated and not truncation_retried and partial:
                     truncation_retried = True
-                    for m in reversed(current_msgs):
-                        if m.get("role") == "tool":
-                            m["content"] += TRUNCATION_RETRY_NOTE
-                            break
-                    logger.info("Final reply looked truncated — regenerating once")
+                    current_msgs.append({"role": "assistant", "content": partial})
+                    current_msgs.append({"role": "user", "content": TRUNCATION_RETRY_NOTE})
+                    logger.info("Final reply looked truncated — continuing once from the partial answer")
                     continue
 
                 if suppressing and full_text:
