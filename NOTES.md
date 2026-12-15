@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — UI redesign branch (ui-material): chat screen restyle (Step 1)
+
+- **Chat area converted to M3 Expressive roles (CSS-only, JS frozen):** user bubbles = primary-container fill + on-primary-container text, assistant bubbles = surface-container-low; both use the 28px shape scale with an 8px "tail" corner pointing to the sender side; borders and bubble shadows removed (tonal emphasis).
+- Message meta/labels moved to the type-scale tokens (label/title roles, emphasized weights); code blocks, tables (zebra via seed-tinted color-mix, sticky header on surface-container-high), think-box (surface-container-high + 12px shape), tool-status bar, thumbs (primary state layer), note editor and group-picker (highest container, full-round Save/Cancel) all consume roles directly now.
+- Empty state (welcome): 72px primary-container icon plate (32px shape), headline-scale title, assist chips with full-round→16px press shape morph; the box-shadow `rippleRing` welcome animation was replaced by a transform+opacity `::after` ring (low-hardware rule: only transform/opacity animate).
+- Chips and CTA get Expressive shape morph on press via border-radius transitions (`.w-chip`, `.w-start`, `.fb-tab`) — resting transforms stay `none`, keeping the `cta-tap.spec.cjs` e2e contract intact (class names, SVGs and DOM untouched).
+- Motion: message entrance uses the spatial-spring token (overshoot, interruptible); color/opacity effects use the standard no-overshoot easing.
+- A11y upgraded: `prefers-reduced-motion` now collapses movement to near-instant and allows ONLY opacity/visibility/color transitions (entrances become fades) instead of killing every transition; NEW `prefers-contrast: more` block steps outline-variant up to outline strength and outlines bubbles/containers with real borders.
+- Suite: 1056 passed after the step.
+
 ## 2026-12-15 — UI redesign branch (ui-material): Material 3 Expressive token foundation (Step 0)
 
 - **Scope (user-approved plan):** CSS+markup-only Material 3 Expressive restyle of the vanilla frontend (`static/web.html` + `static/app.html` share `ui.css`/`ui.js`). JS logic is FROZEN: SSE streaming, tool feedback, theming classes (`theme-*`, `theme-light`, `amoled`, `glass-mode`, `minimal-chat`) all keep working through the existing `applyTheme/applyMode/...` contract; e2e selectors (`.top-new-btn` + `.tap-flash` + resting `transform:none`, `.tool-status`, `.group-picker`, `.fb-tab` etc. in `tests/e2e/*.cjs`) are treated as a hard contract.
