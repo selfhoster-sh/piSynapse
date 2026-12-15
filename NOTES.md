@@ -49,6 +49,15 @@
 - **REAL-STACK validation (e4b + piServe, 40k-char tool result ≈ 10.7k tokens > 8192):** overflow → 500+body → classified → shrink+evict → retry on a fresh conversation → the model READ the compacted results, called `read_email`, and filled the `send_email` confirm card with the actual bill fields (Fatura No 12345, 456.78 TL, tarih, gönderen) — the decisive fields survived compaction. A second oversized tool result in the same turn legitimately exhausts the one-shot retry (bounded by design).
 - **Tests:** compaction suite (head+tail marker, JSON list/dict boundaries, small-untouched, non-tool-untouched, `_http_error_detail`), non-stream overflow retry / empty-after-tool / second-empty fallback, stream 500-body → shrink-retry with REAL httpx error shapes, eviction unit tests + engine-failure-evicts-cached-conversation. Suite: **1056 passed**; ruff + py_compile clean.
 
+## 2026-12-15 — Token-pressure-aware summary trigger (usage plumbing 2/2)
+
+- **App capture:** `llm/chat.py` captures the latest backend usage (piServe `usage` block / ollama `prompt_eval_count`) and returns it on every terminal path incl. confirm; `llm/stream.py` carries it on done events; the routers forward `prompt_tokens` into the background `_update_summary` task (the STREAM path registers the task post-stream so the real count reaches the trigger; ollama counts come free from `prompt_eval_count`).
+- **Trigger:** `_summary_token_trigger` mirrors trim's reserve math (usable = ctx − min(max_out, ctx//4) = 6144; default 75% → 4608 tokens). At/above it, `_update_summary` switches to pressure mode: keep only the last `SUMMARY_PRESSURE_KEEP` (6) messages verbatim and fold aged-out history immediately (batch 1) instead of waiting for the message-count ladder — the proactive arm of Aşama 2 item 1 (prevents the few-messages/huge-context overflow class).
+- **New settings:** `SUMMARY_TOKEN_TRIGGER_PCT` (75), `SUMMARY_PRESSURE_KEEP` (6) — admin registry + typed.
+- **Live-verified on e4b/piServe:** the chat result carries `{"prompt_tokens": 581, "completion_tokens": 0}` content-exact through the full app path.
+- **Tests:** `_normalize_usage` both backends, chat result usage, stream done usage, trigger math, pressure-args switch (ladder → keep-6/batch-1), real-DB aggressive-fold (boundary advances further than the count ladder). Suite: **1065 passed** (was 1059); ruff + py_compile clean.
+- **e2b note:** the Ollama `gemma4:e2b` pull COMPLETED during this work — the deferred production-model parity smokes (Aşama 2 items 2/1 observations) are now runnable.
+
 ## 2026-12-15 — Tool-execution architecture decision (litert ATC evaluated → rejected; Ollama has no server-side execution)
 
 - Question (user): could we adopt litert-lm's native tool mechanism (automatic tool calling) while keeping the Ollama path, and which is preferable for efficiency?

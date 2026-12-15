@@ -1315,3 +1315,56 @@ def test_stream_overflow_500_body_triggers_shrink_retry(monkeypatch):
     text = "".join(e.get("token", "") for e in events)
     assert text == "İşte notların özeti."
     assert any(e.get("done") for e in events)
+
+
+# ── Usage plumbing (2026-12-15): exact token counts reach the app layer ──────
+
+def test_normalize_usage_backends():
+    from llm.utils import _normalize_usage
+    # piServe/litert: OpenAI-style usage block on the response.
+    assert _normalize_usage({"usage": {"prompt_tokens": 22, "completion_tokens": 13}}) == {
+        "prompt_tokens": 22, "completion_tokens": 13}
+    # Usage dict passed directly.
+    assert _normalize_usage({"prompt_tokens": 5}) == {"prompt_tokens": 5}
+    # Ollama: prompt_eval_count/eval_count on the final response.
+    assert _normalize_usage({"prompt_eval_count": 100, "eval_count": 9}) == {
+        "prompt_tokens": 100, "completion_tokens": 9}
+    # Nothing usable.
+    assert _normalize_usage({}) is None
+    assert _normalize_usage(None) is None
+    assert _normalize_usage("nope") is None
+
+
+def test_chat_result_carries_usage(monkeypatch):
+    import llm.chat as llm_chat
+
+    async def fake_llm_request(msgs, **kwargs):
+        return ({"done_reason": "stop", "usage": {"prompt_tokens": 41, "completion_tokens": 6}},
+                {"content": "Tamam.", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "selam"}], intent="action", tool_group="notes",
+    ))
+    assert result["usage"] == {"prompt_tokens": 41, "completion_tokens": 6}
+
+
+def test_stream_done_event_carries_usage(monkeypatch):
+    import llm.stream as llm_stream
+
+    class _UsageClient:
+        def stream(self, method, url, json=None):
+            return _SSELinesResp([
+                _sse_chunk("Merhaba!"),
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}], "usage": {"prompt_tokens": 42, "completion_tokens": 7}}',
+                "data: [DONE]",
+            ])
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: _UsageClient())
+    events = _collect_stream_events(
+        [{"role": "user", "content": "selam"}], intent="action", tool_group="notes",
+    )
+    done = next(e for e in events if e.get("done"))
+    assert done["usage"] == {"prompt_tokens": 42, "completion_tokens": 7}

@@ -130,6 +130,33 @@ def _looks_truncated(text: str) -> bool:
 # ── Context-overflow recovery (Aşama 2 item 1) ────────────────────────────────
 # Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
 
+def _normalize_usage(payload: dict | None) -> dict | None:
+    """Normalize backend token usage into {prompt_tokens, completion_tokens}.
+
+    piServe (litert): OpenAI-style ``usage`` block on the response / final
+    SSE chunk (content-exact via the engine tokenizer). Ollama:
+    ``prompt_eval_count`` / ``eval_count`` on the final response. Accepts
+    either the container (response/chunk) or the usage dict itself.
+    Returns None when nothing usable is present — callers omit usage.
+    """
+    if not isinstance(payload, dict):
+        return None
+    if isinstance(payload.get("usage"), dict):
+        payload = payload["usage"]
+    pt = payload.get("prompt_tokens")
+    if not isinstance(pt, int):
+        pt = payload.get("prompt_eval_count")
+    ct = payload.get("completion_tokens")
+    if not isinstance(ct, int):
+        ct = payload.get("eval_count")
+    out: dict = {}
+    if isinstance(pt, int):
+        out["prompt_tokens"] = pt
+    if isinstance(ct, int):
+        out["completion_tokens"] = ct
+    return out or None
+
+
 def _is_context_overflow(err: Exception) -> bool:
     msg = str(err).lower()
     # LiteRT parse failures ("Failed to parse tool calls from code block")

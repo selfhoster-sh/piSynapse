@@ -14,7 +14,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from auth import current_user, require_admin
-from config import get
+from config import (
+    DEFAULT_LLM_MAX_OUTPUT_TOKENS,
+    DEFAULT_LLM_NUM_CTX,
+    get,
+)
 
 # SSE keepalive between events (seconds). Slow middleboxes/tunnels drop
 # streams that go quiet; browsers skip the resulting `: ping` comments.
@@ -169,12 +173,36 @@ async def _shared_query_embedding(message: str) -> bytes | None:
         return None
 
 
-async def _update_summary(session_id: str, user_id: str = "default"):
+def _summary_token_trigger() -> int:
+    """Prompt-token count that switches the summarizer into pressure mode.
+
+    Mirrors trim_messages_for_context's reserve math so the trigger and the
+    trimmer agree on what "usable" means:
+    usable = ctx - min(max_output, max(128, ctx // 4)).
+    """
+    ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
+    max_out = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
+    reserve = min(max_out, max(128, ctx // 4))
+    pct = float(get("SUMMARY_TOKEN_TRIGGER_PCT", 75) or 75)
+    return max(1, int((ctx - reserve) * pct / 100.0))
+
+
+async def _update_summary(session_id: str, user_id: str = "default", prompt_tokens: int | None = None):
     try:
         meta = await get_session_meta(session_id, user_id=user_id)
+        # Token-pressure-aware trigger (2026-12-15): under real prompt
+        # pressure (exact counts from piServe usage / ollama eval counts),
+        # fold aged-out history AGGRESSIVELY — keep only the last
+        # SUMMARY_PRESSURE_KEEP messages verbatim instead of waiting for
+        # the message-count ladder. Prevents the long-tool-output overflow
+        # class (few messages, huge context) the count ladder cannot see.
+        pressure = prompt_tokens is not None and prompt_tokens >= _summary_token_trigger()
         to_summarize, new_boundary = await get_messages_to_summarize(
-            session_id, get("HISTORY_LIMIT", 12), meta["summarized_until"],
-            get("SUMMARY_BATCH_SIZE", 5), early_trigger=get("SUMMARY_EARLY_TRIGGER", 6),
+            session_id,
+            get("SUMMARY_PRESSURE_KEEP", 6) if pressure else get("HISTORY_LIMIT", 12),
+            meta["summarized_until"],
+            1 if pressure else get("SUMMARY_BATCH_SIZE", 5),
+            early_trigger=0 if pressure else get("SUMMARY_EARLY_TRIGGER", 6),
             user_id=user_id,
         )
         if not to_summarize:
@@ -294,7 +322,10 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
             await save_message(req.session_id, "assistant", reply_text, reasoning=result.get("thinking"), user_id=user_id)
         else:
             logger.warning("Non-stream assistant reply empty after sanitization — not saved (session %s)", req.session_id)
-        background_tasks.add_task(_update_summary, req.session_id, user_id)
+        background_tasks.add_task(
+            _update_summary, req.session_id, user_id,
+            (result.get("usage") or {}).get("prompt_tokens"),
+        )
         background_tasks.add_task(_enrich_title, req.session_id, user_id)
 
         return ChatResponse(
@@ -378,11 +409,14 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
 
     reply_parts: list[str] = []
     reply_saved = False
+    # Latest turn's prompt-token count (from the stream's done event usage) —
+    # feeds the pressure-aware summary task added in generate()'s finally.
+    stream_prompt_tokens: int | None = None
     abort_event = asyncio.Event()
     _abort_events[req.session_id] = abort_event
 
     async def generate():
-        nonlocal reply_saved, reply_parts
+        nonlocal reply_saved, reply_parts, stream_prompt_tokens
         stream_audit_ids: list[str] = []
         # Tunnel-tolerance fan-in: the model stream pumps into a queue while
         # this loop drains it. Idle gaps yield SSE comments (browsers skip
@@ -431,10 +465,15 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                 elif event.get("done"):
                     full = _clean_assistant_reply("".join(reply_parts))
                     reply_saved = True  # also when skipped — never let finally re-save raw parts
+                    stream_prompt_tokens = (event.get("usage") or {}).get("prompt_tokens")
                     done_payload = {'done': True, 'session_id': req.session_id,
                                     'memories_saved': event.get('memories_saved', 0),
                                     'retrieved_count': len(retrieved_msgs),
                                     'retrieval_ms': round(ret_stats['latency_ms'])}
+                    if event.get("usage"):
+                        # Forward to the client too (additive key; the context
+                        # gauge UI will consume it post-redesign).
+                        done_payload['usage'] = event['usage']
                     if full:
                         msg_id = await save_message(req.session_id, "assistant", full, reasoning=event.get("reasoning") or None, user_id=user_id)
                         await link_audits_to_message(msg_id, stream_audit_ids)
@@ -497,9 +536,14 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                     reply_saved = True
                 except Exception as e:
                     logger.error("Failed to save partial reply: %s\n%s", e, traceback.format_exc())
+            # Pressure-aware summary task: registered HERE (post-stream) so
+            # the turn's real prompt-token count — captured from the done
+            # event — reaches the trigger. Runs after the response finishes
+            # (Starlette background semantics); None falls back to the
+            # message-count ladder.
+            summary_bg.add_task(_update_summary, req.session_id, user_id, stream_prompt_tokens)
 
     summary_bg = BackgroundTasks()
-    summary_bg.add_task(_update_summary, req.session_id, user_id)
     summary_bg.add_task(_enrich_title, req.session_id, user_id)
 
     return StreamingResponse(

@@ -275,3 +275,90 @@ def test_concurrent_summary_writes_do_not_regress(sum_db, monkeypatch):
     assert sorted(calls) == [8, 8]
     meta2 = asyncio.run(dbmod.get_session_meta("sx", user_id="alice"))
     assert meta2 == meta
+
+
+# ── Token-pressure-aware summary trigger (2026-12-15) ────────────────────────
+# Under real prompt pressure (exact counts from the usage plumbing) the
+# summarizer keeps only the last SUMMARY_PRESSURE_KEEP messages verbatim and
+# folds immediately, instead of waiting for the message-count ladder.
+
+def test_summary_token_trigger_mirrors_trim_reserve(monkeypatch):
+    import routers.chat as rchat
+
+    vals = {"LLM_NUM_CTX": 8192, "LLM_MAX_OUTPUT_TOKENS": 4096,
+            "SUMMARY_TOKEN_TRIGGER_PCT": 75}
+    monkeypatch.setattr(rchat, "get", lambda k, d=None: vals.get(k, d))
+    # usable = 8192 - min(4096, 8192//4) = 6144; 75% = 4608
+    assert rchat._summary_token_trigger() == 4608
+    vals["SUMMARY_TOKEN_TRIGGER_PCT"] = 100
+    assert rchat._summary_token_trigger() == 6144
+
+
+def test_update_summary_pressure_switches_args(monkeypatch):
+    import routers.chat as rchat
+
+    captured = {}
+
+    async def fake_meta(session_id, user_id="default"):
+        return {"summary": "", "summarized_until": 0}
+
+    async def fake_gmts(session_id, history_limit, summarized_until, batch,
+                        early_trigger=0, user_id="default"):
+        captured.update(history_limit=history_limit, batch=batch,
+                        early_trigger=early_trigger)
+        return [], summarized_until
+
+    vals = {"LLM_NUM_CTX": 8192, "LLM_MAX_OUTPUT_TOKENS": 4096,
+            "SUMMARY_TOKEN_TRIGGER_PCT": 75, "SUMMARY_PRESSURE_KEEP": 6,
+            "HISTORY_LIMIT": 12, "SUMMARY_BATCH_SIZE": 5,
+            "SUMMARY_EARLY_TRIGGER": 6}
+
+    monkeypatch.setattr(rchat, "get_session_meta", fake_meta)
+    monkeypatch.setattr(rchat, "get_messages_to_summarize", fake_gmts)
+    monkeypatch.setattr(rchat, "get", lambda k, d=None: vals.get(k, d))
+
+    # No usage → the classic message-count ladder.
+    asyncio.run(rchat._update_summary("s", "u", prompt_tokens=None))
+    assert captured == {"history_limit": 12, "batch": 5, "early_trigger": 6}
+
+    # Below the trigger (4608) → still the ladder.
+    asyncio.run(rchat._update_summary("s", "u", prompt_tokens=4607))
+    assert captured == {"history_limit": 12, "batch": 5, "early_trigger": 6}
+
+    # At/above the trigger → pressure mode: keep last 6, fold immediately.
+    asyncio.run(rchat._update_summary("s", "u", prompt_tokens=4608))
+    assert captured == {"history_limit": 6, "batch": 1, "early_trigger": 0}
+
+
+def test_update_summary_pressure_folds_more_aggressively(sum_db, monkeypatch):
+    import routers.chat as rchat
+
+    async def fake_summarize(to_summarize, previous_summary):
+        return "fake pressure summary"
+
+    monkeypatch.setattr(rchat, "summarize_conversation", fake_summarize)
+
+    async def _seed_session():
+        db = await sum_db.get_db()
+        await db.execute(
+            "INSERT INTO sessions (id, user_id, name) VALUES ('s1', 'u1', 't')")
+        await db.commit()
+
+    async def _reset_summary():
+        db = await sum_db.get_db()
+        await db.execute("UPDATE sessions SET summary = '', summarized_until = 0")
+        await db.commit()
+
+    asyncio.run(_seed_session())
+    _seed("s1", "u1", 20)
+
+    asyncio.run(rchat._update_summary("s1", "u1", prompt_tokens=None))
+    relaxed = asyncio.run(sum_db.get_session_meta("s1", user_id="u1"))["summarized_until"]
+
+    asyncio.run(_reset_summary())
+    asyncio.run(rchat._update_summary("s1", "u1", prompt_tokens=9999))
+    pressured = asyncio.run(sum_db.get_session_meta("s1", user_id="u1"))["summarized_until"]
+
+    # Pressure mode keeps only the last 6 verbatim → the boundary (and the
+    # folded span) must be further along than the count ladder's.
+    assert pressured > relaxed

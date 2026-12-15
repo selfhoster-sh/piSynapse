@@ -38,6 +38,7 @@ from .utils import (
     _get_client,
     _is_context_overflow,
     _looks_truncated,
+    _normalize_usage,
     _shrink_tool_responses,
     _wants_tools_hint,
     chip_clarify_response,
@@ -285,6 +286,9 @@ async def chat_with_ollama_stream(
         early_buf_flushed = False
         tool_calls_acc: list = []
         done_reason = None
+        # Latest backend token usage (feeds the router's pressure-aware
+        # summary trigger via the done event).
+        usage_acc: dict | None = None
         suppressing = False
         escalate_now = False
 
@@ -336,6 +340,10 @@ async def chat_with_ollama_stream(
                         finish = choice.get("finish_reason")
                         if finish:
                             done_reason = finish
+                        # piServe emits usage on the FINAL chunk
+                        # (content-exact via the engine tokenizer).
+                        if isinstance(chunk.get("usage"), dict):
+                            usage_acc = _normalize_usage(chunk)
                     else:
                         try:
                             data = json.loads(raw)
@@ -355,6 +363,9 @@ async def chat_with_ollama_stream(
                         done = data.get("done", False)
                         if done:
                             done_reason = data.get("done_reason")
+                            # Ollama reports exact usage on the final line.
+                            if data.get("prompt_eval_count") is not None:
+                                usage_acc = _normalize_usage(data)
 
                     if tc:
                         tool_calls_acc = _merge_tool_calls(tool_calls_acc, tc)
@@ -543,7 +554,7 @@ async def chat_with_ollama_stream(
                     # Length-cut with NOTHING generated (e.g. thinking ate the
                     # whole output budget): never an empty bubble — say so.
                     yield {"token": _empty_answer_fallback()}
-                    yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning)}
+                    yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning), "usage": usage_acc}
                     return
 
                 if suppressing and full_text:
@@ -561,7 +572,7 @@ async def chat_with_ollama_stream(
                         yield {"token": _empty_answer_fallback()}
                 elif buf:
                     yield {"token": buf}
-                yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning)}
+                yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning), "usage": usage_acc}
                 return
 
         non_confirm_calls = [c for c in tool_calls_acc if c.get("function", {}).get("name", "") not in CONFIRM_TOOLS]
@@ -581,7 +592,7 @@ async def chat_with_ollama_stream(
                 current_msgs.append({"role": "user", "content": _FINALIZE_NUDGE})
                 continue
             yield {"token": buf.strip() or _empty_answer_fallback()}
-            yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning)}
+            yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning), "usage": usage_acc}
             return
 
         # Tools offered THIS turn (filtered group / combined set). Small
@@ -765,4 +776,4 @@ async def chat_with_ollama_stream(
                     break
 
     logger.warning(f"Max tool iterations ({get('LLM_MAX_TOOL_ITERATIONS', 5)}) exceeded in streaming")
-    yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning)}
+    yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning), "usage": usage_acc}
