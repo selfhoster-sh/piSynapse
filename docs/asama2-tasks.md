@@ -17,7 +17,7 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Scope: `llm/chat.py` vs `llm/stream.py` (non-stream guarded by `iteration == 0`; stream round-conditioned). `llm/utils.py` leak detection as needed.
   - Decision: dropped the `iteration == 0` guard — round-conditioned parity with stream (finalize-round leaks previously reached the user as raw leak text; parity rule 2026-10-11). Bounded: each firing needs a fresh round, capped by `LLM_MAX_TOOL_ITERATIONS`; failed retry falls through unchanged.
   - Test: `test_think_retry_fires_on_later_round_leak` (litert+ollama) pins the exact call sequence; existing iteration-0/no-leak pins unchanged.
-  - Validation: py_compile + ruff clean, full suite **1028 passed** (base 1026). Open item: real-stack (piServe) smoke check at Pi reconciliation.
+  - Validation: py_compile + ruff clean, full suite **1028 passed** (base 1026). Real-stack note (2026-12-15, laptop e4b/piServe): a full email tool turn produced structured tool_calls every round — no leak on e4b (leak-prone behavior is an e2b trait; unit tests pin the retry mechanics, e2b observation deferred to the Pi).
 
 - [ ] **Madde 2 — Truncation detection & recovery (final reply)**
   - Scope: `llm/stream.py`, `llm/chat.py` (and shared helpers if extracted), `litert_serve` finish_reason semantics as reference.
@@ -44,6 +44,8 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
 - [ ] **Investigate & restore think-effort selection (if supported)**
   - Context: effort picker UI was disabled earlier (`static/ui.js`: `THINK_EFFORT_PICKER = false`, comment: litert 0.15 mapped enabled levels to same token budget, bug ref b/514760339; "backend chain already works" but split/caret markup + lv fill classes need restoring in `#think-wrap`).
   - Runtime evidence (2026-11-19, Pi): piServe uses litert-lm **0.19.2** and already maps per-level budgets via `ThinkingConfig(thinking_token_budget=...)` (minimal 256..xhigh 4096). `/v1/chat/completions` accepts `reasoning_effort`; live probes (`minimal`/`high`) returned thinking content successfully.
+  - **Laptop evidence (2026-12-15, litert-lm 0.20.1 + e4b):** per-level budgets CONFIRMED enforced — hard-prompt staircase: reasoning 1286/2433/4717/6635 chars for low/medium/high/xhigh (≈ exact 512/1024/2048/4096-token caps, forced close mid-sentence at cap, then answer). The 0.15 "all same budget" bug is fixed upstream. Decision (user): the Pi will be UPGRADED to litert-lm >= 0.20 — the piServe tool-result fix (see NOTES 2026-12-15) is a pre-upgrade requirement.
+  - Remaining before UI restore: Pi upgrade + quick e2b staircase confirm; then enable `THINK_EFFORT_PICKER` + restore split/caret markup.
   - Actions:
     - [ ] Confirm practical per-level differentiation on current Gemma 4 E2B bundle (smoke test in running stack; note any model/bundle limits). **Blocked until the Pi/piServe is reachable again.**
     - [ ] Restore effort picker UI (split/caret in `static/web.html` and `static/app.html`, JS wiring/state, CSS lv classes) and enable `THINK_EFFORT_PICKER` if verified.

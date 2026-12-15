@@ -139,6 +139,48 @@ def _convert_content(msg: dict) -> dict:
     return {**msg, "content": converted}
 
 
+def _litert_supports_tool_response_blocks() -> bool:
+    """True when litert-lm expects tool results as Content.ToolResponse blocks.
+
+    litert-lm >= 0.20 silently DROPS a role:tool message whose content is a
+    plain string (probe 2026-12-15, e4b + 0.20.1: the model answered "no
+    emails found" right after a search_emails result; the canonical
+    tool_response block shape worked). Older runtimes (0.19.x, the Pi's
+    current engine) accept the plain string, so the conversion is
+    version-guarded. Parse failure is conservative (False = legacy shape).
+    """
+    try:
+        from importlib.metadata import version
+        raw = version("litert-lm")
+        major, minor = (int(x) for x in raw.split(".")[:2])
+        return (major, minor) >= (0, 20)
+    except Exception:
+        return False
+
+
+_LITERT_GE_020 = _litert_supports_tool_response_blocks()
+
+
+def _convert_tool_result(msg: dict) -> dict:
+    """Wrap a plain-string tool result into litert-lm's tool_response block.
+
+    Only active on litert-lm >= 0.20 (see _litert_supports_tool_response_
+    blocks). Block-shaped content (a list) and non-tool messages pass
+    through untouched. The tool name prefers the bridge's tool_name, then
+    the OpenAI-style name field.
+    """
+    if not _LITERT_GE_020 or not isinstance(msg, dict) or msg.get("role") != "tool":
+        return msg
+    content = msg.get("content")
+    if not isinstance(content, str):
+        return msg
+    name = msg.get("tool_name") or msg.get("name") or ""
+    return {
+        **msg,
+        "content": [{"type": "tool_response", "name": name, "response": content}],
+    }
+
+
 def _create_engine(cfg: dict) -> Engine:
     """Create a new Engine from config dict."""
     LOG.info(
@@ -471,8 +513,8 @@ class Handler(BaseHTTPRequestHandler):
                 thinking_token_budget=REASONING_BUDGET.get(effort, 1024),
             )
 
-        current = _convert_content(messages[-1])
-        prelude = [_convert_content(m) for m in messages[:-1]]
+        current = _convert_tool_result(_convert_content(messages[-1]))
+        prelude = [_convert_tool_result(_convert_content(m)) for m in messages[:-1]]
         session_id = str(body.get("session_id") or "").strip() or None
 
         can_reuse = session_id is not None and self._cache_max() > 0

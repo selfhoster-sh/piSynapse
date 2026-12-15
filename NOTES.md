@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-15 — piServe tool-result fix for litert-lm >= 0.20 (pre-upgrade blocker, found by laptop real-stack testing)
+
+- **Found by smoke (laptop: piServe + e4b + litert-lm 0.20.1):** a `role:"tool"` message with plain-string content is silently DROPPED by litert-lm >= 0.20 — the model answered "no emails found" right after a `search_emails` result. Direct engine probe (variants A/B): plain string → model ignores the result; canonical `{"type":"tool_response","name":...,"response":...}` content block → model uses it. 0.19.x (the Pi's engine) accepted the plain string, so this is a 0.20 wire-format change, not an old bug.
+- **Fix:** `litert_serve/server.py::_convert_tool_result` — version-guarded (litert-lm >= 0.20 via importlib.metadata, conservative False on parse failure) wrap of plain-string tool results into the `tool_response` block; applied to both the current message and the prelude in `_chat` (covers stream + non-stream). Legacy shape preserved on older runtimes.
+- **Validation:** 5 new stub-guarded unit tests (`tests/test_litert_serve.py`) + end-to-end on the real engine: "find the electricity bill and email it" now completes `search_emails` → `send_email` confirm card auto-filled with the actual result (Fatura No 12345, 456.78 TL, 2026-03-01); before the fix the same flow claimed "no emails found". Suite: **1033 passed** (base 1026), ruff clean, py_compile OK.
+- **Pi-upgrade implication:** the planned litert-lm upgrade on the Pi REQUIRES this fix — without it every tool result would be silently ignored after the upgrade.
+- **Same-session think-effort evidence (0.20.1 + e4b):** per-level budgets confirmed enforced — hard-prompt staircase produced reasoning 1286/2433/4717/6635 chars for low/medium/high/xhigh (≈ exact 512/1024/2048/4096-token caps, mid-sentence forced close at cap, then answer). The 0.15 "all levels same budget" bug is fixed → THINK_EFFORT_PICKER UI restore is unblocked pending e2b confirmation on the upgraded Pi. Side finding: reasoning tokens count against `max_completion_tokens` — a small max_tokens can return empty content (app default 4096 is safe).
+
 ## 2026-12-15 — Aşama 2 item 3: non-stream think-mode retry round-scope parity
 
 - **Change:** `llm/chat.py` think-mode retry no longer requires `iteration == 0` — it now mirrors the stream path's round-conditioned semantics (`not tool_calls && not think && use_tools && _check_tool_leak`). Rationale: a finalize-round leak (after tool results) previously bypassed the retry and returned RAW leak text (`<|tool_call|>…`) to the user; stream never does that (it retries every round). Also the standing **LLM backend parity rule (2026-10-11)** explicitly requires the non-stream path not to lag the stream path's recovery logic.

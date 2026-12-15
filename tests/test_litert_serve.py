@@ -152,3 +152,53 @@ def test_cache_evicts_least_recently_used():
     assert srv.Handler._cached_conversation("s2") is None
     assert srv.Handler._cached_conversation("s1") is a
     assert srv.Handler._cached_conversation("s3") is not None
+
+
+# ── Tool-result conversion (litert-lm >= 0.20 compat, 2026-12-15) ──────────
+# 0.20.1 silently drops role:tool messages with plain-string content; the
+# canonical shape is a tool_response content block. Verified with a direct
+# engine probe (variant A/B) before this fix landed.
+
+def test_tool_result_plain_string_wraps_into_block(monkeypatch):
+    import litert_serve.server as srv
+    monkeypatch.setattr(srv, "_LITERT_GE_020", True)
+    msg = {"role": "tool", "tool_name": "search_emails",
+           "name": "search_emails", "content": "Fatura No 12345"}
+    out = srv._convert_tool_result(msg)
+    assert out["content"] == [{"type": "tool_response", "name": "search_emails",
+                               "response": "Fatura No 12345"}]
+    # Original keys survive (role, ids) — only content is replaced.
+    assert out["role"] == "tool"
+    assert out["tool_name"] == "search_emails"
+
+
+def test_tool_result_name_falls_back_to_openai_name_field(monkeypatch):
+    import litert_serve.server as srv
+    monkeypatch.setattr(srv, "_LITERT_GE_020", True)
+    out = srv._convert_tool_result({"role": "tool", "name": "read_note",
+                                    "content": "not metni"})
+    assert out["content"][0]["name"] == "read_note"
+
+
+def test_tool_result_block_content_passthrough(monkeypatch):
+    import litert_serve.server as srv
+    monkeypatch.setattr(srv, "_LITERT_GE_020", True)
+    block = {"role": "tool",
+             "content": [{"type": "tool_response", "name": "x", "response": "y"}]}
+    assert srv._convert_tool_result(block) is block
+
+
+def test_tool_result_legacy_guard_keeps_plain_string(monkeypatch):
+    import litert_serve.server as srv
+    monkeypatch.setattr(srv, "_LITERT_GE_020", False)
+    msg = {"role": "tool", "tool_name": "search_emails", "content": "legacy"}
+    assert srv._convert_tool_result(msg) is msg
+
+
+def test_tool_result_non_tool_messages_untouched(monkeypatch):
+    import litert_serve.server as srv
+    monkeypatch.setattr(srv, "_LITERT_GE_020", True)
+    user = {"role": "user", "content": "selam"}
+    assert srv._convert_tool_result(user) is user
+    asst = {"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}]}
+    assert srv._convert_tool_result(asst) is asst
