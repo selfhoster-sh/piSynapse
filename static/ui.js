@@ -560,6 +560,12 @@ function renderMd(raw){
     r=r.split(T('MB',i)).join(c);
     r=r.split(T('MI',i)).join(c);
   });
+  // Wrap tables so wide ones scroll INSIDE the bubble instead of
+  // overflowing it (the .table-wrapper CSS existed but nothing ever
+  // wrapped — field screenshot 2026-12-15: table clipped at the viewport
+  // edge, last column unreachable). Runs after sanitization, like the
+  // CB/IC/MATH reinsertions above.
+  r = r.replace(/<table([\s>])([\s\S]*?)<\/table>/g, '<div class="table-wrapper"><table$1$2</table></div>');
   return r;
 }
 
