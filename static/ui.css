@@ -203,6 +203,12 @@ body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui
   overflow-x:hidden;font-weight:500;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 body.font-system{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,system-ui,sans-serif;font-weight:400}
+/* Form elements do NOT inherit font-family by default (UA stylesheet):
+   without this, every <button> (welcome chips, send, tabs, settings
+   controls lacking an explicit inherit) renders in the platform font —
+   field report 2026-12-15: welcome marquee chips in system font while
+   everything else is DM Sans. One global rule fixes the whole class. */
+button,input,select,textarea{font-family:inherit}
 
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
