@@ -5,71 +5,188 @@
 button:focus{outline:none}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
+/* ══════════════════════════════════════════════════════════════════════════
+   MATERIAL 3 EXPRESSIVE — SEMANTIC TOKEN FOUNDATION (branch ui-material)
+   Hand-derived static tonal palettes: every role below is a deterministic
+   color-mix() ramp over two seed constants (--m3-seed / --m3-tertiary-src),
+   one pair per accent theme. No dynamic-color (HCT) library, no runtime
+   computation beyond CSS mixing.
+   SEMANTIC ON PURPOSE: a future skin variant (e.g. Apple- or GNOME-flavoured,
+   planned as separate experimental branches) must be able to re-skin the whole
+   UI by overriding ONLY the role VALUES here — never by touching component
+   rules. Rules below consume --md-* roles, never raw hex.
+   Schemes: dark = :root default · light = body.theme-light ·
+   AMOLED = body.amoled (surface ramp floor-shifted to true black).
+   ══════════════════════════════════════════════════════════════════════════ */
 :root{
-  /* WCAG AA: text 4.5:1, text2 5.1:1, text3 5.07:1 on surface2 (5.75 on bg);
-     text4 3.16:1 (decorative) */
-  /* Pure-black (OLED) base — saf siyah is THE default look, not a toggle */
-  --bg:#0d0d13; --surface:#12121a; --surface2:#1a1a24; --surface3:#232330;
-  --border:#23232f; --accent:#f0943a; --accent-d:rgba(240,148,58,.12);
-  --accent-h:#e08020; --text:#e2e2e8; --text1:#f2f2f8; --text2:#8a8a9e; --text3:#84849b;
-  --text4:#808098; --user-bg:#14141c; --danger:#e05555; --success:#4ecb71; --warning:#f59e0b;
+  /* Seeds — per-accent blocks below override only these two values */
+  --m3-seed:#f0943a;               /* orange — default accent */
+  --m3-tertiary-src:#efb39b;       /* companion pastel (rose) */
+
+  /* ── Color roles · dark scheme (app default) ── */
+  --md-sys-color-primary:color-mix(in srgb,var(--m3-seed) 74%,#fff);
+  --md-sys-color-on-primary:color-mix(in srgb,var(--m3-seed) 22%,#14100b);
+  --md-sys-color-primary-container:color-mix(in srgb,var(--m3-seed) 38%,#26190d);
+  --md-sys-color-on-primary-container:color-mix(in srgb,var(--m3-seed) 20%,#fff);
+  --md-sys-color-secondary:color-mix(in srgb,var(--m3-seed) 30%,#e3ded4);
+  --md-sys-color-on-secondary:color-mix(in srgb,var(--m3-seed) 16%,#191713);
+  --md-sys-color-secondary-container:color-mix(in srgb,var(--m3-seed) 22%,#26221b);
+  --md-sys-color-on-secondary-container:color-mix(in srgb,var(--m3-seed) 14%,#fff);
+  --md-sys-color-tertiary:color-mix(in srgb,var(--m3-tertiary-src) 80%,#fff);
+  --md-sys-color-on-tertiary:color-mix(in srgb,var(--m3-tertiary-src) 22%,#14100b);
+  --md-sys-color-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 38%,#26190d);
+  --md-sys-color-on-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 20%,#fff);
+  --md-sys-color-error:#f2b8b5;
+  --md-sys-color-on-error:#601410;
+  --md-sys-color-error-container:#8c1d18;
+  --md-sys-color-on-error-container:#f9dedc;
+  --md-sys-color-success:#4ecb71;
+  --md-sys-color-warning:#f59e0b;
+  /* Tonal surface ramp — one seed-tinted neutral per step */
+  --md-sys-color-surface-container-lowest:color-mix(in srgb,var(--m3-seed) 2%,#0a0a0c);
+  --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 4%,#101014);
+  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 5%,#18181d);
+  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 6%,#1d1d23);
+  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 8%,#26262d);
+  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 10%,#303037);
+  --md-sys-color-on-surface:color-mix(in srgb,var(--m3-seed) 7%,#eeeceb);
+  --md-sys-color-on-surface-variant:color-mix(in srgb,var(--m3-seed) 5%,#c3bfb8);
+  --md-sys-color-outline:color-mix(in srgb,var(--m3-seed) 4%,#909096);
+  --md-sys-color-outline-variant:color-mix(in srgb,var(--m3-seed) 6%,#3f3f46);
+
+  /* ── Shape scale ── */
+  --md-shape-xs:4px; --md-shape-sm:8px; --md-shape-md:12px; --md-shape-lg:16px;
+  --md-shape-xl:20px; --md-shape-2xl:28px; --md-shape-3xl:32px; --md-shape-4xl:48px;
+  --md-shape-full:999px;
+
+  /* ── Type scale (M3; family-independent — DM Sans default, font-system
+        toggle switches body family, sizes/weights stay tokenized) ── */
+  --md-typescale-display-s-size:2.25rem; --md-typescale-display-s-lh:1.25;
+  --md-typescale-headline-s-size:1.5rem;  --md-typescale-headline-s-lh:1.33;
+  --md-typescale-title-l-size:1.125rem;   --md-typescale-title-l-lh:1.55;
+  --md-typescale-title-m-size:1rem;       --md-typescale-title-m-lh:1.5;
+  --md-typescale-title-s-size:.875rem;    --md-typescale-title-s-lh:1.43;
+  --md-typescale-body-l-size:1rem;        --md-typescale-body-l-lh:1.5;
+  --md-typescale-body-m-size:.875rem;     --md-typescale-body-m-lh:1.43;
+  --md-typescale-body-s-size:.75rem;      --md-typescale-body-s-lh:1.33;
+  --md-typescale-label-l-size:.875rem;    --md-typescale-label-l-lh:1.43;
+  --md-typescale-label-m-size:.75rem;     --md-typescale-label-m-lh:1.33;
+  --md-typescale-label-s-size:.6875rem;  --md-typescale-label-s-lh:1.45;
+  --md-typescale-weight-regular:400;
+  --md-typescale-weight-medium:500;        /* DM Sans ships 400+700; 500 synthesizes */
+  --md-typescale-weight-emphasized:700;
+
+  /* ── Motion — spring feel, tiered durations, interruptible by default ── */
+  --md-motion-fast:150ms; --md-motion-default:250ms; --md-motion-slow:400ms;
+  --md-motion-easing-standard:cubic-bezier(.2,0,0,1);       /* effects: opacity/color, no overshoot */
+  --md-motion-easing-spatial:cubic-bezier(.34,1.4,.44,1);  /* size/position: light overshoot */
+  --md-motion-easing-emphasized:cubic-bezier(.3,0,.1,1);
+
+  /* ── State layers (pure-CSS interaction overlay) ── */
+  --md-state-hover:8%; --md-state-focus:10%; --md-state-pressed:10%;
+  --md-state-hover-color:color-mix(in srgb,currentColor var(--md-state-hover),transparent);
+  --md-state-focus-color:color-mix(in srgb,currentColor var(--md-state-focus),transparent);
+  --md-state-pressed-color:color-mix(in srgb,currentColor var(--md-state-pressed),transparent);
+
+  /* ── Legacy aliases — frozen-JS inline styles, glass identity and old rules
+        resolve through these; NEW rules must consume --md-* roles directly.
+        Do not extend this block. ── */
+  --bg:var(--md-sys-color-surface);
+  --surface:var(--md-sys-color-surface-container-low);
+  --surface2:var(--md-sys-color-surface-container);
+  --surface3:var(--md-sys-color-surface-container-high);
+  --border:var(--md-sys-color-outline-variant);
+  --text:var(--md-sys-color-on-surface); --text1:var(--md-sys-color-on-surface);
+  --text2:var(--md-sys-color-on-surface-variant); --text3:var(--md-sys-color-on-surface-variant);
+  --text4:var(--md-sys-color-outline);
+  --user-bg:var(--md-sys-color-surface-container-high);
+  --danger:var(--md-sys-color-error); --success:var(--md-sys-color-success);
+  --warning:var(--md-sys-color-warning);
+  --accent:var(--md-sys-color-primary);
+  --accent-d:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent);
+  --accent-h:color-mix(in srgb,var(--md-sys-color-primary) 85%,var(--md-sys-color-surface));
+  --btn-primary:var(--md-sys-color-on-surface);
+  --row-hover:color-mix(in srgb,var(--md-sys-color-on-surface) 8%,transparent);
+  --glow:color-mix(in srgb,var(--md-sys-color-primary) 30%,transparent);
   /* Category chip hues — one formula (hue + 15% translucent wash) for every card */
   --chip-work:#4f9df2; --chip-habit:#b788f2; --chip-general:#8f8fa0;
-  --btn-primary:#d4d5db;
-  /* Raised row/tap feedback below the surface3 step so sidebar items stay
-     clearly distinguishable in both normal and glass mode */
-  --row-hover:#2c2c38;
-  --glow:rgba(240,148,58,.30);
-  --r:16px; --r-sm:10px; --r-chat:18px;
+  --r:var(--md-shape-lg); --r-sm:var(--md-shape-md); --r-chat:var(--md-shape-2xl);
   --shadow-sm:0 1px 3px rgba(0,0,0,.2);
   --shadow-md:0 4px 12px rgba(0,0,0,.3);
   --shadow-lg:0 12px 40px rgba(0,0,0,.45);
 }
-.theme-blue{
-  --glow:rgba(77,159,245,.30); --accent:#4d9ff5; --accent-d:rgba(77,159,245,.12); --accent-h:#358de8;
-}
-.theme-green{
-  --glow:rgba(61,191,101,.30); --accent:#3dbf65; --accent-d:rgba(61,191,101,.12); --accent-h:#2ea855;
-}
-.theme-purple{
-  --glow:rgba(149,120,245,.30); --accent:#9578f5; --accent-d:rgba(149,120,245,.12); --accent-h:#8060e8;
-}
-.theme-red{
-  --glow:rgba(240,85,85,.30); --accent:#f05555; --accent-d:rgba(240,85,85,.12); --accent-h:#e03838;
-}
-/* Monochrome: near-white accent on the deepest dark tier.
-   Every accent-driven gradient/glow (incl. the glass aurora via color-mix)
-   turns into a faint white wash automatically. */
-.theme-black{
-  --glow:rgba(242,242,245,.22);
-  --accent:#f2f2f5; --accent-d:rgba(242,242,245,.13); --accent-h:#d6d6dd;
-  --bg:#0d0d13; --surface:#101018; --surface2:#17171f; --surface3:#1f1f2a;
-  --border:#1f1f2b; --user-bg:#14141c;
-}
+/* ── Accent palettes (values only — every role re-derives from the seeds) ── */
+.theme-blue{ --m3-seed:#4d9ff5; --m3-tertiary-src:#efc09f; }
+.theme-green{ --m3-seed:#3dbf65; --m3-tertiary-src:#e5ce9b; }
+.theme-purple{ --m3-seed:#9578f5; --m3-tertiary-src:#efb0c4; }
+.theme-red{ --m3-seed:#f05555; --m3-tertiary-src:#efc39b; }
+/* Monochrome: near-white accent on the deepest dark tier. Every accent-driven
+   gradient/glow (incl. the glass aurora via color-mix) turns into a faint
+   white wash automatically. */
+.theme-black{ --m3-seed:#e9e9ec; --m3-tertiary-src:#cfcfd4; }
 /* Light text sits on solid accent fills; flip to dark ink ONLY where the
    fill is actually solid. In glass mode the send button is a translucent
    dark-tinted surface -> keep its default white icon there. */
 .theme-black .settings-save{color:#141419}
 body:not(.glass-mode) #send-btn{color:#141419}
 body.theme-black:not(.glass-mode) #send-btn{box-shadow:0 3px 14px rgba(242,242,245,.22)}
-/* AMOLED: pure-black base for OLED panels. Orthogonal to accent theme —
-   flips every surface one step darker so blacks are true #000. */
+/* AMOLED: surface ramp floor-shifted so blacks are true #000 on OLED panels.
+   Orthogonal to accent theme — chromatic roles inherit the dark scheme. */
 body.amoled{
-  --bg:#000; --surface:#060609; --surface2:#0b0b11; --surface3:#13131b;
-  --border:#14141c; --user-bg:#040406; --shadow-sm:0 1px 3px rgba(0,0,0,.5);
+  --md-sys-color-surface-container-lowest:#000;
+  --md-sys-color-surface:#000;
+  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 3%,#050508);
+  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 4%,#0b0b10);
+  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 6%,#141419);
+  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 8%,#1b1b21);
+  --shadow-sm:0 1px 3px rgba(0,0,0,.5);
   --shadow-md:0 4px 12px rgba(0,0,0,.55); --shadow-lg:0 12px 40px rgba(0,0,0,.7);
 }
-/* Light mode: full day palette. Accent themes only recolor accents/glows,
-   so they compose with all three modes. */
+/* Light scheme: same seeds, light tonal ramp. Accent themes only recolor the
+   chromatic roles (all derive from --m3-seed), so they compose with all modes. */
 body.theme-light{
-  --bg:#e2e5eb; --surface:#e9ebf1; --surface2:#dde1e9; --surface3:#cfd4e0;
-  --border:#d3d7e3; --text:#1b1d24; --text1:#0e1015; --text2:#4d5266; --text3:#6b7089;
-  --text4:#8b90a5; --user-bg:#e2e5ed; --danger:#c73333; --success:#178a45; --warning:#a15c07;
+  --md-sys-color-primary:color-mix(in srgb,var(--m3-seed) 52%,#1a1006);
+  --md-sys-color-on-primary:#fff;
+  --md-sys-color-primary-container:color-mix(in srgb,var(--m3-seed) 30%,#fff);
+  --md-sys-color-on-primary-container:color-mix(in srgb,var(--m3-seed) 45%,#1a0e04);
+  --md-sys-color-secondary:color-mix(in srgb,var(--m3-seed) 28%,#635b50);
+  --md-sys-color-on-secondary:#fff;
+  --md-sys-color-secondary-container:color-mix(in srgb,var(--m3-seed) 18%,#fff);
+  --md-sys-color-on-secondary-container:color-mix(in srgb,var(--m3-seed) 40%,#241a0e);
+  --md-sys-color-tertiary:color-mix(in srgb,var(--m3-tertiary-src) 62%,#1a1006);
+  --md-sys-color-on-tertiary:#fff;
+  --md-sys-color-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 30%,#fff);
+  --md-sys-color-on-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 45%,#1a0e04);
+  --md-sys-color-error:#b3261e;
+  --md-sys-color-on-error:#fff;
+  --md-sys-color-error-container:#f9dedc;
+  --md-sys-color-on-error-container:#410e0b;
+  --md-sys-color-success:#178a45;
+  --md-sys-color-warning:#a15c07;
+  --md-sys-color-surface-container-lowest:#fff;
+  --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 6%,#f9f6f0);
+  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 8%,#f0ece4);
+  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 10%,#e9e4db);
+  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 12%,#e2dcd1);
+  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 14%,#dad3c6);
+  --md-sys-color-on-surface:color-mix(in srgb,var(--m3-seed) 8%,#1c1b16);
+  --md-sys-color-on-surface-variant:color-mix(in srgb,var(--m3-seed) 8%,#4a463f);
+  --md-sys-color-outline:color-mix(in srgb,var(--m3-seed) 6%,#666056);
+  --md-sys-color-outline-variant:color-mix(in srgb,var(--m3-seed) 12%,#d7cfc2);
+  /* legacy hover alias must darken (not lighten) in light mode */
+  --accent-h:color-mix(in srgb,var(--md-sys-color-primary) 82%,#1a1006);
   --chip-work:#2b6fd4; --chip-habit:#7a4fe0; --chip-general:#5c5c72;
-  --btn-primary:#1b1d24; --row-hover:#dde1ea;
   --shadow-sm:0 1px 3px rgba(30,35,60,.10);
   --shadow-md:0 4px 12px rgba(30,35,60,.12);
   --shadow-lg:0 12px 40px rgba(30,35,60,.18);
+}
+/* Monochrome + light: the near-white seed cannot produce an AA-readable
+   light-scheme primary via the shared ramp — pin the four chromatic roles. */
+body.theme-light.theme-black{
+  --md-sys-color-primary:#49454f;
+  --md-sys-color-on-primary:#fff;
+  --md-sys-color-primary-container:#e4e4e9;
+  --md-sys-color-on-primary-container:#2b2b30;
 }
 html,body{height:100%;height:100svh;overflow:hidden;padding:0;margin:0}
 body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
@@ -1439,12 +1556,17 @@ body.glass-mode .settings-appearance{
   .progress-bar{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-h));
     transition:width .3s ease;border-radius:999px}
 
-  /* ── Mobile black-density boost ───────────────────────────────── */
-  /* Small/OLED screens read better with slightly lifted backgrounds so
-     edges and layers stay legible. Desktop (>768px) untouched. */
+  /* ── Mobile density boost ───────────────────────────────── */
+  /* Small screens read better with slightly lifted/lowered surfaces so edges
+     and layers stay legible. Desktop (>768px) untouched. Role-based: the
+     dark ramp gets a floor-shift; light mode still wins by specificity. */
   @media(max-width:768px){
     body{
-      --bg:#030304; --surface:#08080b; --surface2:#0d0d12; --surface3:#14141a;
-      --border:#0e0e14; --user-bg:#0a0a0e;
+      --md-sys-color-surface-container-lowest:color-mix(in srgb,var(--m3-seed) 1%,#020203);
+      --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 3%,#050507);
+      --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 4%,#0a0a0d);
+      --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 5%,#101014);
+      --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 6%,#17171d);
+      --md-sys-color-outline-variant:color-mix(in srgb,var(--m3-seed) 5%,#2a2a30);
     }
   }
