@@ -29,14 +29,23 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
 - [ ] **Madde 1 — Context overflow recovery (shrink + retry)**
   - Scope: `llm/stream.py` (`_is_context_overflow`, `_shrink_tool_responses`, overflow/empty-after-tool paths), `llm/chat.py` parity, proactive trim in `llm/payload.py`.
   - Known issues: uniform 600-char head cut loses signal; "same request + less evidence" risk; non-stream lacks runtime overflow/empty recovery.
+  - Review inputs (Claude, 2026-12-15): head+tail compaction MUST insert an explicit elision marker (e.g. "[... N characters skipped ...]") so the model knows content was cut; STRUCTURED outputs (JSON-like tool results) must be handled separately — cutting mid-JSON breaks the structure (element/key boundary cuts + marker).
+  - Design input (user, 2026-12-15): the usage/context-gauge backlog item is the PROACTIVE complement — warn on context pressure before overflow instead of only reacting with shrink.
   - Actions:
-    - [ ] Design information-preserving compaction (e.g. head+tail/targeted reduction/prioritize recent relevant tool results) with bounded retry.
+    - [ ] Implement information-preserving compaction (head+tail + elision marker; JSON list/dict boundary cuts) with bounded retry.
     - [ ] Preserve guard: parse/grammar failures must NOT be treated as overflow.
-    - [ ] Add/align non-stream runtime handling with clear fallback on repeated failure.
+    - [ ] Add non-stream runtime handling (err classification + empty-after-tool) with clear fallback on repeated failure.
     - [ ] Targeted behavior tests (overflow/empty-after-tool scenarios) + `py_compile` + full `pytest`.
+    - [ ] Local real-overflow probe on e4b/piServe: verify the actual litert overflow error text flows through and `_is_context_overflow` classifies it.
     - [ ] Document observed model behavior; commit separately.
 
 ## Related / new request — LiteRT think-effort UI
+
+- [ ] **Backlog: token usage + context gauge (user, 2026-12-15)**
+  - piServe can count tokens EXACTLY with the engine's own tokenizer (`Engine.tokenize`, already used for the output-cap `length` detection). Additive `usage` block (prompt_tokens/completion_tokens) on non-stream + final SSE chunk → app → UI.
+  - UI ideas: per-answer token count, context-fullness gauge (ties into Madde 1: proactive warning instead of reactive shrink), thinking-budget usage (bundle with the think-effort picker restore).
+  - **User note:** also show what happens during ROLLING SUMMARY stages — what the summary kept/dropped and how much it changed (old vs new summary size/diff), so summarization is visible instead of silent.
+  - Cost: tokenizer runs are microseconds vs generation; response-shape is additive (no new endpoint). Needs explicit user approval when picked up.
 
 - [ ] **Investigate & restore think-effort selection (if supported)**
   - Context: effort picker UI was disabled earlier (`static/ui.js`: `THINK_EFFORT_PICKER = false`, comment: litert 0.15 mapped enabled levels to same token budget, bug ref b/514760339; "backend chain already works" but split/caret markup + lv fill classes need restoring in `#think-wrap`).
