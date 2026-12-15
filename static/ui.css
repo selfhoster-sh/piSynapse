@@ -20,7 +20,12 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
    Schemes: dark = :root default · light = body.theme-light ·
    AMOLED = body.amoled (surface ramp floor-shifted to true black).
    ══════════════════════════════════════════════════════════════════════════ */
-:root{
+/* Defined on BOTH :root and body: role vars reference --m3-seed, and the
+   seed overrides (.theme-*) live on <body>. Custom properties substitute
+   var() on the DECLARING element — :root-only definitions freeze the
+   default seed/scheme and ignore body-level overrides (light-scheme bg
+   and accent switching both broke this way; screenshot proof 2026-12-15). */
+:root,body{
   /* Seeds — per-accent blocks below override only these two values */
   --m3-seed:#f0943a;               /* orange — default accent */
   --m3-tertiary-src:#efb39b;       /* companion pastel (rose) */
