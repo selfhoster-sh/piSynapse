@@ -41,6 +41,11 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - **User note:** also show what happens during ROLLING SUMMARY stages — what the summary kept/dropped and how much it changed (old vs new summary size/diff), so summarization is visible instead of silent.
   - Cost: tokenizer runs are microseconds vs generation; response-shape is additive (no new endpoint). Needs explicit user approval when picked up.
 
+- [ ] **Planned (user, 2026-12-15): experimental design variants — Apple-style + GNOME-style**
+  - After the Material 3 Expressive redesign (branch `ui-material`, in progress), two more design-language skins will be tried on separate experimental branches — same semantic token architecture, different VALUES (shape/motion/color roles).
+  - Goal: try all three, pick the favorite as the DEFAULT, keep the others user-selectable.
+  - Glass note (user): glass mode is liked aesthetically, but the current default look is not the target — no action requested for now; its fate is a separate discussion.
+
 - [ ] **Investigate & restore think-effort selection (if supported)**
   - Context: effort picker UI was disabled earlier (`static/ui.js`: `THINK_EFFORT_PICKER = false`, comment: litert 0.15 mapped enabled levels to same token budget, bug ref b/514760339; "backend chain already works" but split/caret markup + lv fill classes need restoring in `#think-wrap`).
   - Runtime evidence (2026-11-19, Pi): piServe uses litert-lm **0.19.2** and already maps per-level budgets via `ThinkingConfig(thinking_token_budget=...)` (minimal 256..xhigh 4096). `/v1/chat/completions` accepts `reasoning_effort`; live probes (`minimal`/`high`) returned thinking content successfully.
