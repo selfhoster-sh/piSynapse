@@ -127,6 +127,84 @@ def _looks_truncated(text: str) -> bool:
     return bool(re.match(r"^\d+\.\s*$", lines[-1].strip()))
 
 
+# ── Context-overflow recovery (Aşama 2 item 1) ────────────────────────────────
+# Shared by the stream (llm/stream.py) and non-stream (llm/chat.py) loops.
+
+def _is_context_overflow(err: Exception) -> bool:
+    msg = str(err).lower()
+    # LiteRT parse failures ("Failed to parse tool calls from code block")
+    # are NOT context overflows — they are grammar/parser errors on the
+    # model's tool-call syntax. Misclassifying them as overflow triggers the
+    # shrink+retry path, which cannot fix a parse error and just wastes a round.
+    if "failed to parse tool calls" in msg:
+        return False
+    return any(k in msg for k in ("too long", "context length", "context window",
+                                  "exceeding the maximum", "token ids are"))
+
+
+# Per-tool-message compaction budget (chars). Head keeps what the result IS,
+# tail keeps the ending (totals, conclusions, the most recent rows) — the old
+# uniform 600-char head cut was proven to drop the decisive fields.
+_SHRINK_HEAD_CHARS = 400
+_SHRINK_TAIL_CHARS = 200
+
+
+def _compact_text_result(content: str) -> str:
+    """Head+tail compaction with an EXPLICIT elision marker (review 2026-12-15):
+    the model must know content was cut, never mistake it for complete.
+    """
+    skipped = len(content) - _SHRINK_HEAD_CHARS - _SHRINK_TAIL_CHARS
+    return (
+        content[:_SHRINK_HEAD_CHARS]
+        + f"\n[... {skipped} characters skipped in the middle ...]\n"
+        + content[-_SHRINK_TAIL_CHARS:]
+    )
+
+
+def _compact_json_result(content: str, *, max_items: int = 8) -> str | None:
+    """Element-boundary compaction for structured tool outputs (review
+    2026-12-15): cutting mid-JSON breaks the structure. Lists keep the first
+    max_items items, dicts the first max_items keys, with an explicit
+    skip-count marker. Returns None when the content is not JSON or already
+    fits — the caller then leaves it alone or falls back to head+tail.
+    """
+    try:
+        data = json.loads(content)
+    except (ValueError, TypeError):
+        return None
+    if isinstance(data, list) and len(data) > max_items:
+        kept = json.dumps(data[:max_items], ensure_ascii=False)
+        out = kept + f"\n[... {len(data) - max_items} more items skipped ...]"
+    elif isinstance(data, dict) and len(data) > max_items:
+        kept = {k: data[k] for k in list(data.keys())[:max_items]}
+        out = json.dumps(kept, ensure_ascii=False) + f"\n[... {len(data) - max_items} more keys skipped ...]"
+    else:
+        return None
+    # Elements themselves can be huge — keep the total bounded.
+    if len(out) > _SHRINK_HEAD_CHARS + _SHRINK_TAIL_CHARS:
+        out = _compact_text_result(out)
+    return out
+
+
+def _shrink_tool_responses(current_msgs: list[dict]) -> None:
+    """Compact oversized tool results so the prompt fits the context window.
+
+    Information-preserving (Aşama 2 item 1): JSON-like results are cut at
+    element/key boundaries with an explicit skip marker; other text keeps
+    head+tail with the skipped-char count between them. Small results
+    (<= the old 600-char trigger) are untouched.
+    """
+    threshold = _SHRINK_HEAD_CHARS + _SHRINK_TAIL_CHARS
+    for m in current_msgs:
+        if m.get("role") != "tool" or not isinstance(m.get("content"), str):
+            continue
+        content = m["content"]
+        if len(content) <= threshold:
+            continue
+        structured = _compact_json_result(content)
+        m["content"] = structured if structured is not None else _compact_text_result(content)
+
+
 def empty_answer_fallback() -> str:
     """User-facing fallback in the instance's UI_LANGUAGE.
 

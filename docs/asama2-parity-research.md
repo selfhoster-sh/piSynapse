@@ -131,6 +131,8 @@ Research-first notes for the three non-stream parity gaps. No product code chang
 
 ### Assessment and recommendation (Madde 1)
 
+> **Outcome (2026-12-15, Aşama 2 item 1 commit):** implemented the information-preserving design. Compaction is now shared in `llm/utils.py` (head+tail with an explicit elision marker; JSON results cut at element/key boundaries; parse-failure guard intact; 600-char trigger unchanged). Validation on the real stack exposed TWO engine-side blockers that had kept the whole net dead on litert — the overflow text lives in the HTTP body (now extracted in both paths) and an engine failure permanently poisons piServe's cached conversation (piServe now evicts it). Non-stream gained full parity (overflow retry, empty-after-tool, fallback). Real-model proof: the model read the compacted results and filled the confirm card with the actual bill fields.
+
 - **Keep a safety net, but improve fidelity:** shrinking is a reasonable last-resort lever, but the policy should aim to retain useful signal (e.g. head+tail, prioritize most recent/relevant tool results, or smaller targeted reductions) rather than uniform 600-char head truncation of all tool messages. Any change must be measured against real overflow cases.
 - **Bound retries:** single retry is fine to avoid loops; on repeated failure prefer a clear, user-safe error/fallback over repeated degradation.
 - **Non-stream parity:** consider adding equivalent bounded overflow/empty-after-tool handling, aligned with stream semantics and error classification, but validate carefully (non-stream surfaces errors differently today).

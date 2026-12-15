@@ -36,7 +36,9 @@ from .utils import (
     _check_tool_leak,
     _escalation_tools,
     _get_client,
+    _is_context_overflow,
     _looks_truncated,
+    _shrink_tool_responses,
     _wants_tools_hint,
     chip_clarify_response,
     clean_reasoning,
@@ -134,29 +136,6 @@ def _merge_tool_calls(acc: list, tc: list) -> list:
             elif v is not None:
                 target[k] = v
     return acc
-
-
-def _is_context_overflow(err: Exception) -> bool:
-    msg = str(err).lower()
-    # LiteRT parse failures ("Failed to parse tool calls from code block")
-    # are NOT context overflows — they are grammar/parser errors on the
-    # model's tool-call syntax. Misclassifying them as overflow triggers the
-    # shrink+retry path, which cannot fix a parse error and just wastes a round.
-    if "failed to parse tool calls" in msg:
-        return False
-    return any(k in msg for k in ("too long", "context length", "context window",
-                                  "exceeding the maximum", "token ids are"))
-
-
-def _shrink_tool_responses(current_msgs: list[dict]) -> None:
-    """Truncate tool responses so the prompt fits the model's context window."""
-    for m in current_msgs:
-        if m.get("role") == "tool" and isinstance(m.get("content"), str) and len(m["content"]) > 600:
-            m["content"] = m["content"][:600] + "\n[content truncated]"
-
-
-
-
 
 
 def _build_round_request(backend: str, full_msgs: list[dict], current_msgs: list[dict],
@@ -311,7 +290,24 @@ async def chat_with_ollama_stream(
 
         try:
             async with client.stream("POST", url, json=payload) as resp:
-                resp.raise_for_status()
+                try:
+                    resp.raise_for_status()
+                except Exception as e:
+                    # The engine's real error text (e.g. the litert overflow
+                    # message "Input token ids are too long. Exceeding the
+                    # maximum ...") lives in the RESPONSE BODY, not in the
+                    # HTTPStatusError str ("Server error '500 ...'"). Without
+                    # extracting it, _is_context_overflow never matches real
+                    # litert overflows and the shrink+retry net is dead code
+                    # there (found by the 2026-12-15 overflow probe).
+                    body = ""
+                    try:
+                        body = (await resp.aread()).decode("utf-8", errors="replace")
+                    except Exception:
+                        pass
+                    if body:
+                        raise RuntimeError(f"{e} | {body[:500]}") from e
+                    raise
                 async for raw in _iter_sse_lines(resp, get("SSE_READ_IDLE_TIMEOUT", 300.0)):
                     if not raw:
                         continue

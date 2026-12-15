@@ -38,7 +38,9 @@ from .utils import (
     _check_tool_leak,
     _escalation_tools,
     _get_client,
+    _is_context_overflow,
     _looks_truncated,
+    _shrink_tool_responses,
     _wants_tools_hint,
     chip_clarify_response,
     clean_reasoning,
@@ -60,6 +62,24 @@ from .utils import (
 )
 
 logger = logging.getLogger("piSynapse")
+
+
+def _http_error_detail(e: Exception) -> str:
+    """Extract the HTTP error body so overflow classification can see it.
+
+    The engine's real error text (e.g. litert's "Input token ids are too
+    long. Exceeding the maximum ...") lives in the RESPONSE BODY, while the
+    HTTPStatusError str is just "Server error '500 ...'". Without this,
+    _is_context_overflow never matches real litert overflows (probe
+    2026-12-15). Bounded to 500 chars; empty for non-HTTP errors.
+    """
+    resp = getattr(e, "response", None)
+    if resp is None:
+        return ""
+    try:
+        return (resp.text or "")[:500]
+    except Exception:
+        return ""
 
 
 async def _llm_request(
@@ -87,8 +107,9 @@ async def _llm_request(
             rj["done_reason"] = choice.get("finish_reason", "stop")
             return rj, msg, None
         except Exception as e:
-            logger.error(f"LiteRT request exception: {e}")
-            return None, None, str(e)
+            detail = _http_error_detail(e)
+            logger.error(f"LiteRT request exception: {e}" + (f" | body: {detail}" if detail else ""))
+            return None, None, (f"{e} | {detail}" if detail else str(e))
 
     payload = _build_payload(normalized, stream=False, think=use_think, use_tools=use_tools, tool_list=tool_list, backend="ollama")
     try:
@@ -100,8 +121,9 @@ async def _llm_request(
             logger.error(f"Ollama response missing 'message' key. Keys={list(rj.keys())}, done={rj.get('done')}, done_reason={rj.get('done_reason')}")
         return rj, msg, None
     except Exception as e:
-        logger.error(f"Ollama request exception: {e}")
-        return None, None, str(e)
+        detail = _http_error_detail(e)
+        logger.error(f"Ollama request exception: {e}" + (f" | body: {detail}" if detail else ""))
+        return None, None, (f"{e} | {detail}" if detail else str(e))
 
 
 SUMMARY_SYSTEM_PROMPT = (
@@ -244,6 +266,9 @@ async def chat_with_ollama(
     # the final return can deliver partial + continuation as ONE reply.
     truncation_retried = False
     continuation_anchor = ""
+    # Aşama 2 item 1 — runtime overflow / empty-after-tool recovery (parity
+    # with the stream path): one shrink+retry attempt, then a clear fallback.
+    overflow_retried = False
     mutation_executed = False
     continuation_noted = False
     tools_tokens = 0
@@ -267,6 +292,15 @@ async def chat_with_ollama(
             session_cache_key=cache_key,
         )
         if err:
+            # Aşama 2 item 1 — runtime overflow classification (parity with
+            # the stream path). _llm_request now carries the HTTP error BODY,
+            # so real litert overflows ("Input token ids are too long ...")
+            # reach the classifier instead of a bare "Server error '500'".
+            if current_msgs and not overflow_retried and _is_context_overflow(Exception(err)):
+                overflow_retried = True
+                _shrink_tool_responses(current_msgs)
+                logger.warning("Context overflow detected (non-stream) — shrinking tool responses and retrying once")
+                continue
             logger.error(f"Ollama request failed: {err}")
             return {"reply": get_message("llm_unreachable"), "pending_action": None, "memories_saved": memories_saved, "thinking": None}
         if not resp_json or not message:
@@ -347,7 +381,19 @@ async def chat_with_ollama(
                 # whole output budget): return a friendly fallback, never an
                 # empty reply.
                 return {"reply": _empty_answer_fallback(), "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}
+            # Aşama 2 item 1 — empty-after-tool recovery (parity with the
+            # stream path): a tool round followed by a completely empty
+            # generation is usually context pressure. Compact once and
+            # retry; a second empty round falls to the guard below.
+            if current_msgs and not partial and not overflow_retried and resp_json.get("done_reason") != "length":
+                overflow_retried = True
+                _shrink_tool_responses(current_msgs)
+                logger.warning("Generation returned empty after tool call (non-stream) — shrinking tool responses and retrying once")
+                continue
             reply = strip_prefix(raw_content)
+            if not reply.strip() and overflow_retried:
+                # Recovery exhausted: say so instead of an empty bubble.
+                reply = _empty_answer_fallback()
             if continuation_anchor:
                 reply = continuation_anchor + "\n" + reply
             return {"reply": reply, "pending_action": None, "memories_saved": memories_saved, "thinking": thinking}

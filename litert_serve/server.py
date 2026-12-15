@@ -412,6 +412,28 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     LOG.warning("failed to close evicted conversation", exc_info=True)
 
+    @classmethod
+    def _evict_conversation(cls, session_id: str | None) -> None:
+        """Drop (and close) a session's cached conversation after an engine
+        failure.
+
+        An engine exception mid-generation (e.g. a context-overflow
+        INVALID_ARGUMENT) leaves the cached conversation PERMANENTLY broken:
+        every later request on it fails with INTERNAL "Task failed with
+        state: 7" (probe 2026-12-15: poisoned session kept erroring, a fresh
+        session worked). Evicting lets the client's retry rebuild a fresh
+        conversation from the full message list (prelude).
+        """
+        if not session_id:
+            return
+        with cls._conv_cache_lock:
+            conv = cls._conv_cache.pop(session_id, None)
+        if conv is not None:
+            try:
+                conv.close()
+            except Exception:
+                LOG.warning("evict: failed to close poisoned conversation", exc_info=True)
+
     def do_GET(self):
         path = self.path.split("?")[0].rstrip("/")
         if path == "/v1/models":
@@ -556,9 +578,16 @@ class Handler(BaseHTTPRequestHandler):
                     self._preserve_conversation(session_id, conv)
             try:
                 if stream:
-                    self._chat_stream(conv, current, max_output, thinking)
+                    self._chat_stream(conv, current, max_output, thinking, session_id)
                 else:
                     self._chat_once(conv, current, max_output, thinking)
+            except Exception:
+                # Engine failure poisons the cached conversation (see
+                # _evict_conversation) — drop it so the client's retry
+                # rebuilds a fresh one instead of hitting a dead session.
+                if can_reuse:
+                    self._evict_conversation(session_id)
+                raise
             finally:
                 # Only close conversations we are NOT caching — a cached
                 # conversation must stay open for reuse (closing it makes the
@@ -594,7 +623,7 @@ class Handler(BaseHTTPRequestHandler):
             }],
         })
 
-    def _chat_stream(self, conv, current, max_output, thinking):
+    def _chat_stream(self, conv, current, max_output, thinking, session_id=None):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -635,6 +664,11 @@ class Handler(BaseHTTPRequestHandler):
             self._sse_done()
         except Exception as e:
             LOG.exception("stream failed")
+            # Engine failure poisons the cached conversation (see
+            # _evict_conversation) — drop it so the client's retry rebuilds
+            # a fresh one. SSE already started, so no re-raise: just report.
+            if session_id:
+                self._evict_conversation(session_id)
             try:
                 self._sse({"error": {"message": str(e)}})
             except Exception:

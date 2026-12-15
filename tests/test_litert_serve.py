@@ -258,3 +258,51 @@ def test_chat_once_keeps_stop_below_cap():
 
     h._chat_once(_Conv(), {"role": "user", "content": "selam"}, 40, None)
     assert sent["obj"]["choices"][0]["finish_reason"] == "stop"
+
+
+# ── Engine-failure eviction: a poisoned cached conversation must not serve ──
+# Probe 2026-12-15: after a context-overflow INVALID_ARGUMENT mid-generation,
+# the cached conversation fails EVERY later request with INTERNAL "Task
+# failed with state: 7"; only a fresh session works. Evict on failure so the
+# client's retry rebuilds from the full message list.
+
+def test_evict_conversation_closes_and_drops():
+    import litert_serve.server as srv
+    _set_cache_max(4)
+    conv = _fake_conv("a")
+    srv.Handler._preserve_conversation("s1", conv)
+    assert srv.Handler._cached_conversation("s1") is conv
+    srv.Handler._evict_conversation("s1")
+    assert srv.Handler._cached_conversation("s1") is None
+    assert conv.closed is True
+    # Missing / None ids are no-ops.
+    srv.Handler._evict_conversation("missing")
+    srv.Handler._evict_conversation(None)
+
+
+def test_chat_engine_failure_evicts_cached_conversation():
+    import threading
+    import litert_serve.server as srv
+    import pytest as _pytest
+
+    _set_cache_max(2)
+    h, sent = _make_handler()
+    h._lock = threading.Lock()
+    conv = _fake_conv("poisoned")
+
+    def _boom(current, max_output_tokens=None, thinking_config=None):
+        raise RuntimeError("INVALID_ARGUMENT: Input token ids are too long")
+
+    conv.send_message = _boom
+    srv.Handler._preserve_conversation("s1", conv)
+
+    body = {"messages": [{"role": "user", "content": "q"}], "session_id": "s1",
+            "stream": False, "max_tokens": 50}
+
+    with _pytest.raises(RuntimeError):
+        h._chat(body)
+
+    # The poisoned conversation is gone and closed — the client's retry will
+    # build a fresh one from the full message list.
+    assert srv.Handler._cached_conversation("s1") is None
+    assert conv.closed is True

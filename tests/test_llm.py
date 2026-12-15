@@ -587,14 +587,70 @@ def test_is_context_overflow():
 
 
 def test_shrink_tool_responses_truncates():
-    msgs = [{"role": "tool", "tool_name": "read_email", "content": "x" * 2000}]
+    msgs = [{"role": "tool", "tool_name": "read_email", "content": "H" * 400 + "M" * 1200 + "T" * 200}]
     _shrink_tool_responses(msgs)
-    assert len(msgs[0]["content"]) <= 650
-    assert "[content truncated]" in msgs[0]["content"]
+    out = msgs[0]["content"]
+    # Head+tail preserved with an explicit elision marker between them.
+    assert out.startswith("H" * 400)
+    assert out.endswith("T" * 200)
+    assert "characters skipped in the middle" in out
+    assert "1200" in out  # the skipped count is stated
 
     short = [{"role": "tool", "tool_name": "list_emails", "content": "short"}]
     _shrink_tool_responses(short)
     assert short[0]["content"] == "short"
+
+
+def test_shrink_json_list_cuts_at_element_boundary():
+    items = [{"id": i, "subject": f"mail {i}"} for i in range(30)]
+    msgs = [{"role": "tool", "tool_name": "list_emails",
+             "content": json.dumps(items, ensure_ascii=False)}]
+    _shrink_tool_responses(msgs)
+    out = msgs[0]["content"]
+    assert out.startswith("[")  # still element-shaped, not cut mid-JSON
+    assert "more items skipped" in out
+    assert "22" in out  # skipped count stated
+    # Kept part is itself valid JSON.
+    kept = json.loads(out.split("\n[...")[0])
+    assert len(kept) == 8
+
+
+def test_shrink_json_dict_cuts_at_key_boundary():
+    data = {f"key_{i}": f"value {i} " + "v" * 40 for i in range(20)}
+    msgs = [{"role": "tool", "tool_name": "search_notes",
+             "content": json.dumps(data, ensure_ascii=False)}]
+    assert len(msgs[0]["content"]) > 600  # over the compaction threshold
+    _shrink_tool_responses(msgs)
+    out = msgs[0]["content"]
+    assert "more keys skipped" in out
+    kept = json.loads(out.split("\n[...")[0])
+    assert len(kept) == 8
+
+
+def test_shrink_small_json_untouched():
+    msgs = [{"role": "tool", "tool_name": "list_tasks", "content": json.dumps([{"id": 1}, {"id": 2}])}]
+    _shrink_tool_responses(msgs)
+    assert msgs[0]["content"] == json.dumps([{"id": 1}, {"id": 2}])
+
+
+def test_shrink_non_tool_messages_untouched():
+    msgs = [{"role": "user", "content": "x" * 3000}]
+    _shrink_tool_responses(msgs)
+    assert msgs[0]["content"] == "x" * 3000
+
+
+def test_http_error_detail_extracts_response_body():
+    import httpx
+
+    import llm.chat as llm_chat
+
+    req = httpx.Request("POST", "http://localhost/x")
+    resp = httpx.Response(500, request=req, content=b'{"error": "Input token ids are too long"}')
+    err = httpx.HTTPStatusError("Server error '500'", request=req, response=resp)
+    detail = llm_chat._http_error_detail(err)
+    assert "too long" in detail
+
+    assert llm_chat._http_error_detail(RuntimeError("no response attr")) == ""
 
 
 def test_trim_fits_context_by_dropping_oldest():
@@ -1067,3 +1123,195 @@ def test_chat_length_cut_with_empty_partial_returns_fallback(monkeypatch):
     ))
     assert len(calls) == 1  # no retry — nothing to anchor
     assert result["reply"].strip()  # friendly fallback, not an empty reply
+
+
+# ── Aşama 2 item 1: runtime overflow / empty-after-tool (non-stream parity) ──
+
+def _tool_call_msg(name="list_notes", args="{}", cid="c1"):
+    return {"content": "", "tool_calls": [{"id": cid, "type": "function",
+                                           "function": {"name": name, "arguments": args}}]}
+
+
+def test_chat_overflow_error_shrinks_and_retries(monkeypatch):
+    """A real-shaped litert overflow error (engine text inside the err
+    string, as _llm_request now carries the HTTP body) triggers one
+    shrink+retry in the NON-STREAM path — parity with the stream net.
+    """
+    import llm.chat as llm_chat
+
+    calls = []
+    big_tool_result = "R" * 1500
+
+    async def fake_tool(name, params, context=None):
+        return big_tool_result, None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    async def fake_req(msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            return ({"done_reason": "tool_calls"}, _tool_call_msg(), None)
+        if len(calls) == 2:
+            return (None, None,
+                    "litert connection error | {\"error\": {\"message\": "
+                    "\"INVALID_ARGUMENT: Input token ids are too long. "
+                    "Exceeding the maximum number of tokens allowed: 14417 >= 8192\"}}")
+        return ({"done_reason": "stop"}, {"content": "İşte notların özeti.", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "notlarımı listele"}], intent="action", tool_group="notes",
+    ))
+
+    assert len(calls) == 3
+    # The retry round saw the COMPACTED tool result (marker + head+tail).
+    tool_msg = next(m for m in calls[2] if m.get("role") == "tool")
+    assert "characters skipped in the middle" in tool_msg["content"]
+    assert result["reply"] == "İşte notların özeti."
+
+
+def test_chat_empty_after_tool_shrinks_and_retries(monkeypatch):
+    """A completely empty generation after a tool round is usually context
+    pressure — compact once and retry (stream parity); a second empty round
+    returns the localized fallback instead of an empty bubble.
+    """
+    import llm.chat as llm_chat
+
+    calls = []
+    big_tool_result = "R" * 1500
+
+    async def fake_tool(name, params, context=None):
+        return big_tool_result, None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    async def fake_req(msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            return ({"done_reason": "tool_calls"}, _tool_call_msg(), None)
+        if len(calls) == 2:
+            return ({"done_reason": "stop"}, {"content": "", "tool_calls": []}, None)
+        return ({"done_reason": "stop"}, {"content": "Tamamlandı.", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "notlarımı listele"}], intent="action", tool_group="notes",
+    ))
+    assert len(calls) == 3
+    tool_msg = next(m for m in calls[2] if m.get("role") == "tool")
+    assert "characters skipped in the middle" in tool_msg["content"]
+    assert result["reply"] == "Tamamlandı."
+
+
+def test_chat_empty_after_tool_second_empty_returns_fallback(monkeypatch):
+    import llm.chat as llm_chat
+
+    calls = []
+
+    async def fake_tool(name, params, context=None):
+        return "R" * 1500, None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    async def fake_req(msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            return ({"done_reason": "tool_calls"}, _tool_call_msg(), None)
+        return ({"done_reason": "stop"}, {"content": "", "tool_calls": []}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_req)
+    monkeypatch.setattr(llm_chat, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_chat, "run_verification", fake_verify)
+
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "notlarımı listele"}], intent="action", tool_group="notes",
+    ))
+    assert len(calls) == 3  # one retry only, no loop
+    assert result["reply"].strip()  # localized fallback, never an empty reply
+
+
+def test_stream_overflow_500_body_triggers_shrink_retry(monkeypatch):
+    """END-TO-END stream parity with the REAL error shape: piServe answers a
+    context overflow with HTTP 500 + the engine text in the body. The stream
+    must extract the body (raise_for_status alone hides it), classify it as
+    overflow, shrink and retry once.
+    """
+    import httpx
+
+    import llm.stream as llm_stream
+
+    overflow_body = ('{"error": {"message": "INVALID_ARGUMENT: Input token ids are too long. '
+                     'Exceeding the maximum number of tokens allowed: 14417 >= 8192"}}')
+
+    class _OverflowResp:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            req = httpx.Request("POST", "http://localhost:9379/v1/chat/completions")
+            resp = httpx.Response(500, request=req, content=overflow_body.encode())
+            raise httpx.HTTPStatusError("Server error '500 Internal Server Error'", request=req, response=resp)
+
+        async def aread(self):
+            return overflow_body.encode()
+
+    class _ToolThenOkClient:
+        def __init__(self):
+            self.calls = 0
+            self.requests = []
+
+        def stream(self, method, url, json=None):
+            self.calls += 1
+            self.requests.append(json)
+            if self.calls == 1:
+                lines = [
+                    'data: {"choices":[{"delta":{"tool_calls":[{"id":"c1","type":"function","function":{"name":"list_notes","arguments":"{}"}}]},"finish_reason":null}]}',
+                    'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}',
+                    "data: [DONE]",
+                ]
+                return _SSELinesResp(lines)
+            if self.calls == 2:
+                return _OverflowResp()
+            return _SSELinesResp([
+                _sse_chunk("İşte notların özeti."), _sse_chunk(finish="stop"), "data: [DONE]",
+            ])
+
+    fake = _ToolThenOkClient()
+
+    async def fake_tool(name, params, context=None):
+        return "R" * 1500, None
+
+    async def fake_verify(*a, **k):
+        return (None, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "litert")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: fake)
+    monkeypatch.setattr(llm_stream, "run_tool", fake_tool)
+    monkeypatch.setattr(llm_stream, "run_verification", fake_verify)
+
+    events = _collect_stream_events(
+        [{"role": "user", "content": "notlarımı listele"}], intent="action", tool_group="notes",
+    )
+    assert fake.calls == 3
+    assert any(e.get("gen_retry", {}).get("reason") == "overflow" for e in events)
+    # The retry round saw the compacted tool result.
+    tool_msg = next(m for m in fake.requests[2]["messages"] if m.get("role") == "tool")
+    assert "characters skipped in the middle" in tool_msg["content"]
+    text = "".join(e.get("token", "") for e in events)
+    assert text == "İşte notların özeti."
+    assert any(e.get("done") for e in events)

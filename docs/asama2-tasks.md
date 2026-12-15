@@ -26,18 +26,12 @@ Status legend: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked/needs de
   - Shared helpers moved to `llm/utils.py` (`TRUNCATION_RETRY_NOTE`, `_looks_truncated`).
   - Validation: py_compile + ruff clean; suite **1039 passed** (base 1033); 6 new tests (stream anchor/pure-chat/second-cut, chat parity/accumulate/no-retry). **Real-stack validation (2026-12-15, e4b + piServe):** forced 60-token cut → length detected (after the piServe cap-counting fix — litert exposed no stop reason, see NOTES) → anchor+continue fired → the model RESUMED the list correctly, no restart/duplication; seam shows a brief model apology (cosmetic, acceptable); second cut delivers what we have. e2b parity check deferred to the Pi.
 
-- [ ] **Madde 1 — Context overflow recovery (shrink + retry)**
-  - Scope: `llm/stream.py` (`_is_context_overflow`, `_shrink_tool_responses`, overflow/empty-after-tool paths), `llm/chat.py` parity, proactive trim in `llm/payload.py`.
-  - Known issues: uniform 600-char head cut loses signal; "same request + less evidence" risk; non-stream lacks runtime overflow/empty recovery.
-  - Review inputs (Claude, 2026-12-15): head+tail compaction MUST insert an explicit elision marker (e.g. "[... N characters skipped ...]") so the model knows content was cut; STRUCTURED outputs (JSON-like tool results) must be handled separately — cutting mid-JSON breaks the structure (element/key boundary cuts + marker).
-  - Design input (user, 2026-12-15): the usage/context-gauge backlog item is the PROACTIVE complement — warn on context pressure before overflow instead of only reacting with shrink.
-  - Actions:
-    - [ ] Implement information-preserving compaction (head+tail + elision marker; JSON list/dict boundary cuts) with bounded retry.
-    - [ ] Preserve guard: parse/grammar failures must NOT be treated as overflow.
-    - [ ] Add non-stream runtime handling (err classification + empty-after-tool) with clear fallback on repeated failure.
-    - [ ] Targeted behavior tests (overflow/empty-after-tool scenarios) + `py_compile` + full `pytest`.
-    - [ ] Local real-overflow probe on e4b/piServe: verify the actual litert overflow error text flows through and `_is_context_overflow` classifies it.
-    - [ ] Document observed model behavior; commit separately.
+- [x] **Madde 1 — Context overflow recovery (shrink + retry)** — DONE 2026-12-15 (local commit; real-stack validated on e4b)
+  - Decision: information-preserving compaction in shared `llm/utils.py` — head(400)+tail(200) with an explicit elision marker; JSON-shaped results cut at element/key boundaries (first 8 + skip count), size-bounded; same 600-char trigger; parse-failure guard preserved.
+  - Two REAL engine-side blockers found & fixed during validation: (1) litert overflow text lives in the HTTP 500 BODY — stream + non-stream now extract it so `_is_context_overflow` actually classifies; (2) an engine failure PERMANENTLY poisons piServe's cached conversation (later requests: INTERNAL "Task failed with state: 7") — piServe now evicts the session's conversation on engine failure so the retry rebuilds fresh.
+  - Non-stream parity: overflow err → one shrink+retry; empty-after-tool → one shrink+retry; second empty → localized fallback.
+  - Validation: py_compile + ruff clean; suite **1056 passed** (9 new tests, real httpx error shapes). Real-stack (e4b, 40k-char tool result → 10.7k tokens): overflow → shrink+evict → fresh conv → model read the compacted results and filled the send_email confirm card with the actual bill fields.
+  - Open: e2b parity check at Pi reconciliation; proactive context-pressure warning is the backlog usage/gauge item.
 
 ## Related / new request — LiteRT think-effort UI
 
