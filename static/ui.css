@@ -1051,6 +1051,12 @@ body.searching .settings-page{display:block}
 
 /* ── Responsive ────────────────────────────────────────────────────────────── */
 @media(min-width:769px){
+  /* Toggle pinned to the window's top-left corner (Gemini-style), independent
+     of the sidebar state; the sidebar header and topbar make room for it.
+     Mobile keeps the in-topbar button that opens the drawer. */
+  #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
+  #logo-btn{position:fixed;left:10px;top:10px;z-index:60;margin-right:0}
+  .sb-head{padding-left:56px}
   body.sidebar-closed #sidebar{transform:translateX(-100%)}
   body.sidebar-closed #main{margin-left:0}
   body.sidebar-closed #topbar-right-widgets{display:flex}
