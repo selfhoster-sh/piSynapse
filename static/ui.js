@@ -5528,7 +5528,7 @@ function applyStagger(){
 // ── Sidebar Controls ────────────────────────────────────────────────────────────
 let _sidebarToggleTimer = null;
 function toggleSidebar(){
-  if(window.innerWidth <= 768) {
+  if(window.innerWidth <= 1024) {
     if(document.body.classList.contains('sidebar-mobile-open')){
       closeSidebar(); return;
     }
@@ -5587,7 +5587,7 @@ document.addEventListener('touchend', _resetSwipe, {passive: true});
 document.addEventListener('touchcancel', _resetSwipe, {passive: true});
 
 document.addEventListener('touchmove', e => {
-  if(window.innerWidth > 768 || _swipeOnThink || _swipeInScrollable) return;
+  if(window.innerWidth > 1024 || _swipeOnThink || _swipeInScrollable) return;
   const touch = e.touches[0];
   const dx = touch.clientX - _swipeStartX;
   const dy = touch.clientY - _swipeStartY;
