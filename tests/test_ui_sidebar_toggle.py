@@ -14,7 +14,7 @@ UI_JS = ROOT / "static" / "ui.js"
 def test_desktop_toggle_fixed_in_corner():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#logo-btn{position:fixed;left:10px;top:6px" in css
-    start = css.index("@media(min-width:1025px){")
+    start = css.index("@media(min-width:721px){")
     block = css[start:css.index("\n}", start)]
     assert "#logo-btn{position:fixed" in block
     assert "#topbar{z-index:70" in block
@@ -25,15 +25,15 @@ def test_desktop_toggle_fixed_in_corner():
 
 def test_mobile_toggle_unchanged():
     css = UI_CSS.read_text(encoding="utf-8")
-    start = css.index("@media(max-width:768px){")
+    start = css.index("@media(max-width:720px){")
     block = css[start:start + 3000]
     assert "#logo-btn{position:fixed" not in block
 
 
-def test_drawer_breakpoint_is_1024():
+def test_drawer_breakpoint_is_720():
     css = UI_CSS.read_text(encoding="utf-8")
     js = UI_JS.read_text(encoding="utf-8")
     # Narrow windows overlay the sidebar instead of squeezing the chat.
-    assert "@media(max-width:1024px){" in css
-    assert "@media(min-width:1025px){" in css
-    assert "window.innerWidth <= 1024" in js
+    assert "@media(max-width:720px){" in css
+    assert "@media(min-width:721px){" in css
+    assert "window.innerWidth <= 720" in js

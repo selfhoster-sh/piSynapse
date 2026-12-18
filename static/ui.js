@@ -1104,7 +1104,7 @@ function openMobSheet(){
   closeMobSheet(true);
   // Phones get the bottom sheet; desktop gets a compact popover anchored
   // above the + button (ChatGPT-style, user request 2026-12-18).
-  const isPhone = window.matchMedia('(max-width:768px)').matches;
+  const isPhone = window.matchMedia('(max-width:720px)').matches;
   const el = document.createElement('div');
   el.id = 'mob-sheet';
   el.className = isPhone ? 'is-sheet' : 'is-pop';
@@ -5640,7 +5640,7 @@ function applyStagger(){
 // ── Sidebar Controls ────────────────────────────────────────────────────────────
 let _sidebarToggleTimer = null;
 function toggleSidebar(){
-  if(window.innerWidth <= 1024) {
+  if(window.innerWidth <= 720) {
     if(document.body.classList.contains('sidebar-mobile-open')){
       closeSidebar(); return;
     }
@@ -5699,7 +5699,7 @@ document.addEventListener('touchend', _resetSwipe, {passive: true});
 document.addEventListener('touchcancel', _resetSwipe, {passive: true});
 
 document.addEventListener('touchmove', e => {
-  if(window.innerWidth > 1024 || _swipeOnThink || _swipeInScrollable) return;
+  if(window.innerWidth > 720 || _swipeOnThink || _swipeInScrollable) return;
   const touch = e.touches[0];
   const dx = touch.clientX - _swipeStartX;
   const dy = touch.clientY - _swipeStartY;

@@ -1195,7 +1195,7 @@ body.searching .settings-page{display:block}
 #toast.err{background:var(--md-sys-color-error-container);color:var(--md-sys-color-on-error-container)}
 
 /* ── Responsive ────────────────────────────────────────────────────────────── */
-@media(min-width:1025px){
+@media(min-width:721px){
   /* Toggle pinned to the window's top-left corner (Gemini-style), independent
      of the sidebar state; the sidebar header and topbar make room for it.
      Mobile keeps the in-topbar button that opens the drawer. */
@@ -1208,13 +1208,13 @@ body.searching .settings-page{display:block}
 }
 /* Narrow windows: the sidebar becomes an overlay drawer (Gemini-style) so
    the chat is never squeezed; phones additionally switch the composer. */
-@media(max-width:1024px){
+@media(max-width:720px){
   #sidebar{position:fixed;top:0;left:0;transform:translateX(-100%);width:280px}
   body.sidebar-mobile-open #sidebar{transform:translateX(0)}
   body.sidebar-mobile-open #overlay{display:block}
   #main{margin-left:0}
 }
-@media(max-width:768px){
+@media(max-width:720px){
   #topbar{padding-top:env(safe-area-inset-top,0px);padding-right:14px;padding-bottom:0;padding-left:14px}
   #messages{padding:calc(66px + env(safe-area-inset-top,0px)) 14px 130px}
   #input-area{padding:0 12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));position:absolute;left:0;right:0}
