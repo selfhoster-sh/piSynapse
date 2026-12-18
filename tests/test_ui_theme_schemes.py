@@ -39,6 +39,16 @@ def test_single_true_black_scheme():
     assert "localStorage.removeItem('ps_mode')" in js
 
 
+def test_glass_send_icon_uses_light_ink():
+    css = UI_CSS.read_text(encoding="utf-8")
+    glass_rule = css[css.index("body.glass-mode #send-btn:not(:disabled){"):]
+    glass_rule = glass_rule[:glass_rule.index("}")]
+    assert "color:var(--md-sys-color-on-surface)" in glass_rule
+    stop_rule = css[css.index("body.glass-mode #send-btn.stop{"):]
+    stop_rule = stop_rule[:stop_rule.index("}")]
+    assert "color:var(--md-sys-color-on-error)" in stop_rule
+
+
 def test_liquid_glass_l1_recipe_intact():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "--glass-rim:" in css

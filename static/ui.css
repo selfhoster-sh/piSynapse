@@ -132,9 +132,9 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
    gradient/glow (incl. the glass aurora via color-mix) turns into a faint
    white wash automatically. */
 .theme-black{ --m3-seed:#e9e9ec; --m3-tertiary-src:#cfcfd4; }
-/* Light text sits on solid accent fills; flip to dark ink ONLY where the
-   fill is actually solid. In glass mode the send button is a translucent
-   dark-tinted surface -> keep its default white icon there. */
+/* Solid accent fills carry dark ink (on-primary); the glass send button is a
+   translucent dark-tinted surface, so it uses light on-surface ink instead
+   (measured 1.6:1 with on-primary on true black — fixed 2026-12-18). */
 .theme-black .settings-save{color:var(--md-sys-color-on-primary)}
 body:not(.glass-mode) #send-btn{color:var(--md-sys-color-on-primary)}
 body.theme-black:not(.glass-mode) #send-btn{box-shadow:0 3px 14px color-mix(in srgb,var(--md-sys-color-primary) 22%,transparent)}
@@ -1257,6 +1257,7 @@ body.glass-mode .modal-confirm:not(.danger):hover{
   50%{box-shadow:0 2px 14px rgba(0,0,0,.18), 0 0 22px color-mix(in srgb, var(--accent) 32%, transparent), inset 1px 1px 3px rgba(255,255,255,.45), inset -2px -3px 6px rgba(0,0,0,.2)}
 }
 body.glass-mode #send-btn:not(:disabled){
+  color:var(--md-sys-color-on-surface);
   background:radial-gradient(circle at 29% 24%, rgba(255,255,255,.34), rgba(255,255,255,.06) 45%, transparent 60%),
              linear-gradient(145deg, color-mix(in srgb, var(--accent) 26%, rgba(255,255,255,.06)), color-mix(in srgb, var(--accent) 10%, rgba(255,255,255,.04)));
   border:1px solid color-mix(in srgb, var(--accent) 28%, rgba(255,255,255,.16));
@@ -1276,6 +1277,7 @@ body.glass-mode #send-btn:active:not(:disabled){
 }
 /* Interrupt state must stay unmistakably red even under the glass rules above */
 body.glass-mode #send-btn.stop{
+  color:var(--md-sys-color-on-error);
   background:linear-gradient(145deg, var(--danger), color-mix(in srgb, var(--danger) 62%, var(--accent-h)));
   border-color:color-mix(in srgb, var(--danger) 35%, rgba(255,255,255,.15));
   animation:none;
