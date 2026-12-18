@@ -619,16 +619,16 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .inline-think-btn{background:none;border:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer;
   padding:8px;border-radius:var(--md-shape-full);display:flex;align-items:center;justify-content:center;
   transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);flex-shrink:0;position:relative;width:40px;height:40px}@media (hover:hover){
-.inline-think-btn:hover:not(:focus){color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
+.inline-think-btn:hover{color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
 .inline-think-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .think-wrap{position:relative;flex-shrink:0}
 .think-split{display:flex;align-items:center;gap:1px;padding:3px 5px 3px 3px;border:1px solid var(--md-sys-color-outline);
   border-radius:var(--md-shape-md);background:var(--md-sys-color-surface-container-high);transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);height:40px}@media (hover:hover){
-.think-split:hover:not(:focus){border-color:color-mix(in srgb,var(--md-sys-color-primary) 45%,var(--md-sys-color-outline))}}
+.think-split:hover{border-color:color-mix(in srgb,var(--md-sys-color-primary) 45%,var(--md-sys-color-outline))}}
 .think-split.active{border-color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .think-bolt,.think-caret{background:none;border:none;padding:4px;margin:0;display:flex;align-items:center;
   justify-content:center;cursor:pointer;color:var(--md-sys-color-on-surface-variant);transition:color var(--md-motion-fast) var(--md-motion-easing-standard);border-radius:var(--md-shape-sm)}@media (hover:hover){
-.think-bolt:hover:not(:focus),.think-caret:hover:not(:focus){color:var(--md-sys-color-on-surface)}}
+.think-bolt:hover,.think-caret:hover{color:var(--md-sys-color-on-surface)}}
 .think-split.active .think-bolt,.think-split.active .think-caret{color:var(--md-sys-color-primary)}
 .think-divider{width:1px;height:14px;background:var(--md-sys-color-outline-variant);flex-shrink:0;margin:0 1px}
 .think-split.no-picker .think-divider,
@@ -1217,10 +1217,13 @@ body.glass-mode .sess-del,
 body.glass-mode .mem-del-btn,
 body.glass-mode .preview-remove{backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%)}@media (hover:hover){
 body.glass-mode .icon-btn:hover:not(:focus),
-body.glass-mode .inline-think-btn:hover:not(:focus),
 body.glass-mode .tts-btn:hover:not(:focus),
 body.glass-mode .settings-btn:hover:not(:focus),
 body.glass-mode .sb-compact-toggle:hover:not(:focus){background:color-mix(in srgb, var(--accent) 15%, rgba(255,255,255,.06));color:var(--text)}
+/* Think toggle keeps its hover even while focused after a click; :not(.active)
+   lets the active accent state win while think is on (field report 2026-12-18:
+   toggling on->off left the button focused, so :not(:focus) killed re-hover). */
+body.glass-mode .inline-think-btn:hover:not(.active){background:color-mix(in srgb, var(--accent) 15%, rgba(255,255,255,.06));color:var(--text)}
 /* Panel/toggle buttons exempt from :not(:focus): glow must fire on every
    re-hover even while the button holds focus after a click */
 @media (hover:hover){body.glass-mode .mem-btn:hover,
@@ -1290,10 +1293,10 @@ body.glass-mode #send-btn.stop{
   filter:brightness(1.15)}}
 
 /* Subtle accent glow on hover for the small frosted buttons */
-@media (hover:hover){body.glass-mode .inline-think-btn:hover:not(:focus),
-body.glass-mode .tts-btn:hover:not(:focus),
+@media (hover:hover){body.glass-mode .tts-btn:hover:not(:focus),
 body.glass-mode .icon-btn:hover:not(:focus),
 body.glass-mode .sb-compact-toggle:hover:not(:focus){box-shadow:0 0 14px color-mix(in srgb, var(--accent) 30%, transparent)}
+body.glass-mode .inline-think-btn:hover:not(.active){box-shadow:0 0 14px color-mix(in srgb, var(--accent) 30%, transparent)}
 body.glass-mode .mem-btn:hover,
 body.glass-mode #search-toggle:hover,
 body.glass-mode #compact-toggle:hover{box-shadow:0 0 14px color-mix(in srgb, var(--accent) 30%, transparent)}}
