@@ -2067,6 +2067,10 @@ const _SESS_PIN_SVG='<svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 const _SESS_DOTS_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>';
 const _SESS_RENAME_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
 const _SESS_TRASH_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+const _SESS_BADGE_SVG='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>';
+function _sessBadgeHtml(has){
+  return has ? `<span class="sess-badge" title="${t('ctxSummary')}" aria-label="${t('ctxSummary')}">${_SESS_BADGE_SVG}</span>` : '';
+}
 function _sessActionsHtml(sid, pinned){
   const lbl = pinned ? t('unpin') : t('pin');
   return `<div class="sess-actions">`
@@ -2097,6 +2101,7 @@ function renderSessions(list, animate=true){
     const snippetHtml=rawSnippet?`<div class="sess-snippet">${esc(rawSnippet).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
     return `<div class="sess-item${act}${s.pinned?' pinned':''}" data-sid="${sid}">
       <div class="sess-name" aria-label="${esc(name)}">${esc(name)}</div>
+      ${_sessBadgeHtml(s.has_summary)}
       <div class="sess-time">${tm}</div>
       ${snippetHtml}
       ${_sessActionsHtml(sid, !!s.pinned)}</div>`;
@@ -2157,6 +2162,12 @@ function patchRow(n, s){
     pinEl.setAttribute('aria-label', lbl); pinEl.title=lbl;
   }
   const nameEl=n.querySelector('.sess-name'), tmEl=n.querySelector('.sess-time');
+  const badgeEl=n.querySelector('.sess-badge');
+  if(!!s.has_summary !== !!badgeEl){
+    if(s.has_summary && nameEl) nameEl.insertAdjacentHTML('afterend', _sessBadgeHtml(1));
+    else if(badgeEl) badgeEl.remove();
+    touched=true;
+  }
   if(nameEl&&nameEl.textContent!==name){ nameEl.textContent=name; nameEl.title=nameHtml; touched=true; }
   if(tmEl&&tmEl.textContent!==tm){ tmEl.textContent=tm; touched=true; }
   const sn=n.querySelector('.sess-snippet');
@@ -2172,7 +2183,7 @@ function newSessItem(s, act){
   const n=document.createElement('div');
   n.className='sess-item'+(act?' active':'')+(s.pinned?' pinned':'');
   n.dataset.sid=sid;
-  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div><div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
+  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div>${_sessBadgeHtml(s.has_summary)}<div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
   return n;
 }
 function patchSessionList(el, list){

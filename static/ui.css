@@ -237,6 +237,7 @@ button,input,select,textarea{font-family:inherit}
 
 .sess-name{flex:1;font-size:var(--md-typescale-body-m-size);line-height:var(--md-typescale-body-m-lh);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;padding-right:20px;
   overflow:hidden;text-overflow:ellipsis;transition:color var(--md-motion-fast) var(--md-motion-easing-standard);user-select:none;-webkit-user-select:none}
+.sess-badge{display:inline-flex;align-items:center;color:var(--md-sys-color-outline);flex-shrink:0;margin-left:-2px}
 .sess-time{font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-outline);flex-shrink:0;transition:opacity var(--md-motion-fast) var(--md-motion-easing-standard)}
 .sess-snippet{flex-basis:100%;font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;line-height:1.2}
 .sess-snippet b{color:var(--md-sys-color-on-surface);font-weight:var(--md-typescale-weight-medium)}

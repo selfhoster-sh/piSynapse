@@ -2902,7 +2902,9 @@ async def get_all_sessions(user_id: str = "default") -> list[dict]:
     db = await get_db()
     async with db.execute(
         """SELECT s.id, s.created_at, s.last_active, s.name,
-                  COUNT(c.session_id) as msg_count, COALESCE(s.pinned, 0)
+                  COUNT(c.session_id) as msg_count, COALESCE(s.pinned, 0),
+                  CASE WHEN COALESCE(s.summarized_until, 0) > 0
+                        AND COALESCE(s.summary, '') != '' THEN 1 ELSE 0 END
            FROM sessions s
            LEFT JOIN conversations c ON c.session_id = s.id AND c.user_id = ?
            WHERE s.user_id = ?
@@ -2913,7 +2915,8 @@ async def get_all_sessions(user_id: str = "default") -> list[dict]:
         rows = await cur.fetchall()
     return [
         {"session_id": r[0], "created_at": r[1], "last_active": r[2],
-         "name": r[3], "message_count": r[4], "pinned": int(r[5] or 0)}
+         "name": r[3], "message_count": r[4], "pinned": int(r[5] or 0),
+         "has_summary": int(r[6] or 0)}
         for r in rows
     ]
 

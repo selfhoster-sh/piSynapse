@@ -52,6 +52,25 @@ def test_summary_divider_logic():
     assert ".summary-sep{" in UI_CSS.read_text(encoding="utf-8")
 
 
+def test_sidebar_badge_for_summarized_sessions():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _sessBadgeHtml(has)" in js
+    assert "_sessBadgeHtml(s.has_summary)" in js
+    assert ".sess-badge{" in UI_CSS.read_text(encoding="utf-8")
+
+
+def test_sessions_list_marks_summarized(own_db):
+    async def seed():
+        db = await own_db.get_db()
+        await db.execute("INSERT INTO sessions (id, name, user_id, summary, summarized_until) VALUES ('a', 'a', 'u1', 'özet', 3)")
+        await db.execute("INSERT INTO sessions (id, name, user_id) VALUES ('b', 'b', 'u1')")
+        await db.commit()
+    asyncio.run(seed())
+    rows = {s["session_id"]: s for s in asyncio.run(dbmod.get_all_sessions("u1"))}
+    assert rows["a"]["has_summary"] == 1
+    assert rows["b"]["has_summary"] == 0
+
+
 def test_ring_and_levels_styled():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#ctx-chip[data-level=\"crit\"],#ctx-chip[data-level=\"over\"]{color:var(--md-sys-color-error)}" in css
