@@ -102,9 +102,15 @@
     <div id="input-container">
       <div class="input-left">
       <div class="think-wrap" id="think-wrap">
-        <button class="inline-think-btn" id="inline-think-btn" onclick="toggleThink()" aria-label="Think mode">
-          <svg id="think-bolt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        </button>
+        <div class="think-split" id="think-split">
+          <button class="think-bolt" id="inline-think-btn" onclick="toggleThink()" aria-label="Think mode">
+            <svg id="think-bolt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          </button>
+          <span class="think-divider"></span>
+          <button class="think-caret" id="think-chev" onclick="toggleThinkPopover(event)" aria-label="Think effort" title="Think effort">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
         <div class="think-popover hidden" id="think-popover" role="dialog" aria-label="Think effort">
           <div class="tp-arrow"></div>
           <div class="tp-head">

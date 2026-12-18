@@ -372,13 +372,11 @@ const THINK_LEVELS = [
   {effort:'high',    hint:{tr:'Daha derin analiz, daha yavaş yanıt.', en:'Deeper analysis, slower responses.'}},
   {effort:'xhigh',   hint:{tr:'En derin analiz, en yavaş yanıt.', en:'Deepest analysis, slowest responses.'}},
 ];
-// litert 0.15 maps all enabled levels to the same token budget; the effort
-// picker is hidden until per-level budgets land (litert b/514760339).
-// Flip to true to re-enable the 5-level slider — backend chain already works.
-// Note: the think button is currently a plain icon button (same as mic/attach);
-// re-enabling the picker also requires restoring the split/caret markup + lv
-// fill classes in #think-wrap (see git history).
-const THINK_EFFORT_PICKER = false;
+// litert-lm >= 0.20 enforces the per-level thinking budgets (verified on
+// e4b/0.20.1: reasoning 1286/2433/4717/6635 chars for low..xhigh, exact
+// 512/1024/2048/4096-token caps). The Pi runs 0.20.1, so the 5-level picker is
+// live again: bolt toggles think, caret opens the effort slider.
+const THINK_EFFORT_PICKER = true;
 const THINK_EFFORTS = THINK_LEVELS.map(l => l.effort);
 let thinkEffort = localStorage.getItem('ps_think_effort') || 'none';
 if(thinkEffort !== 'none' && !THINK_EFFORTS.includes(thinkEffort)) thinkEffort = 'none';
