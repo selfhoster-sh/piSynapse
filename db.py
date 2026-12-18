@@ -4088,6 +4088,38 @@ async def get_local_task(uid_prefix: str, user_id: str) -> dict | None:
     return _task_row(row) if row else None
 
 
+async def update_local_task(uid_prefix: str, user_id: str, summary: str | None = None,
+                            due: str | None = None, priority: int | None = None,
+                            notes: str | None = None, completed: bool | None = None) -> bool:
+    """Update a task's editable fields, owner-scoped. Returns False when absent."""
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        row = await _find_local_task(db, uid_prefix, user_id)
+        if not row:
+            return False
+        uid = row[0]
+        sets, vals = [], []
+        if summary is not None:
+            sets.append("summary = ?"); vals.append((summary or "")[:200])
+        if due is not None:
+            sets.append("due = ?"); vals.append(due or "")
+        if priority is not None:
+            sets.append("priority = ?"); vals.append(int(priority or 0))
+        if notes is not None:
+            sets.append("notes = ?"); vals.append(notes or "")
+        if completed is not None:
+            sets.append("completed = ?"); vals.append(1 if completed else 0)
+            sets.append("completed_at = CURRENT_TIMESTAMP" if completed else "completed_at = NULL")
+        if not sets:
+            return True
+        sets.append("updated_at = CURRENT_TIMESTAMP")
+        vals += [uid, user_id]
+        cur = await db.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
 async def complete_local_task(uid_prefix: str, user_id: str) -> bool:
     user_id = user_id or "default"
     db = await get_db()

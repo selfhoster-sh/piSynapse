@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Local-store REST API (/stores)
+
+- **New router** (`routers/local_stores.py`, registered in `main.py` like the others): owner-scoped CRUD for the local stores so the web UI can work without the LLM tools. Endpoints: `GET/POST /stores/notes`, `PATCH/DELETE /stores/notes/{note_id}`; `GET/POST /stores/tasks` (with `?show_completed=`), `PATCH/DELETE /stores/tasks/{uid}`; `GET/POST /stores/events` (with `?days_ahead=`), `PATCH/DELETE /stores/events/{uid}`.
+- **Ownership** comes only from `auth.current_user(request)`; handlers delegate to the existing `db` functions (`list_/create_/get_/update_/delete_local_*`) so no SQL lives in the router. A missing or foreign row returns 404, matching `routers/chat.py`; lists are always caller-scoped.
+- **`db.update_local_task`** was added (owner-scoped, uid-prefix resolving) because the task store had no general update yet; PATCH can change summary/due/priority/notes/completed. Notes and events reuse their existing update functions.
+- **Validation**: pydantic models mirror the DB caps (title/summary 200 chars, category 100), RRULE text is checked with the dispatcher's `_validate_rrule`, and event times must parse as ISO date/datetime (400 otherwise).
+- **Tests**: new `tests/test_local_stores_api.py` (authenticated `TestClient` with two registered users on a tmp DB) covers create/list/patch/delete for all three stores, cross-user 404 + empty lists, validation errors and 401 without credentials. Full suite: **1193 passed**.
+
 ## 2026-12-19 — UI wiring for the local calendar (widget, confirm previews, verification)
 
 - **Widget** (`routers/widgets.py`): `/widget/calendar` now awaits `local_calendar.list_events_today(current_user(request))` directly instead of binding the Nextcloud context and running `calendar_ops.list_events_today` in a thread. The response shape `{"ok": True, "events": [{"time","title","uid"}]}` is unchanged; failures still return `{"ok": False, "error": "Calendar unavailable", "events": []}` (auth 401 still propagates).
