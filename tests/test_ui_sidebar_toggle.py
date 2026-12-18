@@ -18,7 +18,7 @@ def test_desktop_toggle_fixed_in_corner():
     assert "#logo-btn{position:fixed" in block
     assert "#topbar{z-index:70" in block
     # The header and topbar leave room so nothing sits under the toggle.
-    assert ".sb-head{padding-left:56px}" in css
+    assert ".sb-head .sb-top-controls{padding-left:40px}" in css
     assert "padding-left:56px} /* above the fixed sidebar" in css
 
 

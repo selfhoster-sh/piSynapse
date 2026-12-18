@@ -1080,7 +1080,7 @@ body.searching .settings-page{display:block}
      Mobile keeps the in-topbar button that opens the drawer. */
   #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
   #logo-btn{position:fixed;left:10px;top:10px;z-index:60;margin-right:0}
-  .sb-head{padding-left:56px}
+  .sb-head .sb-top-controls{padding-left:40px} /* clear the corner toggle, not the full-width new-chat button */
   body.sidebar-closed #sidebar{transform:translateX(-100%)}
   body.sidebar-closed #main{margin-left:0}
   body.sidebar-closed #topbar-right-widgets{display:flex}
@@ -1243,7 +1243,6 @@ body.glass-mode::after{
 
 /* Glass recipe for surfaces & panels */
 body.glass-mode #sidebar,
-body.glass-mode #topbar,
 body.glass-mode #input-container,
 body.glass-mode .modal-box,
 body.glass-mode .settings-box,
@@ -1439,7 +1438,7 @@ body.glass-mode ::selection{background:color-mix(in srgb, var(--accent) 35%, tra
 /* Mobile (touch) glass: backdrop-filter is GPU-heavy on phones — keep the look,
    strip everything we can */
 @media (hover:none){
-  body.glass-mode #topbar{
+  body.glass-mode #topbar::before{
     backdrop-filter:blur(12px) saturate(140%);-webkit-backdrop-filter:blur(12px) saturate(140%)
   }
   body.glass-mode .modal-box,
@@ -1489,6 +1488,7 @@ body.glass-mode .sess-pin-btn,
 /* Effects-lite (?lite=1): hard perf mode — kills every backdrop blur, the
    aurora layers and continuous animations. Diagnostic A/B + a permanent
    low-power fallback for weak GPUs / software blur environments. */
+html.effects-lite body.glass-mode #topbar::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html.effects-lite #topbar, html.effects-lite #sidebar, html.effects-lite #input-container,
 html.effects-lite #ticker, html.effects-lite #top-ticker,
 html.effects-lite .modal-box, html.effects-lite .settings-box, html.effects-lite .settings-appearance,
@@ -1521,7 +1521,12 @@ body.tab-hidden #top-ticker-text-inner .marquee-content{animation-play-state:pau
    on floating panels; bars are tinted translucent gradients instead. */
 /* Glass bars & settings stay transparent-frosted: blur does the readability
    work, no opacity sacrifice. Cheap on GPU once hardware accel is on. */
-body.glass-mode #topbar{
+/* Frost lives on a pseudo-element: backdrop-filter on #topbar itself makes it
+   the containing block for the fixed corner toggle, which then jumped into the
+   main column in glass mode (2026-12-18 field report). */
+body.glass-mode #topbar::before{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background-image:var(--glass-sheen);
   backdrop-filter:blur(8px) saturate(160%);-webkit-backdrop-filter:blur(8px) saturate(160%)}
 body.glass-mode .settings-box,
 body.glass-mode .settings-appearance{
