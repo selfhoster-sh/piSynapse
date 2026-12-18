@@ -339,8 +339,13 @@ button,input,select,textarea{font-family:inherit}
 @media (hover:none){#logo-btn:active .logo-icon{transform:scale(1.15) rotate(10deg);filter:brightness(1.08)}}
 #logo-btn.btn-press .logo-icon{transform:scale(.88);filter:brightness(.85);transition-duration:.06s}
 
-#sess-title{flex:1;font-size:var(--md-typescale-title-s-size);line-height:var(--md-typescale-title-s-lh);font-weight:var(--md-typescale-weight-medium);color:var(--md-sys-color-on-surface-variant);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sess-title{font-size:var(--md-typescale-title-s-size);line-height:var(--md-typescale-title-s-lh);font-weight:var(--md-typescale-weight-medium);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(46vw,520px)}
+.topbar-title-wrap{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+.title-caret{display:none;align-items:center;justify-content:center;width:28px;height:28px;padding:0;flex-shrink:0;
+  background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard)}
+body.has-session .title-caret{display:inline-flex}
+@media (hover:hover){.title-caret:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
 
 #srv-status{margin-right:2px;display:flex;align-items:center;padding:6px 8px;border-radius:var(--md-shape-sm);transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
 #srv-status:hover{background:var(--md-state-hover-color)}

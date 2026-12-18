@@ -2023,8 +2023,17 @@ function patchSessionList(el, list){
 }
 
 function newSid(){ return 'session_'+Date.now()+'_'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36); }
+// Topbar title chrome: the caret (session menu) only exists once a chat is open.
+function _syncSessionChrome(){
+  document.body.classList.toggle('has-session', !!currentSid);
+}
+function openCurrentSessionMenu(e){
+  if(e) e.stopPropagation();
+  if(!currentSid) return;
+  openSessMenu(currentSid, document.getElementById('sess-title-caret'));
+}
 function newChat(){
-  currentSid=null; document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
+  currentSid=null; _syncSessionChrome(); document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
   document.getElementById('sess-title').textContent='piSynapse';
   clearMsgs(); closeSidebar();
   document.getElementById('msg-input').focus();
@@ -2033,7 +2042,7 @@ function newChat(){
 }
 
 async function loadSession(sid){
-  currentSid=sid; clearMsgs(); closeSidebar();
+  currentSid=sid; _syncSessionChrome(); clearMsgs(); closeSidebar();
   document.querySelectorAll('.sess-item').forEach(el=> el.classList.toggle('active', el.getAttribute('data-sid') === sid));
   const sess=sessionList.find(s=>s.session_id===sid);
   document.getElementById('sess-title').textContent=sess ? sessName(sess) : sid;
@@ -3234,7 +3243,7 @@ async function confirmAction(){
   if(tool === 'delete_session') {
     try { await api('DELETE','/chat/history?session_id='+encodeURIComponent(params.sid));
       sessionList=sessionList.filter(s=>s.session_id!==params.sid);
-      if(currentSid===params.sid){ currentSid=null; clearMsgs(); showWelcome(); } renderSessions(sessionList, false);
+      if(currentSid===params.sid){ currentSid=null; _syncSessionChrome(); clearMsgs(); showWelcome(); } renderSessions(sessionList, false);
     } catch { toast(t('delErr'),true); } return;
   }
   if(tool === 'rename_session') {
@@ -4357,7 +4366,7 @@ function logoutUser(){
   // Land neutrally: drop the previous account's sessions and show welcome
   // behind the login overlay — otherwise the UI looks still-logged-in.
   try{
-    sessionList = []; currentSid = null;
+    sessionList = []; currentSid = null; _syncSessionChrome();
     renderSessions([], false);
     showWelcome();
   }catch(e){}
