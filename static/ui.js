@@ -64,7 +64,10 @@ const STRINGS = {
     obSetupT:'Bağlantılar (opsiyonel)', obSetupS:'İstersen şimdi bağla; istemezsen sonra Ayarlar’dan ekleyebilirsin.',
     obSetupCity:'Şehir (hava durumu)', obSetupMail:'E-posta', obSetupNc:'Nextcloud',
     obSetupSkip:'Hepsini atla', obSetupSave:'Kaydet ve devam et',
-    thinkTurnOff:'Düşünmeyi kapat', thinkTurnOn:'Düşünmeyi aç', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
+    thinkTurnOff:'Düşünmeyi kapat', thinkTurnOn:'Düşünmeyi aç',
+    maxImages:'En fazla 5 görsel', localMode:'Yerel mod (model cihazda çalışıyor)', serverReady:'Sunucu hazır',
+    serverConnected:'Sunucu: %s — bağlı', serverNotConfigured:'Sunucu yapılandırılmadı',
+    scrollBottom:'En son mesaja in', modelUrlPh:'https://sunucu.adresi/model.litertlm', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
     obS3T:'Tanışalım', obS3S:'Asistan sana isminle hitap eder, şehrini hava durumu gibi işlerde kullanır. İkisi de sonradan Ayarlardan değişir.', obName:'Adın', obNamePh:'örn. Ada', obCity:'Şehir', obCityPh:'örn. Şehir', obAsync:'Asistan adı', obAsyncPh:'örn. Asistan', optional:'opsiyonel', obCityDetecting:'Konumdan şehir algılanıyor…',
     obS4T:'Model durumu', obS4S:'Yanıtlan üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. Ayarlar → Zeka üzerinden bir .litertlm dosyası seç veya ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model çok yıllık bir dosyadır (2.5GB+); ilk yükleme birkaç dakika sürebilir.',
@@ -178,7 +181,10 @@ const STRINGS = {
     obSetupT:'Connections (optional)', obSetupS:'Connect now if you like; you can add them later in Settings.',
     obSetupCity:'City (weather)', obSetupMail:'Email', obSetupNc:'Nextcloud',
     obSetupSkip:'Skip all', obSetupSave:'Save and continue',
-    thinkTurnOff:'Turn thinking off', thinkTurnOn:'Turn thinking on', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
+    thinkTurnOff:'Turn thinking off', thinkTurnOn:'Turn thinking on',
+    maxImages:'Max 5 images', localMode:'Local mode (model runs on device)', serverReady:'Server ready',
+    serverConnected:'Server: %s — connected', serverNotConfigured:'Server not configured',
+    scrollBottom:'Jump to latest', modelUrlPh:'https://server.address/model.litertlm', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
     obS3T:'Introduce yourself', obS3S:'The assistant addresses you by name and uses your city for things like weather. Both can change later in Settings.', obName:'Your name', obNamePh:'e.g. Ada', obCity:'City', obCityPh:'e.g. City', obAsync:'Assistant name', obAsyncPh:'e.g. Assistant', optional:'optional', obCityDetecting:'Detecting city from location…',
     obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Pick or add a .litertlm file under Settings → Intelligence.', obModelLoading:'Model is loading…', obModelHint:'The model is a large file (2.5GB+); first load may take a couple minutes.',
@@ -821,6 +827,16 @@ function applyLang(l){
   // Re-render cached widget items (weather condition label + icon) in the new language
   if(_cachedWeatherRaw !== null) rebuildTickerFromCache();
 
+  // Accessible names for the static icon controls (markup ships English).
+  [['logo-btn','menuTitle'],['settings-btn','settings'],['search-toggle','search'],
+   ['compact-toggle','compact'],['attach-btn','attachTitle'],['mic-btn','micTitle'],
+   ['inline-think-btn','thinkTitle'],['think-chev','thinkEffortTitle'],
+   ['scroll-bottom-btn','scrollBottom'],['mob-plus-btn','mobAdd'],
+   ['sess-title-caret','sessMenu'],['ctx-popover','ctxTitle']].forEach(([id, key])=>{
+    const el = document.getElementById(id);
+    if(el) el.setAttribute('aria-label', t(key));
+  });
+
   // If settings are open, redraw them in the new language immediately.
   // settings.js owns that screen now — it re-renders from the registry and
   // restores unsaved edits, instead of re-fetching and losing them.
@@ -1218,7 +1234,7 @@ let _pendingStream = null; // sid of the currently streaming response
 function handleFiles(files){
   for(const f of files){
     if(!f.type.startsWith('image/')) continue;
-    if(pendingImages.length >= 5){ toast('Max 5 images', true); break; }
+    if(pendingImages.length >= 5){ toast(t('maxImages'), true); break; }
     const reader = new FileReader();
     reader.onload = e => {
       const dataUrl = e.target.result;
@@ -2220,9 +2236,9 @@ async function loadSessions(animate=true){
     _NATIVE.serverStatus().then(st=>{
       const mode=_serverMode||'';
       if(mode==='only-server'){
-        toast((st&&st.configured) ? ('Sunucu: '+(st.server_url||'')+' — bağlı') : 'Sunucu yapılandırılmadı');
+        toast((st&&st.configured) ? t('serverConnected').replace('%s', st.server_url||'') : t('serverNotConfigured'));
       } else {
-        toast('Yerel mod (model cihazda çalışıyor)' + ((st&&st.configured)?' · Sunucu hazır':''));
+        toast(t('localMode') + ((st&&st.configured)?' · '+t('serverReady'):''));
       }
     }).catch(()=>toast(t('connErr'), true));
   }
@@ -4149,7 +4165,7 @@ async function preloadModelCheck(){
           <button class="ob-btn" id="ob-dl-hf" style="width:100%" onclick="obStartModelDl('hf')">${esc(t('obModelDown'))}</button>
           <button class="ob-btn ghost" id="ob-dl-custom" style="width:100%" onclick="obCustomUrlToggle()">${esc(t('obModelDownCustom'))}</button>
           <div id="ob-custom-url-wrap" style="display:none;flex-direction:column;gap:8px">
-            <input class="ob-input" id="ob-custom-url" maxlength="500" placeholder="https://sunucu.adresi/model.litertlm" value="${esc(_ob.modelUrl || '')}">
+            <input class="ob-input" id="ob-custom-url" maxlength="500" placeholder="${esc(t('modelUrlPh'))}" value="${esc(_ob.modelUrl || '')}">
             <button class="ob-btn" style="width:100%" onclick="obStartModelDl('custom')">${esc(t('obModelDownUrl'))}</button>
           </div>
         </div>
