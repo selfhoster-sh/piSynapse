@@ -32,7 +32,7 @@ const STRINGS = {
      settingsRestart:'Bazı ayarlar sunucu yeniden başlatıldığında tam etkili olur.',
     settingsCancel:'İptal', settingsSave:'Kaydet', settingsSearch:'Ayarlarda ara…', settingsDirty:'Kaydedilmemiş değişiklikler', settingsNoResult:'Aramana uyan ayar yok.',
     navAppearance:'Görünüm', navAccount:'Hesap', navAssistant:'Asistan', navModel:'Model', navChat:'Sohbet', navVoice:'Ses', navServer:'Sunucu', navAdmin:'Yönetici', readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
-    modeLabel:'Tema', modeDark:'Koyu', modeAmoled:'AMOLED', accentLabel:'Vurgu rengi',
+    accentLabel:'Vurgu rengi',
     adminReview:'İnceleme Kuyruğu', adminReviewDesc:'Kullanıcı geri bildirimlerinden gelen çelişkili yönlendirme önerileri. Onaylanan corpus’a girer, reddedilen bir daha otomatik eklenmez.',
     adminReviewEmpty:'Bekleyen öneri yok.', adminApprove:'Onayla', adminReject:'Reddet',
     adminAudit:'Araç Kayıtları', adminAuditDesc:'Günlük araç çağrısı özeti — çağrı, hata oranı ve gecikme. Günlük özet + gün bazlı CSV arşivi.',
@@ -44,7 +44,6 @@ const STRINGS = {
     themeLabel:'Tema Rengi', langLabel:'Dil',
     glassLabel:'Cam Efekti',
     minimalLabel:'Sade Görünüm', minimalDesc:'Mesaj başlarındaki gönderen adı ve zaman etiketi gizlenir.',
-    amoledLabel:'AMOLED (saf siyah)', amoledDesc:'OLED panellerde tam siyah arkaplan — pil dostu, daha derin kontrast.',
     fontLabel:'Yazı Tipi',
     obBadge:'Kurulum', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
@@ -128,7 +127,7 @@ const STRINGS = {
     settingsRestart:'Some settings take full effect only after server restart.',
     settingsCancel:'Cancel', settingsSave:'Save', settingsSearch:'Search settings…', settingsDirty:'Unsaved changes', settingsNoResult:'No settings match your search.',
     navAppearance:'Appearance', navAccount:'Account', navAssistant:'Assistant', navModel:'Model', navChat:'Chat', navVoice:'Voice', navServer:'Server', navAdmin:'Admin', readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
-    modeLabel:'Theme', modeDark:'Dark', modeAmoled:'AMOLED', accentLabel:'Accent color',
+    accentLabel:'Accent color',
     adminReview:'Review Queue', adminReviewDesc:'Contested routing suggestions from user feedback. Approved ones enter the corpus, rejected ones are never auto-added.',
     adminReviewEmpty:'No pending suggestions.', adminApprove:'Approve', adminReject:'Reject',
     adminAudit:'Tool Audit', adminAuditDesc:'Daily tool-call summary — volume, error rate and latency. Rolled-up days plus a per-day CSV archive.',
@@ -140,7 +139,6 @@ const STRINGS = {
     themeLabel:'Theme Color', langLabel:'Language',
     glassLabel:'Glass Effect',
     minimalLabel:'Minimal View', minimalDesc:'Hides sender names and timestamps above messages.',
-    amoledLabel:'AMOLED (true black)', amoledDesc:'Pure-black background on OLED panels — battery friendly, deeper contrast.',
     fontLabel:'Font',
     obBadge:'Setup', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
@@ -200,14 +198,10 @@ const STRINGS = {
 
 let lang  = localStorage.getItem('ps_lang') || ((navigator.language||'').toLowerCase().startsWith('tr') ? 'tr' : 'en');
 let theme = localStorage.getItem('ps_theme') || 'orange';
-// Display mode: dark (default) or amoled. Light mode was removed 2026-12-18;
-// a stored 'light' value migrates to dark. Migrates legacy ps_amoled once.
-let mode = localStorage.getItem('ps_mode') ||
-  (localStorage.getItem('ps_amoled') === '1' ? 'amoled' : 'dark');
-if(mode !== 'dark' && mode !== 'amoled') mode = 'dark';
+// Single dark scheme (true-black AMOLED base) since 2026-12-18; legacy
+// ps_mode/ps_amoled prefs are cleaned up by applyMode().
 let glass = localStorage.getItem('ps_glass') === '1';
 let minimal = localStorage.getItem('ps_minimal') === '1';
-let amoled = localStorage.getItem('ps_amoled') === '1';
 let fontMode = localStorage.getItem('ps_font') || 'dmsans';
 function enhanceSelect(sel){
   if(!sel || sel.dataset.enhanced) return;
@@ -606,22 +600,15 @@ function applyMinimal(on){
   try{ layoutTimestamps(); }catch(e){}
 }
 
-function applyAmoled(on){
-  // Legacy alias: the segmented mode control owns this now.
-  applyMode(on ? 'amoled' : 'dark');
+// Single dark scheme (true-black AMOLED base). applyMode/applyAmoled remain
+// as no-op shims for cached callers/older native shells; legacy scheme
+// classes and stored prefs are stripped so a stale 'light'/'amoled' value
+// cannot bring back a second scheme.
+function applyMode(){
+  document.body.classList.remove('theme-light', 'amoled');
+  try{ localStorage.removeItem('ps_mode'); localStorage.removeItem('ps_amoled'); }catch(e){}
 }
-
-function applyMode(m){
-  mode = (m === 'amoled') ? m : 'dark';
-  document.body.classList.remove('theme-light');
-  document.body.classList.toggle('amoled', mode === 'amoled');
-  amoled = mode === 'amoled';
-  localStorage.setItem('ps_mode', mode);
-  localStorage.setItem('ps_amoled', amoled ? '1' : '0');
-  document.querySelectorAll('.seg-btn[data-mode]').forEach(el => {
-    el.classList.toggle('active', el.dataset.mode === mode);
-  });
-}
+function applyAmoled(){ applyMode(); }
 
 function applyFont(f){
   fontMode = f;
@@ -1720,7 +1707,7 @@ let lastInputWasVoice = false;
 
 document.addEventListener('DOMContentLoaded', async ()=>{
   if(window._beacon) window._beacon({t:'init', step:'start'});
-  applyTheme(theme); applyMode(mode); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
+  applyTheme(theme); applyMode(); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
   if(window._beacon) window._beacon({t:'init', step:'prep-done'});
   // Check if API key is needed
   try {
@@ -3377,13 +3364,6 @@ async function openSettings(){
   // WITHOUT waiting for the backend, so they survive offline / fetch errors.
   document.querySelector('#settings-appearance').innerHTML = `
     <div class="appearance-group">
-      <label id="lbl-mode-select"></label>
-      <div class="seg-row" id="mode-seg">
-        <button type="button" class="seg-btn" data-mode="dark" onclick="applyMode('dark')">${esc(t('modeDark'))}</button>
-        <button type="button" class="seg-btn" data-mode="amoled" onclick="applyMode('amoled')">${esc(t('modeAmoled'))}</button>
-      </div>
-    </div>
-    <div class="appearance-group">
       <label id="lbl-theme-select"></label>
       <div class="theme-grid" id="theme-grid"></div>
     </div>
@@ -3420,10 +3400,6 @@ async function openSettings(){
         <option value="system">Sistem</option>
       </select>
     </div>`;
-  document.getElementById('lbl-mode-select').textContent = t('modeLabel');
-  document.querySelectorAll('#mode-seg .seg-btn').forEach(el => {
-    el.classList.toggle('active', el.dataset.mode === mode);
-  });
   document.getElementById('lbl-theme-select').textContent = t('accentLabel');
   if(document.getElementById('lbl-font-label')) document.getElementById('lbl-font-label').textContent = t('fontLabel');
   const fontSelect = document.getElementById('font-select');

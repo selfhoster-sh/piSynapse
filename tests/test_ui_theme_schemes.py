@@ -14,8 +14,35 @@ UI_JS = ROOT / "static" / "ui.js"
 def test_light_scheme_removed():
     css = UI_CSS.read_text(encoding="utf-8")
     js = UI_JS.read_text(encoding="utf-8")
-    assert "theme-light" not in css
+    assert "body.theme-light" not in css
     assert "modeLight" not in js
     assert 'data-mode="light"' not in js
     # Stored 'light' must fall back to dark, not re-enable a light branch.
     assert "mode === 'light'" not in js
+
+
+def test_single_true_black_scheme():
+    css = UI_CSS.read_text(encoding="utf-8")
+    js = UI_JS.read_text(encoding="utf-8")
+    # AMOLED ramp merged into the base :root,body palette; no separate class.
+    assert "--md-sys-color-surface-container-lowest:#000;" in css
+    assert "--md-sys-color-surface:#000;" in css
+    assert "body.amoled{" not in css
+    assert "body.theme-light{" not in css
+    # No mode segmented control / strings left in the settings UI.
+    assert "mode-seg" not in js
+    assert 'data-mode="dark"' not in js
+    assert "modeLabel" not in js and "modeDark" not in js and "modeAmoled" not in js
+    # Legacy callers still get a safe no-op shim that strips old scheme prefs.
+    assert "function applyMode()" in js
+    assert "classList.remove('theme-light', 'amoled')" in js
+    assert "localStorage.removeItem('ps_mode')" in js
+
+
+def test_liquid_glass_l1_recipe_intact():
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert "--glass-rim:" in css
+    assert "--glass-sheen:" in css
+    assert "blur(10px) saturate(180%) brightness(1.04)" in css
+    # Light-only overrides must not survive.
+    assert "body.theme-light.glass-mode" not in css

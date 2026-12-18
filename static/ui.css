@@ -17,14 +17,13 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
    planned as separate experimental branches) must be able to re-skin the whole
    UI by overriding ONLY the role VALUES here — never by touching component
    rules. Rules below consume --md-* roles, never raw hex.
-   Schemes: dark = :root default · AMOLED = body.amoled
-   (surface ramp floor-shifted to true black). No light scheme.
+   Scheme: single dark scheme on a true-black (AMOLED) surface ramp.
    ══════════════════════════════════════════════════════════════════════════ */
 /* Defined on BOTH :root and body: role vars reference --m3-seed, and the
    seed overrides (.theme-*) live on <body>. Custom properties substitute
    var() on the DECLARING element — :root-only definitions freeze the
-   default seed/scheme and ignore body-level overrides (light-scheme bg
-   and accent switching both broke this way; screenshot proof 2026-12-15). */
+   default seed/scheme and ignore body-level overrides (scheme bg and accent
+   switching both broke this way; screenshot proof 2026-12-15). */
 :root,body{
   /* Seeds — per-accent blocks below override only these two values */
   --m3-seed:#f0943a;               /* orange — default accent */
@@ -49,13 +48,15 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
   --md-sys-color-on-error-container:#f9dedc;
   --md-sys-color-success:#4ecb71;
   --md-sys-color-warning:#f59e0b;
-  /* Tonal surface ramp — one seed-tinted neutral per step */
-  --md-sys-color-surface-container-lowest:color-mix(in srgb,var(--m3-seed) 2%,#0a0a0c);
-  --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 4%,#101014);
-  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 5%,#18181d);
-  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 6%,#1d1d23);
-  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 8%,#26262d);
-  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 10%,#303037);
+  /* Tonal surface ramp — true-black (AMOLED) floor, one seed-tinted neutral
+     per step. Single dark scheme (2026-12-18): the old dark/AMOLED split
+     rendered near-identically under glass mode, so AMOLED became the default. */
+  --md-sys-color-surface-container-lowest:#000;
+  --md-sys-color-surface:#000;
+  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 3%,#050508);
+  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 4%,#0b0b10);
+  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 6%,#141419);
+  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 8%,#1b1b21);
   --md-sys-color-on-surface:color-mix(in srgb,var(--m3-seed) 7%,#eeeceb);
   --md-sys-color-on-surface-variant:color-mix(in srgb,var(--m3-seed) 5%,#c3bfb8);
   --md-sys-color-outline:color-mix(in srgb,var(--m3-seed) 4%,#909096);
@@ -118,9 +119,9 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
   /* Category chip hues — one formula (hue + 15% translucent wash) for every card */
   --chip-work:#4f9df2; --chip-habit:#b788f2; --chip-general:#8f8fa0;
   --r:var(--md-shape-lg); --r-sm:var(--md-shape-md); --r-chat:var(--md-shape-2xl);
-  --shadow-sm:0 1px 3px rgba(0,0,0,.2);
-  --shadow-md:0 4px 12px rgba(0,0,0,.3);
-  --shadow-lg:0 12px 40px rgba(0,0,0,.45);
+  --shadow-sm:0 1px 3px rgba(0,0,0,.5);
+  --shadow-md:0 4px 12px rgba(0,0,0,.55);
+  --shadow-lg:0 12px 40px rgba(0,0,0,.7);
 }
 /* ── Accent palettes (values only — every role re-derives from the seeds) ── */
 .theme-blue{ --m3-seed:#4d9ff5; --m3-tertiary-src:#efc09f; }
@@ -137,18 +138,9 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
 .theme-black .settings-save{color:var(--md-sys-color-on-primary)}
 body:not(.glass-mode) #send-btn{color:var(--md-sys-color-on-primary)}
 body.theme-black:not(.glass-mode) #send-btn{box-shadow:0 3px 14px color-mix(in srgb,var(--md-sys-color-primary) 22%,transparent)}
-/* AMOLED: surface ramp floor-shifted so blacks are true #000 on OLED panels.
-   Orthogonal to accent theme — chromatic roles inherit the dark scheme. */
-body.amoled{
-  --md-sys-color-surface-container-lowest:#000;
-  --md-sys-color-surface:#000;
-  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 3%,#050508);
-  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 4%,#0b0b10);
-  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 6%,#141419);
-  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 8%,#1b1b21);
-  --shadow-sm:0 1px 3px rgba(0,0,0,.5);
-  --shadow-md:0 4px 12px rgba(0,0,0,.55); --shadow-lg:0 12px 40px rgba(0,0,0,.7);
-}
+/* Single dark scheme: body.amoled and the separate dark ramp were merged into
+   the true-black base palette above; legacy body.amoled/theme-light classes
+   are stripped by applyMode(). */
 /* Light scheme removed 2026-12-18 (user request): single dark family only.
    Glass-mode light overrides lived further down and were removed with it. */
 html,body{height:100%;height:100svh;overflow:hidden;padding:0;margin:0}
@@ -1588,17 +1580,6 @@ body.glass-mode .settings-appearance{
   .progress-bar{display:block;height:100%;background:var(--md-sys-color-primary);
     transition:width var(--md-motion-default) var(--md-motion-easing-standard);border-radius:999px}
 
-  /* ── Mobile density boost ───────────────────────────────── */
-  /* Small screens read better with slightly lifted/lowered surfaces so edges
-     and layers stay legible. Desktop (>768px) untouched. Role-based: the
-     dark ramp gets a floor-shift; AMOLED keeps true black by specificity. */
-  @media(max-width:768px){
-    body{
-      --md-sys-color-surface-container-lowest:color-mix(in srgb,var(--m3-seed) 1%,#020203);
-      --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 3%,#050507);
-      --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 4%,#0a0a0d);
-      --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 5%,#101014);
-      --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 6%,#17171d);
-      --md-sys-color-outline-variant:color-mix(in srgb,var(--m3-seed) 5%,#2a2a30);
-    }
-  }
+  /* Mobile density boost was removed 2026-12-18: it lifted the old dark ramp
+     on small screens, but the single true-black scheme stays #000 on mobile
+     too (OLED battery + parity with desktop). */
