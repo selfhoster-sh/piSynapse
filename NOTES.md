@@ -22,6 +22,12 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-18 — UI branch (ui-material): session row pin + more-menu redesign
+
+- Field request: the hover trash icon sat off-center and was drawn as a rounded square. Redesigned the chat row ChatGPT-style: title + trailing pin toggle + ellipsis (commit d10fd9c). The ellipsis opens one floating menu (Pin/Unpin, Rename, Delete); actions are centered 24px circles (shape-full) with a state-layer hover, and the time label hides while they are visible.
+- Pin is persisted: `sessions.pinned` column via an append-only MIGRATIONS entry; `PATCH /chat/sessions/{id}` now takes `{name?, pinned?}` owner-scoped; the list orders pinned first, then last_active.
+- Verification: Playwright at 1440x900 + 390x844, glass on/off, zero console errors (menu items, pin reorder, rename dialog, delete confirm). `tests/test_session_pin.py` (backend) + `tests/test_ui_session_actions.py` (markup/CSS) added; suite 1096 passed.
+
 ## 2026-12-18 — UI branch (ui-material): Liquid Glass L1, auth flow fixes, single true-black scheme
 
 - Liquid Glass L1 (commit e6f31d4): glass-mode only — `--glass-rim` / `--glass-rim-soft` / `--glass-sheen` tokens, layered sheen + `blur(10px) saturate(180%) brightness(1.04)`, static inset specular rims on sidebar/topbar/composer/modals/bubbles/cards/toast. No new animations or blur passes; reduced-motion/contrast/effects-lite/mobile rules untouched.
