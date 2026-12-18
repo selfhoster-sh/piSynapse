@@ -607,6 +607,108 @@ function applyGlass(on){
   glass = on;
   document.body.classList.toggle('glass-mode', on);
   localStorage.setItem('ps_glass', on ? '1' : '0');
+  try{ _lgSync(); }catch(e){}
+}
+
+// ── Liquid Glass L2: size-matched refraction (Chromium only) ─────────────
+// Real lensing needs an SVG displacement map fed to backdrop-filter:url().
+// Safari/Firefox drop that declaration, so the L1 frost simply stays; the
+// filter is only attached when the engine supports it. Maps are SDF edge
+// profiles regenerated on resize (debounced) — never during scrolling.
+const _LG_TARGETS = [
+  // Composer only: it is the one large translucent surface. Opaque-ish
+  // controls (send, chips) would hide the refraction behind their fills.
+  {sel: '#input-container', id: 'lg-composer', depth: 8, radius: 28},
+];
+const _lgTimers = new Map();
+function _lgSupported(){
+  if(!document.body.classList.contains('glass-mode')) return false;
+  if(!(window.CSS && CSS.supports)) return false;
+  return CSS.supports('backdrop-filter', 'url(#lg-probe)') || CSS.supports('-webkit-backdrop-filter', 'url(#lg-probe)');
+}
+function _lgSvg(){
+  let svg = document.getElementById('lg-defs');
+  if(svg) return svg;
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'lg-defs'; svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML = '<defs></defs>';
+  document.body.appendChild(svg);
+  return svg;
+}
+// Signed distance to a rounded rect (center-origin), then an inward
+// displacement that grows toward the rim: the edge samples the backdrop
+// squeezed inward, which is what reads as a lens.
+function _lgMap(w, h, radius, depth){
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(c.width, c.height);
+  const hw = c.width / 2, hh = c.height / 2, r = Math.min(radius, hw, hh);
+  const band = Math.max(8, Math.min(18, Math.min(hw, hh) * 0.6));
+  const sdf = (x, y) => {
+    const qx = Math.abs(x - hw) - (hw - r), qy = Math.abs(y - hh) - (hh - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+  for(let y = 0; y < c.height; y++){
+    for(let x = 0; x < c.width; x++){
+      const d = sdf(x + 0.5, y + 0.5);
+      let dx = 0, dy = 0;
+      if(d < 0 && d > -band){
+        const gx = sdf(x + 1.5, y + 0.5) - sdf(x - 0.5, y + 0.5);
+        const gy = sdf(x + 0.5, y + 1.5) - sdf(x + 0.5, y - 0.5);
+        const gl = Math.hypot(gx, gy) || 1;
+        const k = depth * (1 - (-d) / band); // 0 at the inner edge of the band
+        dx = -(gx / gl) * k; dy = -(gy / gl) * k;
+      }
+      const o = (y * c.width + x) * 4;
+      img.data[o] = Math.max(0, Math.min(255, 128 + dx));
+      img.data[o + 1] = Math.max(0, Math.min(255, 128 + dy));
+      img.data[o + 2] = 128;
+      img.data[o + 3] = 255; // alpha trap: must stay opaque or R/G are premultiplied away
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+function _lgRender(cfg, el){
+  const rect = el.getBoundingClientRect();
+  if(rect.width < 4 || rect.height < 4) return;
+  const svg = _lgSvg();
+  const defs = svg.querySelector('defs');
+  let f = document.getElementById(cfg.id);
+  if(!f){
+    f = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+    f.id = cfg.id;
+    f.setAttribute('x', '0'); f.setAttribute('y', '0');
+    f.setAttribute('width', '100%'); f.setAttribute('height', '100%');
+    f.setAttribute('color-interpolation-filters', 'sRGB');
+    defs.appendChild(f);
+  }
+  const w = Math.round(rect.width), h = Math.round(rect.height);
+  const map = _lgMap(w, h, cfg.radius, cfg.depth);
+  f.innerHTML = `<feImage href="${map}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"></feImage>`
+    + `<feDisplacementMap in="SourceGraphic" in2="map" scale="255" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>`;
+  el.classList.add('lg-on');
+  el.dataset.lgFilter = cfg.id;
+}
+function _lgSync(){
+  const ok = _lgSupported();
+  for(const cfg of _LG_TARGETS){
+    const el = document.querySelector(cfg.sel);
+    if(!el) continue;
+    if(!ok){ el.classList.remove('lg-on'); continue; }
+    clearTimeout(_lgTimers.get(cfg.id));
+    _lgTimers.set(cfg.id, setTimeout(() => { try{ _lgRender(cfg, el); }catch(e){} }, 150));
+    if(!el._lgObs){
+      el._lgObs = new ResizeObserver(() => {
+        clearTimeout(_lgTimers.get(cfg.id));
+        _lgTimers.set(cfg.id, setTimeout(() => { try{ _lgRender(cfg, el); }catch(e){} }, 200));
+      });
+      el._lgObs.observe(el);
+    }
+  }
 }
 
 function applyMinimal(){

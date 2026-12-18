@@ -1374,6 +1374,15 @@ body.glass-mode #toast{
   backdrop-filter:blur(10px) saturate(180%) brightness(1.04);
   -webkit-backdrop-filter:blur(10px) saturate(180%) brightness(1.04);
 }
+/* Liquid Glass L2: real refraction where the engine supports SVG maps in
+   backdrop-filter (Chromium + Android WebView). Elsewhere the declaration is
+   dropped whole and the L1 frost above is exactly what renders. */
+@supports (backdrop-filter: url(#lg-composer)) {
+  body.glass-mode #input-container.lg-on{
+    backdrop-filter:url(#lg-composer) blur(3px) saturate(180%) brightness(1.04);
+    -webkit-backdrop-filter:url(#lg-composer) blur(3px) saturate(180%) brightness(1.04)}
+}
+
 /* Specular rim: a bright 1px top edge + soft side catches make the panes read
    as glass plates instead of tinted plastic. Static box-shadow only. */
 body.glass-mode #sidebar,
