@@ -5197,6 +5197,18 @@ function closeSidebar(){
 }
 
 // ── Utility Functions ───────────────────────────────────────────────────────────
+// Floating "jump to latest": shown once the reader is >160px away from the
+// bottom, hidden again when they arrive (or the chat is short).
+function _updateScrollBtn(){
+  const m = document.getElementById('messages'), b = document.getElementById('scroll-bottom-btn');
+  if(!m || !b) return;
+  b.classList.toggle('hidden', m.scrollHeight - m.scrollTop - m.clientHeight <= 160);
+}
+function scrollToBottom(){
+  const m = document.getElementById('messages'); if(!m) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  m.scrollTo({ top: m.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+}
 function scrollEnd(force = false){ const e = document.getElementById('messages'); if (force || (e.scrollHeight - e.scrollTop - e.clientHeight < 150)) { e.scrollTop = e.scrollHeight; } }
 function timeNow(){ return new Date().toLocaleTimeString(lang==='tr' ? 'tr-TR' : 'en-GB', {hour:'2-digit', minute:'2-digit'}); }
 function relTime(ts){
