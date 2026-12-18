@@ -45,7 +45,6 @@ const STRINGS = {
     adminUsers:'Kullanıcılar', adminApproved:'Onaylı', adminPending:'Onay bekliyor', adminRole:'Yönetici', adminDelete:'Sil', adminDeleteConfirm:'Bu hesabı ve tüm verilerini silmek istediğine emin misin?',
     themeLabel:'Tema Rengi', langLabel:'Dil',
     glassLabel:'Cam Efekti',
-    minimalLabel:'Sade Görünüm', minimalDesc:'Mesaj başlarındaki gönderen adı ve zaman etiketi gizlenir.',
     fontLabel:'Yazı Tipi',
     obBadge:'Kurulum', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
@@ -142,7 +141,6 @@ const STRINGS = {
     adminUsers:'Users', adminApproved:'Approved', adminPending:'Pending approval', adminRole:'Admin', adminDelete:'Delete', adminDeleteConfirm:'Delete this account and all its data?',
     themeLabel:'Theme Color', langLabel:'Language',
     glassLabel:'Glass Effect',
-    minimalLabel:'Minimal View', minimalDesc:'Hides sender names and timestamps above messages.',
     fontLabel:'Font',
     obBadge:'Setup', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
@@ -205,7 +203,7 @@ let theme = localStorage.getItem('ps_theme') || 'orange';
 // Single dark scheme (true-black AMOLED base) since 2026-12-18; legacy
 // ps_mode/ps_amoled prefs are cleaned up by applyMode().
 let glass = localStorage.getItem('ps_glass') === '1';
-let minimal = localStorage.getItem('ps_minimal') === '1';
+let minimal = true;
 let fontMode = localStorage.getItem('ps_font') || 'dmsans';
 function enhanceSelect(sel){
   if(!sel || sel.dataset.enhanced) return;
@@ -595,11 +593,10 @@ function applyGlass(on){
   localStorage.setItem('ps_glass', on ? '1' : '0');
 }
 
-function applyMinimal(on){
-  minimal = on;
-  document.body.classList.toggle('minimal-chat', on);
-  localStorage.setItem('ps_minimal', on ? '1' : '0');
-  try{ layoutTimestamps(); }catch(e){}
+function applyMinimal(){
+  // Minimal view is the only view now (user request 2026-12-18).
+  minimal = true;
+  document.body.classList.add('minimal-chat');
 }
 
 // Single dark scheme (true-black AMOLED base). applyMode/applyAmoled remain
@@ -2120,7 +2117,7 @@ function renameSession(sid){
 function createStreamBubble(){
   hideTyping();
   const g=document.createElement('div'); g.className='msg-group assistant';
-  g.innerHTML=`<div class="msg-meta"><span class="who">piSynapse</span><span class="ts">${timeNow()}</span></div><div class="bubble"></div>`;
+  g.innerHTML=`<div class="msg-meta"><span class="who">piSynapse</span></div><div class="bubble"></div>`;
   document.getElementById('messages').appendChild(g); scrollEnd(true); _roundGroup=g; return g.querySelector('.bubble');
 }
 
@@ -2499,25 +2496,33 @@ function refreshLastState(){
     const bar=g.querySelector('.msg-actions')||g.querySelector('.tool-status.done');
     if(bar) bar.classList.toggle('not-last', g!==assistants[assistants.length-1]);
   });
-  layoutTimestamps();
 }
 
-function layoutTimestamps(){
-  // Minimal mode: the timestamp leaves the meta row for the action bar
-  // (thin, right-aligned, next to the thumbs) and rides its dim/hover
-  // rhythm for free. Reversible so toggling the mode restores everything.
-  const minimal = document.body.classList.contains('minimal-chat');
-  document.querySelectorAll('#messages .msg-group.assistant').forEach(g=>{
-    const ts = g.querySelector('.msg-meta .ts, .msg-actions .ts, .tool-status .ts');
-    if(!ts) return;
-    if(minimal){
-      const bar = g.querySelector('.msg-actions') || g.querySelector('.tool-status.done');
-      if(bar && ts.parentElement !== bar){ ts.dataset.moved = '1'; bar.appendChild(ts); }
-    } else if(ts.dataset.moved){
-      const meta = g.querySelector('.msg-meta');
-      if(meta){ meta.appendChild(ts); delete ts.dataset.moved; }
-    }
-  });
+
+// Day divider: inserted above a message when the previous one is more than a
+// day older (ChatGPT-style 'Saturday 7:03 AM'). Timestamps stay in the data,
+// they just don't render per message anymore (user request 2026-12-18).
+let _lastMsgTs = null;
+function _tsMs(ts){
+  if(!ts) return Date.now();
+  if(typeof ts === 'number') return ts;
+  const iso = ts.endsWith('Z') ? ts : ts.replace(' ','T')+'Z';
+  const v = new Date(iso).getTime();
+  return isNaN(v) ? Date.now() : v;
+}
+function _fmtDateSep(ms){
+  const d = new Date(ms);
+  return d.toLocaleString(lang==='tr' ? 'tr-TR' : 'en-GB', {weekday:'long', hour:'2-digit', minute:'2-digit'});
+}
+function _maybeDateSeparator(ts){
+  const ms = _tsMs(ts);
+  const gap = _lastMsgTs === null ? 0 : ms - _lastMsgTs;
+  _lastMsgTs = ms;
+  if(gap <= 86400000) return;
+  const sep = document.createElement('div');
+  sep.className = 'msg-date-sep';
+  sep.innerHTML = `<span>${esc(_fmtDateSep(ms))}</span>`;
+  document.getElementById('messages').appendChild(sep);
 }
 
 function addMsg(role, content, forceScroll=true, ts=null, images=null, reasoning=null, audits=null, mid=null, feedback=null, fbNote=null){
@@ -2525,8 +2530,8 @@ function addMsg(role, content, forceScroll=true, ts=null, images=null, reasoning
   const g=document.createElement('div'); g.className='msg-group '+role;
   if(mid) g.dataset.mid=String(mid);
   const who=role==='user' ? (config.username||t('you')) : 'piSynapse';
-  const timeLabel = ts ? relTime(ts) : timeNow();
-  g.innerHTML=`<div class="msg-meta"><span class="who">${esc(who)}</span><span class="ts">${timeLabel}</span></div><div class="bubble"></div>`;
+  _maybeDateSeparator(ts);
+  g.innerHTML=`<div class="msg-meta"><span class="who">${esc(who)}</span></div><div class="bubble"></div>`;
   const b=g.querySelector('.bubble');
   if(images && images.length){
     const imgDiv=document.createElement('div'); imgDiv.className='bubble-images';
@@ -3144,7 +3149,7 @@ function initWelcomeMarquee(){
   });
 }
 function showWelcomeMsg(){ document.getElementById('messages').innerHTML=''; }
-function clearMsgs(){ document.getElementById('messages').innerHTML=''; }
+function clearMsgs(){ _lastMsgTs = null; document.getElementById('messages').innerHTML=''; }
 
 // ── Modals & Actions ────────────────────────────────────────────────────────────
 function showConfirmModal(action){
@@ -3507,16 +3512,6 @@ async function openSettings(){
       </div>
     </div>
     <div class="appearance-group">
-      <label id="lbl-minimal-label"></label>
-      <div class="switch-wrap">
-        <label class="switch">
-          <input type="checkbox" id="minimal-toggle" onchange="applyMinimal(this.checked)">
-          <span class="track"></span>
-        </label>
-      </div>
-      <div class="minimal-desc" id="minimal-desc"></div>
-    </div>
-    <div class="appearance-group">
       <label id="lbl-font-label"></label>
       <select class="lang-select" id="font-select" onchange="applyFont(this.value)">
         <option value="dmsans">DM Sans</option>
@@ -3533,12 +3528,6 @@ async function openSettings(){
   if(glassLabel) glassLabel.textContent = t('glassLabel');
   const glassToggle = document.getElementById('glass-toggle');
   if(glassToggle){ glassToggle.checked = glass; }
-  const minimalLabelEl = document.getElementById('lbl-minimal-label');
-  if(minimalLabelEl) minimalLabelEl.textContent = t('minimalLabel');
-  const minimalDescEl = document.getElementById('minimal-desc');
-  if(minimalDescEl) minimalDescEl.textContent = t('minimalDesc');
-  const minimalToggleEl = document.getElementById('minimal-toggle');
-  if(minimalToggleEl){ minimalToggleEl.checked = minimal; }
   document.getElementById('lang-select').value = lang;
   renderThemeGrid();
 

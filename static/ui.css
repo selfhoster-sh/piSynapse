@@ -375,6 +375,10 @@ body.has-session .title-caret{display:inline-flex}
 .msg-group{display:flex;flex-direction:column;margin-bottom:24px;max-width:800px;
   width:100%;margin-left:auto;margin-right:auto}
 .msg-group.user{align-items:flex-end}
+/* Day divider (shown only when messages are more than a day apart). */
+.msg-date-sep{display:flex;justify-content:center;width:100%;max-width:800px;margin:2px auto 18px;
+  font-size:var(--md-typescale-label-s-size);line-height:var(--md-typescale-label-s-lh);
+  color:var(--md-sys-color-on-surface-variant);letter-spacing:.02em}
 .msg-group.assistant{align-items:flex-start}
 .msg-meta{display:flex;align-items:center;gap:8px;padding:0 4px;margin-bottom:6px}
 .msg-meta .who{font-size:var(--md-typescale-label-l-size);line-height:var(--md-typescale-label-l-lh);
