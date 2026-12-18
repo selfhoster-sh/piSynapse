@@ -51,7 +51,10 @@ const STRINGS = {
     themeLabel:'Tema Rengi', langLabel:'Dil',
     glassLabel:'Cam Efekti',
     fontLabel:'Yazı Tipi',
-    obBadge:'Kurulum', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
+    obBadge:'Kurulum', obAddrHint:'Telefonda açmak için bu adresi kullan', obCopyAddr:'Adresi kopyala',
+    obSetupT:'Bağlantılar (opsiyonel)', obSetupS:'İstersen şimdi bağla; istemezsen sonra Ayarlar’dan ekleyebilirsin.',
+    obSetupCity:'Şehir (hava durumu)', obSetupMail:'E-posta', obSetupNc:'Nextcloud',
+    obSetupSkip:'Hepsini atla', obSetupSave:'Kaydet ve devam et', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
     obS3T:'Tanışalım', obS3S:'Asistan sana isminle hitap eder, şehrini hava durumu gibi işlerde kullanır. İkisi de sonradan Ayarlardan değişir.', obName:'Adın', obNamePh:'örn. Ada', obCity:'Şehir', obCityPh:'örn. Şehir', obAsync:'Asistan adı', obAsyncPh:'örn. Asistan', optional:'opsiyonel', obCityDetecting:'Konumdan şehir algılanıyor…',
     obS4T:'Model durumu', obS4S:'Yanıtlan üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. Ayarlar → Zeka üzerinden bir .litertlm dosyası seç veya ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model çok yıllık bir dosyadır (2.5GB+); ilk yükleme birkaç dakika sürebilir.',
@@ -152,7 +155,10 @@ const STRINGS = {
     themeLabel:'Theme Color', langLabel:'Language',
     glassLabel:'Glass Effect',
     fontLabel:'Font',
-    obBadge:'Setup', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
+    obBadge:'Setup', obAddrHint:'Use this address to open it on your phone', obCopyAddr:'Copy address',
+    obSetupT:'Connections (optional)', obSetupS:'Connect now if you like; you can add them later in Settings.',
+    obSetupCity:'City (weather)', obSetupMail:'Email', obSetupNc:'Nextcloud',
+    obSetupSkip:'Skip all', obSetupSave:'Save and continue', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
     obS3T:'Introduce yourself', obS3S:'The assistant addresses you by name and uses your city for things like weather. Both can change later in Settings.', obName:'Your name', obNamePh:'e.g. Ada', obCity:'City', obCityPh:'e.g. City', obAsync:'Assistant name', obAsyncPh:'e.g. Assistant', optional:'optional', obCityDetecting:'Detecting city from location…',
     obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Pick or add a .litertlm file under Settings → Intelligence.', obModelLoading:'Model is loading…', obModelHint:'The model is a large file (2.5GB+); first load may take a couple minutes.',
@@ -4351,21 +4357,21 @@ async function saveSettings(){
 // ── Onboarding (first-run setup wizard) ─────────────────────────────────────────
 // Native: welcome → permissions → personal → server → model status → tour.
 // Browser: permissions (native-only) and model status (native-only) are skipped.
-const OB_STEPS = _NATIVE ? ['s1','s2','s3','s6','s4','s5'] : ['s1','gate'];
-// Web account paths (chosen on the gate step; rebuilt on every visit so
+// Web account paths (chosen by the tabs; rebuilt on every visit so
 // Back+re-pick never duplicates): register walks the full flow, login ends
 // right after authentication.
-const WEB_STEPS_REGISTER = ['s1','gate','regform','keyceremony','city','mail','nc','tour'];
-const WEB_STEPS_LOGIN = ['s1','gate','loginform'];
+const WEB_STEPS_REGISTER = ['start','keyceremony','setup','tour'];
+const WEB_STEPS_LOGIN = ['start'];
+const OB_STEPS = _NATIVE ? ['s1','s2','s3','s6','s4','s5'] : [...WEB_STEPS_REGISTER];
 function pickWebPath(path){
   if(_NATIVE) return;
   _ob.path = path;
   OB_STEPS.length = 0;
   OB_STEPS.push(...(path === 'login' ? WEB_STEPS_LOGIN : WEB_STEPS_REGISTER));
-  _ob.step = 2;
+  _ob.step = 0;
   renderOnboarding();
 }
-let _ob = { step: 0, perms: { calendar:false, microphone:false, location:false }, modelUrl: '' };
+let _ob = { step: 0, path: 'register', perms: { calendar:false, microphone:false, location:false }, modelUrl: '' };
 
 function obIcon(name){
   const I = {
@@ -4408,21 +4414,35 @@ async function obFetchUsers(method, path, body, key){
 }
 
 async function obLoginSubmit(){
-  const name = document.getElementById('ob-lname')?.value.trim();
-  const password = document.getElementById('ob-lpass')?.value || '';
-  if(!name){ toast(t('loginNamePh'), true); return; }
-  if(!password){ toast(t('loginBad'), true); return; }
+  const name = document.getElementById('ob-rname')?.value.trim();
+  const password = document.getElementById('ob-rpass')?.value || '';
+  if(!name){ _obErr(t('loginNamePh')); return; }
+  if(!password){ _obErr(t('loginBad')); return; }
   try{
     const r = await obFetchUsers('POST', '/users/session', {name, password});
-    if(!r.ok){ toast(t('loginBad'), true); return; } // wrong credentials: stay, never blank
+    if(!r.ok){ _obErr(t('loginBad')); return; } // wrong credentials: stay, never blank
     const d = await r.json();
     setUsername(d.user?.name || name);
     finishOnboarding();
     setApiKey(''); // session cookie only — a stale key would override it
     loadSessions();
-  }catch(e){ toast(t('loginBad'), true); }
+  }catch(e){ _obErr(t('loginBad')); }
 }
 
+function _obErr(msg){
+  const el = document.getElementById('ob-err');
+  if(el) el.textContent = msg || '';
+  else if(msg) toast(msg, true);
+}
+function obCopyAddr(){
+  const v = location.origin;
+  const done = () => toast(t('copied'));
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(v).then(done).catch(() => obFallbackCopy(v, done));
+  } else {
+    obFallbackCopy(v, done);
+  }
+}
 function obSkipStep(){
   _ob.step++;
   if(_ob.step < OB_STEPS.length){ renderOnboarding(); } else { finishOnboarding(); }
@@ -4627,13 +4647,13 @@ async function obNextAction(){
       const name = document.getElementById('ob-rname')?.value.trim();
       const p1 = document.getElementById('ob-rpass')?.value || '';
       const p2 = document.getElementById('ob-rpass2')?.value || '';
-      if(!name){ toast(t('loginNamePh'), true); return; }
-      if(p1.length < 8){ toast(t('regPassShort'), true); return; }
-      if(p1 !== p2){ toast(t('regPassMismatch'), true); return; }
+      if(!name){ _obErr(t('loginNamePh')); return; }
+      if(p1.length < 8){ _obErr(t('regPassShort')); return; }
+      if(p1 !== p2){ _obErr(t('regPassMismatch')); return; }
       try{
         const r = await obFetchUsers('POST', '/users/register', {name, password: p1});
-        if(r.status === 403){ toast(t('loginRegClosed'), true); return; }
-        if(r.status === 409){ toast(t('loginNameTaken'), true); return; }
+        if(r.status === 403){ _obErr(t('loginRegClosed')); return; }
+        if(r.status === 409){ _obErr(t('loginNameTaken')); return; }
         if(!r.ok) throw new Error('HTTP ' + r.status);
         const d = await r.json();
         _ob.pendingKey = d.api_key || '';
@@ -4641,7 +4661,19 @@ async function obNextAction(){
         _ob.displayName = d.user?.name || name;
         setUsername(_ob.displayName);
         try{ await api('PUT','/config/my-settings',{values:{ASSISTANT_USER: _ob.displayName}}); }catch(e){}
-      }catch(e){ toast(t('connErr'), true); return; }
+      }catch(e){ _obErr(t('connErr')); return; }
+    }
+    if(action === 'setup'){
+      const city = document.getElementById('ob-city2')?.value.trim();
+      const mAccount = document.getElementById('ob-mail-address')?.value.trim();
+      const mSecret = document.getElementById('ob-mail-secret')?.value || '';
+      const mProvider = document.getElementById('ob-mail-provider')?.value || 'gmail';
+      const ncUrl = document.getElementById('ob-nc-url')?.value.trim();
+      const ncUser = document.getElementById('ob-nc-user')?.value.trim();
+      const ncPass = document.getElementById('ob-nc-pass')?.value || '';
+      if(city){ try{ await api('PUT','/config/my-settings',{values:{DEFAULT_CITY: city}}); }catch(e){} }
+      if(mAccount && mSecret){ try{ await api('POST','/users/me/credentials',{provider:mProvider, account:mAccount, secret:mSecret}); }catch(e){ toast(t('connErr'), true); return; } }
+      if(ncUrl && ncUser && ncPass){ try{ await api('POST','/users/me/credentials',{provider:'nextcloud', account:ncUser, secret:ncPass, url:ncUrl}); }catch(e){ toast(t('connErr'), true); return; } }
     }
     if(action === 'city'){
       const city = document.getElementById('ob-city2')?.value.trim();
@@ -4903,7 +4935,58 @@ function renderOnboarding(){
   if(next) next.style.display = '';
 
   const step = OB_STEPS[_ob.step];
-  if(step === 's1'){
+  if(step === 'start'){
+    const reg = _ob.path !== 'login';
+    body.innerHTML = `
+      <div class="ob-icon">${obIcon('user')}</div>
+      <div class="ob-title">${esc(t('gateT'))}</div>
+      <div class="ob-sub">${esc(t('gateS'))}</div>
+      <div class="ob-tabs" role="tablist">
+        <button class="ob-tab${reg ? ' active' : ''}" role="tab" aria-selected="${reg}" onclick="pickWebPath('register')">${esc(t('gateRegister'))}</button>
+        <button class="ob-tab${reg ? '' : ' active'}" role="tab" aria-selected="${!reg}" onclick="pickWebPath('login')">${esc(t('gateLogin'))}</button>
+      </div>
+      <div class="ob-field"><label for="ob-rname">${esc(t('loginName'))}</label><input class="ob-input" id="ob-rname" maxlength="40" placeholder="${esc(t('loginNamePh'))}" value="${esc(_ob.displayName || '')}"></div>
+      <div class="ob-field"><label for="ob-rpass">${esc(t('regPass'))}</label><input class="ob-input" id="ob-rpass" type="password" maxlength="200" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${esc(t('regPassPh'))}"></div>
+      ${reg ? `<div class="ob-field"><label for="ob-rpass2">${esc(t('regPass2'))}</label><input class="ob-input" id="ob-rpass2" type="password" maxlength="200" autocomplete="new-password" placeholder="${esc(t('regPassPh'))}"></div>` : ''}
+      <div class="ob-err" id="ob-err" role="alert"></div>
+      ${reg ? '' : `<button class="ob-btn" style="width:100%" onclick="obLoginSubmit()">${esc(t('loginBtn'))}</button>`}
+      <div class="ob-addr">
+        <span class="ob-addr-txt" title="${esc(location.host)}">${esc(t('obAddrHint'))}: <b>${esc(location.host)}</b></span>
+        <button class="ob-copy" onclick="obCopyAddr()" aria-label="${esc(t('obCopyAddr'))}" title="${esc(t('obCopyAddr'))}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        </button>
+      </div>`;
+    next.dataset.action = reg ? 'register' : '';
+    next.textContent = t('obS1B');
+    next.style.display = reg ? '' : 'none';
+  } else if(step === 'setup'){
+    body.innerHTML = `
+      <div class="ob-icon">${obIcon('server')}</div>
+      <div class="ob-title">${esc(t('obSetupT'))}</div>
+      <div class="ob-sub">${esc(t('obSetupS'))}</div>
+      <details class="ob-acc"><summary>${esc(t('obSetupCity'))}</summary>
+        <div class="ob-acc-body"><input class="ob-input" id="ob-city2" maxlength="40" placeholder="${esc(t('obCityPh'))}" value="${esc(window.config?.default_city || '')}"></div>
+      </details>
+      <details class="ob-acc"><summary>${esc(t('obSetupMail'))}</summary>
+        <div class="ob-acc-body">
+          <select class="ob-input" id="ob-mail-provider" onchange="obMailHint()"><option value="gmail">Gmail</option><option value="proton">ProtonMail</option></select>
+          <input class="ob-input" id="ob-mail-address" maxlength="200" autocomplete="email" placeholder="${esc(t('mailAddress'))}">
+          <input class="ob-input" id="ob-mail-secret" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('mailSecret'))}">
+          <div class="ob-hint" id="ob-mail-hint">${esc(t('mailPassHintGmail'))}</div>
+        </div>
+      </details>
+      <details class="ob-acc"><summary>${esc(t('obSetupNc'))}</summary>
+        <div class="ob-acc-body">
+          <input class="ob-input" id="ob-nc-url" maxlength="500" placeholder="${esc(t('ncUrl'))}">
+          <input class="ob-input" id="ob-nc-user" maxlength="200" placeholder="${esc(t('ncUser'))}">
+          <input class="ob-input" id="ob-nc-pass" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('ncPass'))}">
+        </div>
+      </details>
+      <button class="ob-btn ghost" style="width:100%;margin-top:8px" onclick="obSkipStep()">${esc(t('obSetupSkip'))}</button>`;
+    next.dataset.action = 'setup';
+    next.textContent = t('obSetupSave');
+    next.style.display = '';
+  } else if(step === 's1'){
     body.innerHTML = `
       <div class="ob-icon" style="width:64px;height:64px;border-radius:20px">${obIcon('chip')}</div>
       <div class="ob-title">${esc(t('obS1T'))}</div>
