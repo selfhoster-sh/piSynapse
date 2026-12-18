@@ -4088,6 +4088,7 @@ async function obLoginSubmit(){
     const d = await r.json();
     setUsername(d.user?.name || name);
     finishOnboarding();
+    setApiKey(''); // session cookie only — a stale key would override it
     loadSessions();
   }catch(e){ toast(t('loginBad'), true); }
 }
@@ -4212,6 +4213,7 @@ async function loginWithPassword(){
     if(!r.ok){ toast(t('loginBad'), true); return; }
     const d = await r.json();
     setUsername(d.user?.name || name);
+    setApiKey(''); // session cookie only — a stale key would override it
     toast(t('loginWelcome').replace('%s', d.user?.name || name));
     hideLogin();
     try{ loadSessions(); }catch(e){}
@@ -4235,21 +4237,15 @@ function hideLogin(){
 }
 
 async function loginRegister(){
+  // Registration goes through the full onboarding register path
+  // (name + password + one-time key ceremony). The old quick-register here
+  // created a passwordless account and silently kept the key in storage —
+  // after logout the user could never sign back in.
   const name = (document.getElementById('lo-name')?.value || '').trim();
-  if(!name){ toast(t('loginNamePh'), true); return; }
-  try{
-    const r = await obFetchUsers('POST', '/users/register', {name});
-    if(r.status === 403){ toast(t('loginRegClosed'), true); return; }
-    if(r.status === 409){ toast(t('loginNameTaken'), true); return; }
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    setApiKey(d.api_key || '');
-    setUsername(d.user?.name || name);
-    try{ await api('PUT','/config/my-settings',{values:{ASSISTANT_USER: d.user?.name || name}}); }catch(e){}
-    toast(t('loginWelcome').replace('%s', d.user?.name || name));
-    hideLogin();
-  }catch(e){ toast(t('loginInvalidKey'), true); }
-  try{ loadSessions(); }catch(e){}
+  hideLogin();
+  _ob.displayName = name;
+  pickWebPath('register');
+  document.getElementById('onboard').classList.add('open');
 }
 
 async function loginWithKey(){
@@ -4315,7 +4311,7 @@ async function obNextAction(){
         _ob.displayName = d.user?.name || name;
         setUsername(_ob.displayName);
         try{ await api('PUT','/config/my-settings',{values:{ASSISTANT_USER: _ob.displayName}}); }catch(e){}
-      }catch(e){ toast(t('loginInvalidKey'), true); return; }
+      }catch(e){ toast(t('connErr'), true); return; }
     }
     if(action === 'city'){
       const city = document.getElementById('ob-city2')?.value.trim();
