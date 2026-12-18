@@ -27,3 +27,13 @@ def test_glass_think_hover_preserves_active_state():
     # "think on" look is not replaced by hover styling.
     assert css.count("body.glass-mode .inline-think-btn:hover:not(.active)") >= 2
     assert "body.glass-mode .inline-think-btn:hover:not(:focus)" not in css
+
+
+def test_glass_think_halves_not_double_frosted():
+    css = UI_CSS.read_text(encoding="utf-8")
+    # The halves live inside the frosted split; a second backdrop-filter each
+    # stacked the frost and looked permanently pressed (field report 2026-12-18).
+    assert "body.glass-mode .think-bolt," not in css
+    assert "body.glass-mode .think-caret," not in css
+    # Active state is painted once, by the split.
+    assert ".inline-think-btn.active{color:var(--md-sys-color-primary)}" in css

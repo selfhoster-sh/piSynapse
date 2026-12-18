@@ -663,7 +663,7 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   padding:8px;border-radius:var(--md-shape-full);display:flex;align-items:center;justify-content:center;
   transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);flex-shrink:0;position:relative;width:40px;height:40px}@media (hover:hover){
 .inline-think-btn:hover{color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
-.inline-think-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
+.inline-think-btn.active{color:var(--md-sys-color-primary)}
 .think-wrap{position:relative;flex-shrink:0}
 /* No frame of its own: a faint fill separates the split from the composer
    (border would double up with the composer outline). Radius is concentric
@@ -1269,8 +1269,6 @@ body.glass-mode .mem-btn,
 body.glass-mode .settings-btn,
 body.glass-mode .inline-think-btn,
 body.glass-mode .think-split,
-body.glass-mode .think-bolt,
-body.glass-mode .think-caret,
 body.glass-mode .tts-btn,
 body.glass-mode .sb-compact-toggle,
 body.glass-mode .copy-btn,
@@ -1286,7 +1284,7 @@ body.glass-mode .sb-compact-toggle:hover:not(:focus){background:color-mix(in srg
 /* Think toggle keeps its hover even while focused after a click; :not(.active)
    lets the active accent state win while think is on (field report 2026-12-18:
    toggling on->off left the button focused, so :not(:focus) killed re-hover). */
-body.glass-mode .inline-think-btn:hover:not(.active){background:color-mix(in srgb, var(--accent) 15%, rgba(255,255,255,.06));color:var(--text)}
+body.glass-mode .inline-think-btn:hover:not(.active){background:color-mix(in srgb, var(--accent) 12%, transparent);color:var(--text)}
 /* Panel/toggle buttons exempt from :not(:focus): glow must fire on every
    re-hover even while the button holds focus after a click */
 @media (hover:hover){body.glass-mode .mem-btn:hover,
@@ -1440,8 +1438,6 @@ body.glass-mode ::selection{background:color-mix(in srgb, var(--accent) 35%, tra
   body.glass-mode .settings-btn,
   body.glass-mode .inline-think-btn,
   body.glass-mode .think-split,
-  body.glass-mode .think-bolt,
-  body.glass-mode .think-caret,
   body.glass-mode .tts-btn,
   body.glass-mode .sb-compact-toggle,
   body.glass-mode .copy-btn,
@@ -1471,7 +1467,7 @@ html.effects-lite .msg-group.user .bubble, html.effects-lite .mem-card,
 html.effects-lite .code-wrapper, html.effects-lite .w-icon, html.effects-lite .preview-item,
 html.effects-lite #toast, html.effects-lite .icon-btn, html.effects-lite .mem-btn,
 html.effects-lite .settings-btn, html.effects-lite .inline-think-btn, html.effects-lite .think-split,
-html.effects-lite .think-bolt, html.effects-lite .think-caret, html.effects-lite .tts-btn,
+html.effects-lite .tts-btn,
 html.effects-lite .sb-compact-toggle, html.effects-lite .copy-btn, html.effects-lite .modal-cancel,
 html.effects-lite .sess-menu-btn, html.effects-lite .sess-pin-btn, html.effects-lite .mem-del-btn, html.effects-lite .preview-remove,
 html.effects-lite .w-start, html.effects-lite .new-btn, html.effects-lite .top-new-btn,
