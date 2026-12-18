@@ -1,8 +1,9 @@
-"""Mobile composer sheet (2026-12-18, user request).
+"""Composer + sheet (2026-12-18, user request).
 
-Phones get ChatGPT-style "+" actions (Camera / Photos / Thinking) instead of
-the inline attach + think controls; the Thinking row swaps the sheet into the
-effort picker. Desktop keeps the inline split control. Static guards.
+One "+" button (desktop and mobile) opens a sheet: Camera (web only, real
+capture input), Photos, Thinking. The Thinking view hosts the existing
+effort popover (slider bar, compact) instead of a level list. Attach is
+retired. Static guards.
 """
 from pathlib import Path
 
@@ -18,21 +19,25 @@ def test_plus_button_and_camera_input_in_both_shells():
         assert 'id="camera-input"' in html and 'capture="environment"' in html
 
 
-def test_sheet_logic():
+def test_sheet_logic_hosts_slider():
     js = UI_JS.read_text(encoding="utf-8")
     for fn in ("function openMobSheet", "function closeMobSheet", "function mobPick",
-               "function _renderMobPicker", "function mobSetThink"):
+               "function _renderMobPicker", "function mobPickerBack", "function _restoreThinkPopover"):
         assert fn in js
-    assert "setThinkEffort(effort)" in js
-    assert "THINK_LEVELS.map" in js
+    # The picker reuses the one popover (slider + dots + hint) instead of a list.
+    assert "pop.classList.add('in-sheet')" in js
+    assert "host.appendChild(pop)" in js
+    assert "wrap.appendChild(pop)" in js
+    assert "#mob-sheet .mob-row.on" not in js
+    # Camera row only where capture actually works (web).
+    assert "const camRow = _NATIVE ? '' :" in js
 
 
-def test_mobile_only_layout():
+def test_sheet_available_on_desktop_and_attach_retired():
     css = UI_CSS.read_text(encoding="utf-8")
-    start = css.index("@media (max-width:768px){\n  /* The sheet owns attach")
-    block = css[start:start + 400]
-    assert "#attach-btn{display:none}" in block
-    assert ".think-wrap{display:none}" in block
-    assert "#mob-plus-btn{display:flex}" in block
-    assert "#mob-plus-btn{display:none}" in css
+    assert "#attach-btn{display:none}" in css
+    assert "#mob-plus-btn{display:none}" not in css
+    start = css.index("@media (max-width:768px){\n  .think-wrap{display:none}")
+    assert ".think-wrap{display:none}" in css[start:start + 120]
     assert ".mob-sheet-panel{" in css
+    assert ".think-popover.in-sheet{" in css

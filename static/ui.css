@@ -668,14 +668,26 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   background:linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 55%, transparent 100%);
   pointer-events:none}
 /* ── Mobile composer sheet (+ button) ───────────────────────────────────── */
-#mob-plus-btn{display:none}
+/* The + sheet owns attachments (and think on phones); mic/send stay inline. */
+#attach-btn{display:none}
 @media (max-width:768px){
-  /* The sheet owns attach + think on phones; mic and send stay inline. */
-  #attach-btn{display:none}
   .think-wrap{display:none}
-  #mob-plus-btn{display:flex}
 }
 #mob-sheet{position:fixed;inset:0;z-index:320;display:flex;flex-direction:column;justify-content:flex-end}
+#mob-sheet.is-pop{display:block}
+.mob-pop-backdrop{position:absolute;inset:0}
+.mob-pop-panel{position:fixed;width:min(300px,calc(100vw - 16px));padding:6px;
+  background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline-variant);
+  border-radius:var(--md-shape-lg);box-shadow:var(--shadow-lg);
+  animation:sessMenuIn var(--md-motion-fast) var(--md-motion-easing-emphasized)}
+.mob-pop-panel .mob-row{min-height:42px;font-size:var(--md-typescale-body-m-size);border-radius:var(--md-shape-md);gap:10px}
+.mob-pop-panel .mob-row-ic{width:26px;height:26px;background:none}
+.mob-pop-panel .mob-row-ic svg{width:18px;height:18px}
+.mob-row-sub{display:none}
+.mob-pop-panel .mob-row-sub{display:inline;margin-left:8px;font-size:var(--md-typescale-label-m-size);color:var(--md-sys-color-on-surface-variant)}
+.mob-pop-panel .mob-row-txt{flex-direction:row;align-items:baseline;gap:8px}
+.mob-pop-panel .mob-row-val{display:none}
+.mob-pop-panel .think-popover.in-sheet{padding:8px 6px 2px}
 .mob-sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .18s var(--md-motion-easing-standard)}
 #mob-sheet.open .mob-sheet-backdrop{opacity:1}
 .mob-sheet-panel{position:relative;background:var(--md-sys-color-surface-container-high);
@@ -820,6 +832,12 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   pointer-events:none;transition:opacity var(--md-motion-fast) var(--md-motion-easing-standard),transform var(--md-motion-fast) var(--md-motion-easing-spatial)}
 .think-popover.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
 .think-popover.hidden{display:none}
+/* The same popover, hosted inside the + sheet: full-width inline slider
+   instead of the anchored floating card. */
+.think-popover.in-sheet{position:static;width:100%;max-width:none;background:none;box-shadow:none;border-radius:0;
+  padding:0 2px 4px;z-index:auto;opacity:1;transform:none;pointer-events:auto;transition:none}
+.think-popover.in-sheet .tp-arrow,
+.think-popover.in-sheet .tp-title{display:none} /* the sheet header already names it */
 .tp-arrow{position:absolute;bottom:-6px;left:39px;transform:translateX(-50%) rotate(45deg);width:12px;height:12px;
   background:var(--md-sys-color-surface-container-highest)}
 .tp-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}

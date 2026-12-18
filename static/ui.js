@@ -852,7 +852,7 @@ function _initThinkPopover(){
 
 document.addEventListener('click', ev => {
   const pop = document.getElementById('think-popover');
-  if(pop && pop.classList.contains('open') && !pop.contains(ev.target) && ev.target.id !== 'think-caret'){
+  if(pop && pop.classList.contains('open') && !pop.classList.contains('in-sheet') && !pop.contains(ev.target) && ev.target.id !== 'think-caret'){
     closeThinkPopover();
   }
 });
@@ -990,31 +990,69 @@ const _MOB_CHECK_SVG = '<svg class="mob-check" width="18" height="18" viewBox="0
 
 function openMobSheet(){
   closeMobSheet(true);
+  // Phones get the bottom sheet; desktop gets a compact popover anchored
+  // above the + button (ChatGPT-style, user request 2026-12-18).
+  const isPhone = window.matchMedia('(max-width:768px)').matches;
   const el = document.createElement('div');
   el.id = 'mob-sheet';
-  el.innerHTML = `<div class="mob-sheet-backdrop" onclick="closeMobSheet()"></div>
-    <div class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="${t('mobAdd')}">
-      <div class="mob-sheet-handle"></div>
-      <div id="mob-sheet-body"></div>
-    </div>`;
+  el.className = isPhone ? 'is-sheet' : 'is-pop';
+  el.innerHTML = isPhone
+    ? `<div class="mob-sheet-backdrop" onclick="closeMobSheet()"></div>
+       <div class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="${t('mobAdd')}">
+         <div class="mob-sheet-handle"></div>
+         <div id="mob-sheet-body"></div>
+       </div>`
+    : `<div class="mob-pop-backdrop" onclick="closeMobSheet()"></div>
+       <div class="mob-pop-panel" role="dialog" aria-label="${t('mobAdd')}">
+         <div id="mob-sheet-body"></div>
+       </div>`;
   document.body.appendChild(el);
   _mobSheetEl = el;
-  requestAnimationFrame(() => el.classList.add('open'));
+  document.addEventListener('keydown', _mobEsc);
   _renderMobActions();
+  requestAnimationFrame(() => el.classList.add('open'));
+}
+function _mobEsc(e){ if(e.key === 'Escape') closeMobSheet(); }
+// Keep the desktop popover glued above the + button as its content changes.
+function _positionMobPop(){
+  if(!_mobSheetEl || !_mobSheetEl.classList.contains('is-pop')) return;
+  const anchor = document.getElementById('mob-plus-btn');
+  const panel = _mobSheetEl.querySelector('.mob-pop-panel');
+  if(!anchor || !panel) return;
+  const r = anchor.getBoundingClientRect(), h = panel.offsetHeight || 220;
+  panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + 'px';
+  panel.style.top = Math.max(8, r.top - h - 10) + 'px';
 }
 function closeMobSheet(instant){
   const el = _mobSheetEl; _mobSheetEl = null;
+  document.removeEventListener('keydown', _mobEsc);
+  _restoreThinkPopover();
   if(!el) return;
   if(instant){ el.remove(); return; }
   el.classList.remove('open');
   setTimeout(() => el.remove(), 200);
 }
+// The sheet's think view reuses the ONE popover (slider + dots + hint) by
+// moving it in; it goes back to the think control when the sheet closes.
+function _restoreThinkPopover(){
+  const pop = document.getElementById('think-popover'), wrap = document.getElementById('think-wrap');
+  if(pop && wrap && pop.parentElement !== wrap){
+    pop.classList.remove('in-sheet', 'open');
+    pop.classList.add('hidden');
+    wrap.appendChild(pop);
+  }
+}
 function _renderMobActions(){
   const body = document.querySelector('#mob-sheet-body'); if(!body) return;
   const cur = thinkMode ? _levelName(thinkEffort) : t('thinkNone');
-  body.innerHTML = `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>
+  // Camera capture is verified on the mobile web (input[capture] opens the
+  // camera app); the native WebView has no camera plugin in this repo, so the
+  // row is only offered where it can actually work.
+  const camRow = _NATIVE ? '' : `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>`;
+  body.innerHTML = `${camRow}
     <button class="mob-row" onclick="mobPick('photos')"><span class="mob-row-ic">${_MOB_IMG_SVG}</span><span class="mob-row-txt">${t('mobPhotos')}</span></button>
-    <button class="mob-row" onclick="mobPick('think')"><span class="mob-row-ic">${_MOB_BRAIN_SVG}</span><span class="mob-row-txt">${t('mobThinking')}</span><span class="mob-row-val">${esc(cur)}</span></button>`;
+    <button class="mob-row" onclick="mobPick('think')"><span class="mob-row-ic">${_MOB_BRAIN_SVG}</span><span class="mob-row-txt">${t('mobThinking')}<small class="mob-row-sub">${esc(cur)}</small></span><span class="mob-row-val">${esc(cur)}</span></button>`;
+  _positionMobPop();
 }
 function mobPick(kind){
   if(kind === 'think'){ _renderMobPicker(); return; }
@@ -1024,18 +1062,21 @@ function mobPick(kind){
 }
 function _renderMobPicker(){
   const body = document.querySelector('#mob-sheet-body'); if(!body) return;
-  const active = thinkMode ? thinkEffort : 'none';
-  const rows = [{effort:'none', name:t('thinkNone'), hint:''}].concat(
-    THINK_LEVELS.map(l => ({effort:l.effort, name:_levelName(l.effort), hint:(l.hint||{})[lang] || ''})));
-  body.innerHTML = `<div class="mob-picker-head"><button class="mob-back" onclick="_renderMobActions()" aria-label="${t('cancel')}">${_MOB_BACK_SVG}</button><span>${t('thinkEffortTitle')}</span></div>`
-    + rows.map(o => `<button class="mob-row${o.effort === active ? ' on' : ''}" onclick="mobSetThink('${o.effort}')">
-        <span class="mob-row-txt"><b>${esc(o.name)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</span>
-        ${o.effort === active ? _MOB_CHECK_SVG : ''}</button>`).join('');
+  body.innerHTML = `<div class="mob-picker-head"><button class="mob-back" onclick="mobPickerBack()" aria-label="${t('cancel')}">${_MOB_BACK_SVG}</button><span>${t('thinkEffortTitle')}</span></div>
+    <div id="mob-picker-host"></div>`;
+  const pop = document.getElementById('think-popover');
+  const host = document.getElementById('mob-picker-host');
+  if(pop && host){
+    pop.classList.add('in-sheet');
+    pop.classList.remove('hidden');
+    host.appendChild(pop);
+    _syncPopover();
+    _positionMobPop();
+  }
 }
-function mobSetThink(effort){
-  if(effort === 'none'){ if(thinkMode) toggleThink(); }
-  else { setThinkEffort(effort); }
-  closeMobSheet();
+function mobPickerBack(){
+  _restoreThinkPopover();
+  _renderMobActions();
 }
 
 // ── Image Upload ─────────────────────────────────────────────────────────────
