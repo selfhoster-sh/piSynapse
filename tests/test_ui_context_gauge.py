@@ -33,6 +33,15 @@ def test_gauge_markup_and_logic():
     assert "sum.innerHTML = ''" in js
 
 
+def test_heads_up_banner_logic():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _renderCtxBanner(pct)" in js
+    assert "pct >= 70 && !_ctxBannerDismissed[currentSid]" in js
+    assert "if(pct < 60) delete _ctxBannerDismissed[currentSid]" in js
+    for shell in ("web.html", "app.html"):
+        assert 'id="ctx-banner"' in (ROOT / "static" / shell).read_text(encoding="utf-8")
+
+
 def test_ring_and_levels_styled():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#ctx-chip[data-level=\"crit\"],#ctx-chip[data-level=\"over\"]{color:var(--md-sys-color-error)}" in css

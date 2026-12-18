@@ -108,6 +108,12 @@
     <button id="scroll-bottom-btn" class="hidden" onclick="scrollToBottom()" aria-label="En son mesaja in">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
     </button>
+  <div id="ctx-banner" class="hidden" role="status" aria-live="polite">
+    <span id="ctx-banner-text"></span>
+    <button class="ctx-banner-close" onclick="dismissCtxBanner()" aria-label="Kapat">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
   <div id="ctx-row">
     <button id="ctx-chip" class="hidden" onclick="toggleCtxPopover(event)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">

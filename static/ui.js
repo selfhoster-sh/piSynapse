@@ -13,6 +13,7 @@ const STRINGS = {
     mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
+    ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajları özetlemeyi düşünebilirsin.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Göndermeden önce özetlemeni öneririz.',
     ctxNoSummary:'Henüz özet yok', ctxFolded:'%s mesaj özetlendi', ctxShowSummary:'Özeti göster', ctxHideSummary:'Özeti gizle',
     renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
@@ -113,6 +114,7 @@ const STRINGS = {
     mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
+    ctxWarnMsg:'Context is filling up (%s). Consider summarizing older messages.', ctxCritMsg:'Context is almost full (%s). Consider summarizing before sending more.',
     ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
@@ -860,6 +862,7 @@ document.addEventListener('keydown', ev => {
 // prompt_eval_count) plus the context budget sent with it. Nothing is
 // estimated and no message content ever reaches these surfaces.
 const _ctxInfo = {};       // session_id -> {used, ctx, reserve}
+const _ctxBannerDismissed = {}; // session_id -> 1 once the heads-up was closed
 let _ctxSummaryOpen = false;
 function _fmtK(n){
   if(n >= 1000) return (n/1000).toFixed(1).replace('.', lang==='tr' ? ',' : '.') + 'k';
@@ -888,7 +891,24 @@ function _renderCtxChip(){
   if(lab) lab.textContent = t('ctxChip').replace('%s', pct);
   const fill = document.getElementById('ctx-fill');
   if(fill) fill.setAttribute('stroke-dashoffset', String((50.27 * (1 - pct/100)).toFixed(2)));
+  _renderCtxBanner(pct);
   if(_ctxPopoverOpen()) _fillCtxPopover(info, pct, usable);
+}
+// Heads-up banner: one per threshold crossing; a drop below 60% re-arms it.
+function _renderCtxBanner(pct){
+  const banner = document.getElementById('ctx-banner');
+  if(!banner) return;
+  if(pct < 60) delete _ctxBannerDismissed[currentSid];
+  const show = pct >= 70 && !_ctxBannerDismissed[currentSid];
+  banner.classList.toggle('hidden', !show);
+  if(!show) return;
+  banner.dataset.level = _ctxLevel(pct);
+  const txt = document.getElementById('ctx-banner-text');
+  if(txt) txt.textContent = (pct >= 75 ? t('ctxCritMsg') : t('ctxWarnMsg')).replace('%s', '%' + pct);
+}
+function dismissCtxBanner(){
+  if(currentSid) _ctxBannerDismissed[currentSid] = 1;
+  document.getElementById('ctx-banner')?.classList.add('hidden');
 }
 function _ctxPopoverOpen(){ const p=document.getElementById('ctx-popover'); return !!p && !p.classList.contains('hidden'); }
 function _fillCtxPopover(info, pct, usable){

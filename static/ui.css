@@ -694,6 +694,18 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .mob-back:hover{background:var(--md-state-hover-color)}
 
 /* ── Context gauge chip + popover ────────────────────────────────────────── */
+#ctx-banner{width:100%;max-width:800px;margin:0 auto 6px;display:flex;align-items:center;gap:10px;
+  padding:9px 10px 9px 14px;border-radius:var(--md-shape-lg);pointer-events:auto;
+  background:var(--md-sys-color-surface-container-high);color:var(--md-sys-color-on-surface);
+  font-size:var(--md-typescale-label-m-size);line-height:1.4;
+  animation:msgSlideIn var(--md-motion-fast) var(--md-motion-easing-emphasized)}
+#ctx-banner.hidden{display:none}
+#ctx-banner[data-level="warn"]{border-left:3px solid var(--md-sys-color-tertiary)}
+#ctx-banner[data-level="crit"],#ctx-banner[data-level="over"]{border-left:3px solid var(--md-sys-color-error)}
+#ctx-banner-text{flex:1;min-width:0}
+.ctx-banner-close{flex-shrink:0;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;
+  background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant);cursor:pointer}
+.ctx-banner-close:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}
 #ctx-row{width:100%;max-width:800px;display:flex;justify-content:flex-end;position:relative;
   margin:0 auto 4px;pointer-events:none}
 #ctx-chip{pointer-events:auto;display:flex;align-items:center;gap:7px;padding:4px 9px;min-height:32px;
