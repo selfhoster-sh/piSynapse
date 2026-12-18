@@ -7,7 +7,7 @@ const STRINGS = {
   tr:{
     newChat:'Yeni sohbet', chats:'Sohbetler', mem:'Hafıza', memTitle:'Hafıza',
     ph:'Bir şey sor…',
-    welcomeTitle:'piSynapse', welcomeSub:'Özel. Yerel. Senin.\nTüm veriler Pi\'nde kalır.',
+    welcomeTitle:'piSynapse', welcomeSub:'Kendi sunucun. Senin verilerin.',
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
     renameTitle:'Sohbeti yeniden adlandır',
@@ -105,7 +105,7 @@ const STRINGS = {
   en:{
     newChat:'New chat', chats:'Chats', mem:'Memory', memTitle:'Memory',
     ph:'Ask something…',
-    welcomeTitle:'piSynapse', welcomeSub:'Private. Local. Yours.\nAll data stays on your Pi.',
+    welcomeTitle:'piSynapse', welcomeSub:'Your own server. Your data.',
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
     renameTitle:'Rename chat',
@@ -1322,10 +1322,10 @@ const _NATIVE = (()=>{ try{ if('PiSynapse' in window) return window.PiSynapse; i
 // Browser (MASTER) view overrides: the web root is the server console, so the
 // onboarding/welcome copy must describe the server, not the phone.
 if(!_NATIVE){
-  STRINGS.tr.welcomeSub = 'Kendi sunucun. Senin verilerin.\nTüm veriler Pi\'nde kalır.';
+  STRINGS.tr.welcomeSub = 'Kendi sunucun. Senin verilerin.';
   STRINGS.tr.obS1S = 'piSynapse kendi sunucunda çalışır — sohbetlerin, hafızan ve takvimin Pi\'nde kalır.';
   STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullan — geri bildirimin asistanı herkes için iyileştirir.';
-  STRINGS.en.welcomeSub = 'Own server. Your data.\nEverything stays on your Pi.';
+  STRINGS.en.welcomeSub = 'Your own server. Your data.';
   STRINGS.en.obS1S = 'piSynapse runs on your own server — chats, memory and calendar stay on your Pi.';
   STRINGS.en.obTip4 = 'Use 👍/👎 on wrong answers — your feedback improves the assistant for everyone.';
   const _s6 = STRINGS.tr.obS6S;
@@ -3063,7 +3063,7 @@ function showWelcome(){
   const [a,b] = shuffleChips(list);
   const row1 = mk(a) + mk(a);
   const row2 = mk(b) + mk(b);
-  document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">  <g class="outer-wrap"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect></g><g class="inner-wrap"><rect x="9" y="9" width="6" height="6"></rect></g></svg></div><div class="w-title">${t('welcomeTitle')}</div><div class="w-sub">${t('welcomeSub').replace(/\n/g,'<br>')}</div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
+  document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">  <g class="outer-wrap"><rect x="12.2" y="2.6" width="9.2" height="9.2" rx="2.7"></rect></g>  <path d="M11.6 12.4 L7.2 16.8" stroke-dasharray="1.7 2.8"></path>  <g class="inner-wrap"><circle cx="5.8" cy="18.2" r="3.1"></circle></g>  <circle cx="3.6" cy="6.8" r=".9" fill="currentColor" stroke="none"></circle>  <circle cx="18.6" cy="19.6" r=".9" fill="currentColor" stroke="none"></circle></svg></div><div class="w-title">${t('welcomeTitle')}</div><div class="w-sub">${t('welcomeSub').replace(/\n/g,'<br>')}</div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
   initWelcomeMarquee();
   const welcomeEl = document.querySelector('.welcome');
   if(welcomeEl) welcomeEl.classList.add('welcome-anim');

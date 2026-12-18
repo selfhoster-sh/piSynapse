@@ -573,12 +573,14 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 
 .welcome{flex:1;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:16px;padding:40px 24px;text-align:center}
-/* Empty state: BIG tonal icon + short copy. Tonal container (no shadow):
-   the icon plate is a primary-container rounded square. */
-.w-icon{position:relative;width:72px;height:72px;background:var(--md-sys-color-primary-container);border:none;
+/* Empty state: BIG mono glyph + short copy (no plate). The glyph is the
+   synapse motif in the theme color; a soft radial halo gives it presence. */
+.w-icon{position:relative;width:72px;height:72px;background:none;border:none;
   border-radius:var(--md-shape-3xl);display:flex;align-items:center;justify-content:center;
-  color:var(--md-sys-color-on-primary-container)}
-.w-icon svg{width:34px;height:34px}
+  color:var(--md-sys-color-primary)}
+.w-icon::before{content:'';position:absolute;inset:-20px;border-radius:50%;pointer-events:none;z-index:-1;
+  background:radial-gradient(closest-side, color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent), transparent 72%)}
+.w-icon svg{width:46px;height:46px}
 .w-title{font-size:var(--md-typescale-headline-s-size);line-height:var(--md-typescale-headline-s-lh);font-weight:var(--md-typescale-weight-emphasized);color:var(--md-sys-color-on-surface);letter-spacing:-.5px}
 .w-sub{font-size:var(--md-typescale-body-m-size);line-height:var(--md-typescale-body-m-lh);color:var(--md-sys-color-on-surface-variant);max-width:300px}
 /* ── Custom select (styled dropdown) ───────────────────────────────────── */
@@ -1191,6 +1193,7 @@ body.glass-mode #aurora{display:block}
   background:radial-gradient(closest-side,var(--glow),transparent 66%);
   animation:lavaB 23s ease-in-out infinite alternate}
 body.glass-mode:not(.generating) .ab{opacity:.15;animation-play-state:paused}
+body.glass-mode:has(.welcome):not(.generating) .ab{opacity:.05;animation-play-state:running}
 body.generating.glass-mode .ab{opacity:1;animation-play-state:running}
 @keyframes lavaA{
   0%{transform:translate3d(0,0,0) scale(1)}
@@ -1219,7 +1222,6 @@ body.glass-mode .settings-appearance,
 body.glass-mode .msg-group.user .bubble,
 body.glass-mode .mem-card,
 body.glass-mode .code-wrapper,
-body.glass-mode .w-icon,
 body.glass-mode .preview-item,
 body.glass-mode #toast{
   background-image:var(--glass-sheen);
@@ -1230,7 +1232,6 @@ body.glass-mode #toast{
    as glass plates instead of tinted plastic. Static box-shadow only. */
 body.glass-mode #sidebar,
 body.glass-mode #topbar,
-body.glass-mode .w-icon,
 body.glass-mode .preview-item,
 body.glass-mode #toast{
   box-shadow:inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft);
@@ -1424,7 +1425,6 @@ body.glass-mode ::selection{background:color-mix(in srgb, var(--accent) 35%, tra
   body.glass-mode .msg-group.user .bubble,
   body.glass-mode .mem-card,
   body.glass-mode .code-wrapper,
-  body.glass-mode .w-icon,
   body.glass-mode .preview-item,
   body.glass-mode #toast,
   body.glass-mode #ticker,
