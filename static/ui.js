@@ -3401,6 +3401,8 @@ async function openSettings(){
       </select>
     </div>`;
   document.getElementById('lbl-theme-select').textContent = t('accentLabel');
+  const langLabel = document.getElementById('lbl-lang-select');
+  if(langLabel) langLabel.textContent = t('langLabel');
   if(document.getElementById('lbl-font-label')) document.getElementById('lbl-font-label').textContent = t('fontLabel');
   const fontSelect = document.getElementById('font-select');
   if(fontSelect){ fontSelect.value = fontMode; }
