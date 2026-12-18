@@ -165,11 +165,11 @@ button,input,select,textarea{font-family:inherit}
 
 /* ── Sidebar ──────────────────────────────────────────────────────────────── */
 #sidebar{width:264px;min-width:264px;height:100%;background:var(--md-sys-color-surface-container-low);
-  border-right:1px solid var(--md-sys-color-outline-variant);display:flex;flex-direction:column;
+  display:flex;flex-direction:column;
   position:fixed;left:0;top:0;z-index:60;
   padding-top:env(safe-area-inset-top,0px);box-sizing:border-box;
   transition:transform var(--md-motion-default) var(--md-motion-easing-emphasized);will-change:transform}
-.sb-head{padding:18px 16px 14px;border-bottom:1px solid var(--md-sys-color-outline-variant)}
+.sb-head{padding:18px 16px 14px}
 .sb-top-controls{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .sb-brand-text{font-size:var(--md-typescale-title-s-size);font-weight:var(--md-typescale-weight-emphasized);letter-spacing:1.2px;color:var(--md-sys-color-on-surface);text-transform:uppercase}
 .logo-controls{display:flex;align-items:center;gap:4px}
@@ -297,12 +297,8 @@ button,input,select,textarea{font-family:inherit}
   flex:1;overflow-y:auto;animation:fadeIn .2s ease}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 
-.sb-footer{border-top:1px solid var(--md-sys-color-outline-variant);padding:10px 10px 16px;
+.sb-footer{padding:10px 10px 16px;
   display:flex;flex-direction:column;gap:6px}
-/* Normal (non-glass) mode: keep the memory button visually split from the
-   chat list with a clearly legible hairline instead of the near-invisible
-   border tone */
-body:not(.glass-mode) .sb-footer{border-top-color:color-mix(in srgb,var(--md-sys-color-on-surface) 9%,transparent)}
 .mem-btn,.settings-btn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;
   background:none;border:none;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-typescale-body-m-size);cursor:pointer;
   border-radius:var(--md-shape-full);transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard);font-family:inherit;font-weight:var(--md-typescale-weight-medium)}@media (hover:hover){
@@ -326,7 +322,7 @@ body:not(.glass-mode) .sb-footer{border-top-color:color-mix(in srgb,var(--md-sys
 
 #topbar{height:calc(56px + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);padding-right:20px;padding-left:20px;
   padding-bottom:0;display:flex;align-items:center;justify-content:space-between;
-  border-bottom:1px solid var(--md-sys-color-outline-variant);flex-shrink:0;
+  flex-shrink:0;
   background:color-mix(in srgb,var(--md-sys-color-surface-container-low) 92%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none;
   position:absolute;top:0;width:100%;z-index:20;box-sizing:border-box}
 
@@ -653,11 +649,11 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   background:rgba(0,0,0,.7);border:none;border-radius:50%;color:#fff;cursor:pointer;
   display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1}
 #input-container{width:100%;max-width:800px;display:flex;align-items:flex-end;gap:8px;
-  background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline);border-radius:var(--md-shape-2xl);
+  background:var(--md-sys-color-surface-container-high);border:none;border-radius:var(--md-shape-2xl);
   padding:10px 14px;pointer-events:auto;
   transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard);margin-bottom:env(safe-area-inset-bottom,0px)}
-/* M3 focused field: primary border, soft primary ring — no elevation change */
-#input-container:focus-within{border-color:var(--md-sys-color-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
+/* Focused field: soft primary ring only (no border hairline). */
+#input-container:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .input-left,.input-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
 
 .inline-think-btn{background:none;border:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer;
@@ -1242,7 +1238,7 @@ body.glass-mode #toast{
   box-shadow:inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft);
 }
 body.glass-mode #sidebar{background-color:var(--surface)}
-body.glass-mode #topbar{background-color:color-mix(in srgb, var(--accent) 7%, rgba(12,12,18,.38));border-bottom-color:var(--border)}
+body.glass-mode #topbar{background-color:color-mix(in srgb, var(--accent) 7%, rgba(12,12,18,.38))}
 body.glass-mode .modal-box,
 body.glass-mode .settings-box,
 body.glass-mode #input-container{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft), inset 0 -1px 0 rgba(255,255,255,.05)}
