@@ -4,6 +4,7 @@ tests. Preview lookups (notes/tasks/calendar) were uncovered.
 """
 import asyncio
 import json
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -114,17 +115,24 @@ def test_confirm_complete_task_with_preview(monkeypatch):
     assert action["preview"] == "Faturayı öde"
 
 
-def test_confirm_update_calendar_event_with_preview(monkeypatch):
-    import calendar_ops
+def test_confirm_update_calendar_event_with_preview(tmp_path, monkeypatch):
+    import db as dbmod
+    import local_calendar
 
-    monkeypatch.setattr(calendar_ops, "find_events_by_summary",
-                        lambda summary, days_back=30, days_ahead=90: [
-                            {"summary": "Toplantı", "start": _DT}])
-    events = asyncio.run(_drain(
-        [[_tc("update_calendar_event", '{"summary": "Toplantı", "new_summary": "X"}'),
-          _fin("tool_calls"), "data: [DONE]"]],
-        "update_calendar_event", "calendar",
-    ))
+    monkeypatch.setattr(dbmod, "DB_PATH", str(tmp_path / "confirm.db"))
+    asyncio.run(dbmod.close_db())
+    asyncio.run(dbmod.init_db())
+    try:
+        start = (datetime.now() + timedelta(hours=1)).replace(second=0, microsecond=0)
+        asyncio.run(local_calendar.create_event(
+            "Toplantı", start.isoformat(timespec="minutes"), user_id="t"))
+        events = asyncio.run(_drain(
+            [[_tc("update_calendar_event", '{"summary": "Toplantı", "new_summary": "X"}'),
+              _fin("tool_calls"), "data: [DONE]"]],
+            "update_calendar_event", "calendar",
+        ))
+    finally:
+        asyncio.run(dbmod.close_db())
     action = _confirm_event(events)
     assert action["tool"] == "update_calendar_event"
     assert "Toplantı" in action["preview"]
@@ -140,9 +148,3 @@ def test_confirm_missing_params_returns_error(monkeypatch):
     assert "to" in tokens.lower() or "recipient" in tokens.lower() or tokens
     assert any(e.get("done") for e in events)
     assert _confirm_event(events) is None
-
-
-# Determinism rule (2026-11-16): no absolute date literals in test code.
-from datetime import datetime, timedelta, timezone
-
-_DT = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d") + " 10:00"

@@ -1,14 +1,15 @@
-"""Week-2: the calendar widget must read the CALLER's Nextcloud.
+"""Calendar widget user scoping (local-first store).
 
-`/widget/calendar` never bound the NC context: the credential gate
-answered "deny" for every widget call and the widget was permanently
-empty — the second caller to forget the binder (dispatcher was the
-first), which is why the binder now lives in ONE place
-(`utils.bind_nc_context`) and both paths share it.
+`/widget/calendar` used to read the CALLER's Nextcloud through
+`bind_nc_context`; it now reads the caller's rows from the local calendar
+store. `utils.bind_nc_context` survives as the ONE binder for the remaining
+Nextcloud-backed tools (the dispatcher), so its unit contract is still
+covered here.
 """
 import asyncio
 import os
 import re
+from datetime import date, datetime, time
 
 import pytest
 from fastapi import FastAPI
@@ -17,8 +18,6 @@ from fastapi.testclient import TestClient
 import main as mainmod
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-
-ALICE_CREDS = {"url": "https://cloud-a.example", "user": "alice", "password": "s3cret"}
 
 
 @pytest.fixture
@@ -32,29 +31,10 @@ def widget_app(tmp_path, monkeypatch):
     admin, admin_key = asyncio.run(dbmod.create_user("patron", is_admin=True))
     carol, carol_key = asyncio.run(dbmod.create_user("carol"))
 
-    import utils
-
-    captured = {}
-
-    def _fake_list_events_today():
-        # Runs inside to_thread: the copied context carries the bound vars.
-        captured["creds"] = utils.NC_CREDS.get()
-        captured["shared_ok"] = utils.NC_SHARED_OK.get()
-        captured["key"] = utils.nc_cache_key()
-        return [{"title": "captured"}]
-
-    import calendar_ops
-
-    monkeypatch.setattr(calendar_ops, "list_events_today", _fake_list_events_today)
-
-    async def _creds(uid, provider):
-        return dict(ALICE_CREDS) if uid == alice["id"] else None
-
-    async def _get_user(uid):
-        return {"id": uid, "name": "x", "is_admin": uid == admin["id"]}
-
-    monkeypatch.setattr(dbmod, "get_credential", _creds)
-    monkeypatch.setattr(dbmod, "get_user", _get_user)
+    start = datetime.combine(date.today(), time(9, 0)).isoformat(timespec="minutes")
+    end = datetime.combine(date.today(), time(10, 0)).isoformat(timespec="minutes")
+    asyncio.run(dbmod.create_local_event(alice["id"], "Alice event", start, end))
+    asyncio.run(dbmod.create_local_event(carol["id"], "Carol event", start, end))
 
     app = FastAPI()
     app.middleware("http")(mainmod.trusted_host_middleware)
@@ -64,37 +44,32 @@ def widget_app(tmp_path, monkeypatch):
     app.include_router(widgets_router)
 
     client = TestClient(app, base_url="http://localhost")
-    yield {"client": client, "keys": {"alice": alice_key, "admin": admin_key, "carol": carol_key},
-           "captured": captured, "ids": {"alice": alice["id"], "admin": admin["id"]}}
+    yield {"client": client,
+           "keys": {"alice": alice_key, "admin": admin_key, "carol": carol_key}}
     asyncio.run(dbmod.close_db())
 
 
-def test_widget_binds_caller_personal_creds(widget_app):
+def _titles(response):
+    return [e["title"] for e in response.json()["events"]]
+
+
+def test_widget_returns_callers_events(widget_app):
     r = widget_app["client"].get("/widget/calendar", headers={"x-api-key": widget_app["keys"]["alice"]})
     assert r.status_code == 200
     assert r.json()["ok"] is True
-    cap = widget_app["captured"]
-    assert cap["creds"] == ALICE_CREDS
-    assert cap["shared_ok"] is False
-    assert cap["key"].startswith("u|https://cloud-a.example|alice")
+    assert _titles(r) == ["Alice event"]
 
 
-def test_widget_admin_without_creds_gets_shared_ok(widget_app):
-    r = widget_app["client"].get("/widget/calendar", headers={"x-api-key": widget_app["keys"]["admin"]})
-    assert r.status_code == 200
-    cap = widget_app["captured"]
-    assert cap["creds"] is None
-    assert cap["shared_ok"] is True  # admin → shared account allowed
-    assert cap["key"].startswith("s|")
-
-
-def test_widget_non_admin_without_creds_denied(widget_app):
+def test_widget_is_owner_scoped(widget_app):
     r = widget_app["client"].get("/widget/calendar", headers={"x-api-key": widget_app["keys"]["carol"]})
     assert r.status_code == 200
-    cap = widget_app["captured"]
-    assert cap["creds"] is None
-    assert cap["shared_ok"] is False  # non-admin: never the shared account
-    assert cap["key"] == "deny"
+    assert _titles(r) == ["Carol event"]
+
+
+def test_widget_without_events_is_empty(widget_app):
+    r = widget_app["client"].get("/widget/calendar", headers={"x-api-key": widget_app["keys"]["admin"]})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "events": []}
 
 
 def test_widget_requires_auth(widget_app):
@@ -111,7 +86,8 @@ def test_dispatcher_uses_shared_binder_no_inline_drift():
     assert not re.search(r"NC_SHARED_OK\.set\(", src)
 
     widgets_src = open(os.path.join(ROOT, "routers/widgets.py"), encoding="utf-8").read()
-    assert "bind_nc_context" in widgets_src
+    assert "local_calendar" in widgets_src
+    assert "calendar_ops" not in widgets_src
 
 
 def test_bind_nc_context_unit(monkeypatch):

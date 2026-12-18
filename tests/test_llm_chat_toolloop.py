@@ -30,7 +30,7 @@ def _tool_round(*calls):
 
 
 def _run(monkeypatch, responses, *, intent="action", tool_group="notes",
-         run_tool=None, validate=None, message="notlarımı listele"):
+         run_tool=None, validate=None, message="notlarımı listele", user_id=None):
     seq = list(responses)
     calls = []
 
@@ -55,7 +55,7 @@ def _run(monkeypatch, responses, *, intent="action", tool_group="notes",
 
     result = asyncio.run(llm_chat.chat_with_ollama(
         [{"role": "user", "content": message}],
-        intent=intent, tool_group=tool_group,
+        intent=intent, tool_group=tool_group, user_id=user_id,
     ))
     return result, calls
 
@@ -137,27 +137,28 @@ def test_confirm_invalid_params_returns_error(monkeypatch):
     assert result["pending_action"] is None
 
 
-def test_confirm_preview_for_update_calendar_event(monkeypatch):
-    import calendar_ops
+def test_confirm_preview_for_update_calendar_event(tmp_path, monkeypatch):
+    import db as dbmod
+    import local_calendar
 
-    async def _noop(*a, **k):
-        return []
-
-    monkeypatch.setattr(calendar_ops, "find_events_by_summary",
-                        lambda summary, days_back=30, days_ahead=90: [
-                            {"summary": "Toplantı", "start": _DT}])
-
-    result, _calls = _run(monkeypatch, [
-        _tool_round(_tc("update_calendar_event", '{"summary": "Toplantı", "new_summary": "X"}')),
-    ], tool_group="calendar", validate=lambda tool, params: None)
+    monkeypatch.setattr(dbmod, "DB_PATH", str(tmp_path / "toolloop.db"))
+    asyncio.run(dbmod.close_db())
+    asyncio.run(dbmod.init_db())
+    try:
+        start = (datetime.now() + timedelta(hours=1)).replace(second=0, microsecond=0)
+        asyncio.run(local_calendar.create_event(
+            "Toplantı", start.isoformat(timespec="minutes"), user_id="t"))
+        result, _calls = _run(monkeypatch, [
+            _tool_round(_tc("update_calendar_event", '{"summary": "Toplantı", "new_summary": "X"}')),
+        ], tool_group="calendar", validate=lambda tool, params: None, user_id="t")
+    finally:
+        asyncio.run(dbmod.close_db())
     assert result["pending_action"]["tool"] == "update_calendar_event"
     assert "Toplantı" in result["pending_action"].get("preview", "")
 
 
 # Determinism rule (2026-11-16): no absolute date literals in test code.
-from datetime import datetime, timedelta, timezone
-
-_DT = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d") + " 10:00"
+from datetime import datetime, timedelta
 
 
 @pytest.mark.parametrize("backend", ["litert", "ollama"])

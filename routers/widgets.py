@@ -2,7 +2,6 @@
 Sidebar weather and calendar widgets.
 """
 
-import asyncio
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
@@ -50,18 +49,12 @@ async def widget_weather(request: Request):
 @router.get("/widget/calendar")
 async def widget_calendar(request: Request):
     try:
-        # Bind the caller's NC context (same contract as the tool
-        # dispatcher): the widget reads the CALLER's Nextcloud. Without
-        # this the credential gate answered "deny" for every widget call
-        # and the calendar widget was permanently empty (week-2 bug).
-        # to_thread propagates the context, so the sync calendar reader
-        # below sees the bound vars.
+        # The widget reads the CALLER's local calendar store (owner-scoped),
+        # so it passes the authenticated user id straight through.
         from auth import current_user
-        from utils import bind_nc_context
+        from local_calendar import list_events_today
 
-        await bind_nc_context(current_user(request))
-        from calendar_ops import list_events_today
-        events = await asyncio.to_thread(list_events_today)
+        events = await list_events_today(current_user(request))
         return {"ok": True, "events": events}
     except HTTPException:
         raise  # auth failures must not masquerade as "Calendar unavailable"

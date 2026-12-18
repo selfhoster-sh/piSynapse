@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — UI wiring for the local calendar (widget, confirm previews, verification)
+
+- **Widget** (`routers/widgets.py`): `/widget/calendar` now awaits `local_calendar.list_events_today(current_user(request))` directly instead of binding the Nextcloud context and running `calendar_ops.list_events_today` in a thread. The response shape `{"ok": True, "events": [{"time","title","uid"}]}` is unchanged; failures still return `{"ok": False, "error": "Calendar unavailable", "events": []}` (auth 401 still propagates).
+- **Confirm previews** (`llm/chat.py`, `llm/stream.py`): the `update_calendar_event` preview awaits `local_calendar.find_events_by_summary(..., user_id=context.get("user_id"))`; no `to_thread` around the coroutine. The preview string (`'summary' at start; ...`) is unchanged.
+- **Verification** (`tool_verification.py`): calendar create/update/delete re-reads now use the owner-scoped local store (`list_events(30, user_id=...)`), threading the caller id into `_confirm_by_id`; `calendar_ops.py` stays untouched for the future sync phase.
+- **Tests**: widget tests seed events in a tmp DB and assert each caller sees only their own; preview tests seed an event and assert it appears in the confirm card; verification calendar mocks were retargeted to `local_calendar` with an owner-id assertion. Full suite: **1187 passed**.
+
 ## 2026-12-19 — Local-first calendar (phase 3): events table + RRULE expansion
 
 - **Why**: the calendar tools still went through the Nextcloud CalDAV client; phases 1 (notes) and 2 (tasks) already made our DB the primary store, so the calendar follows the same plan (docs/local-stores-caldav-sync.md).
@@ -31,7 +38,7 @@
 - **`local_calendar.py`**: async tool-facing layer mirroring `calendar_ops.py` (`create_event`, `list_events`, `list_events_today`, `find_events_by_summary`, `delete_event`, `update_event`, `find_free_slots`) with the same messages and semantics: numbered listings + raw items in the same order, multiple-match refusal, not-found errors, all-day end = next day, and the same free-slot math. Delete/update match base rows (a recurrence counts once) via uid prefix or summary substring.
 - **Dispatcher**: the calendar branch now imports `local_calendar` and awaits it directly (no `to_thread` on coroutines), passing `user_id` on every call. The chip CLARIFY guards, RRULE allowlist, list-number resolution (`_resolve_position`, `id_field="uid"`) and the 30s `wait_for` budget are unchanged.
 - **Packaging/tests**: `local_calendar` added to pyproject `py-modules`; new `tests/test_local_calendar.py` covers CRUD, owner isolation, weekly 3x/one-row expansion, summary search, free slots with a busy event, all-day blocking, ambiguity refusal and the dispatcher create→list→delete flow with user isolation. `tests/test_dispatcher.py` calendar mocks were retargeted to the local store (AsyncMock + `user_id` assertions). Full suite: 1186 passed.
-- **Remaining**: the sidebar widget and the update/delete confirmation preview still call `calendar_ops` directly; wiring them to the local store belongs with the phase-4 sync/UI work.
+- **Remaining**: ~~the sidebar widget and the update/delete confirmation preview still call `calendar_ops` directly; wiring them to the local store belongs with the phase-4 sync/UI work.~~ Done 2026-12-19: the widget, both confirmation previews and the calendar verification re-reads now use the local store (see the newer entry above).
 
 ## 2026-12-19 — UI: + menu everywhere, responsive drawer at 1024, Liquid Glass L2
 

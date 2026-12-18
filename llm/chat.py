@@ -558,8 +558,8 @@ async def chat_with_ollama(
             preview = None
             if tn == "update_calendar_event":
                 try:
-                    from calendar_ops import find_events_by_summary
-                    matches = await asyncio.to_thread(find_events_by_summary, params.get("summary", ""), days_back=30, days_ahead=90)
+                    from local_calendar import find_events_by_summary
+                    matches = await find_events_by_summary(params.get("summary", ""), days_back=30, days_ahead=90, user_id=context.get("user_id"))
                     if matches:
                         preview = "; ".join(f"'{m['summary']}' at {m['start']}" for m in matches)
                 except Exception as e:

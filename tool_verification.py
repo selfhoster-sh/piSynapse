@@ -26,7 +26,6 @@ the deletion).
 Never raises: any failure inside verification is logged and swallowed so it
 can never break or stall the tool-call loop.
 """
-import asyncio
 import logging
 
 from db import log_tool_call
@@ -137,7 +136,7 @@ async def _verify(
         return None
     try:
         if entity_id is not None and entity_id != "":
-            confirmed = await _confirm_by_id(tool_name, entity_id, params)
+            confirmed = await _confirm_by_id(tool_name, entity_id, params, user_id)
             return "verified" if confirmed else "verification_failed"
         matched = await _fallback_match(tool_name, params, user_id)
         return "verified_by_fallback" if matched else "unverified"
@@ -148,7 +147,8 @@ async def _verify(
         return "verification_error"
 
 
-async def _confirm_by_id(tool_name: str, entity_id: str | int, params: dict) -> bool:
+async def _confirm_by_id(tool_name: str, entity_id: str | int, params: dict,
+                         user_id: str | None = None) -> bool:
     """Re-read the mutated entity and match on ID.
 
     Returns True when the backend holds the state the tool claimed to produce:
@@ -178,15 +178,15 @@ async def _confirm_by_id(tool_name: str, entity_id: str | int, params: dict) -> 
         return not any(str(item.get("uid")) == str(entity_id) for item in items)
 
     if tool_name in ("create_calendar_event", "update_calendar_event"):
-        from calendar_ops import list_events
+        from local_calendar import list_events
 
-        _, items = await asyncio.to_thread(list_events, 30)
+        _, items = await list_events(30, user_id=user_id)
         return any(str(item.get("uid")) == str(entity_id) for item in items)
 
     if tool_name == "delete_calendar_event":
-        from calendar_ops import list_events
+        from local_calendar import list_events
 
-        _, items = await asyncio.to_thread(list_events, 30)
+        _, items = await list_events(30, user_id=user_id)
         return not any(str(item.get("uid")) == str(entity_id) for item in items)
 
     if tool_name == "save_memory":
@@ -241,21 +241,21 @@ async def _fallback_match(tool_name: str, params: dict, user_id: str | None = No
         return not any(str(item.get("uid")) == uid for item in items)
 
     if tool_name in ("create_calendar_event", "update_calendar_event"):
-        from calendar_ops import list_events
+        from local_calendar import list_events
 
         summary = (params.get("new_summary") or params.get("summary") or "").strip().lower()
         if not summary:
             return False
-        _, items = await asyncio.to_thread(list_events, 30)
+        _, items = await list_events(30, user_id=user_id)
         return any(item.get("summary", "").strip().lower() == summary for item in items)
 
     if tool_name == "delete_calendar_event":
-        from calendar_ops import list_events
+        from local_calendar import list_events
 
         summary = (params.get("summary") or "").strip().lower()
         if not summary:
             return False
-        _, items = await asyncio.to_thread(list_events, 30)
+        _, items = await list_events(30, user_id=user_id)
         return not any(item.get("summary", "").strip().lower() == summary for item in items)
 
     if tool_name == "save_memory":

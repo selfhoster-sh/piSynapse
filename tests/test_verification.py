@@ -72,31 +72,36 @@ class TestCreateTask:
 
 class TestCreateCalendarEvent:
     async def test_verified_by_uid(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-1", "summary": "Dentist"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-1", "summary": "Dentist"}]))):
             status = await _verify("create_calendar_event", {"summary": "Dentist", "start_time": _DT}, "OK", True, "ev-1")
         assert status == "verified"
 
     async def test_uid_miss_reports_failed(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "OTHER", "summary": "Dentist"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "OTHER", "summary": "Dentist"}]))):
             status = await _verify("create_calendar_event", {"summary": "Dentist", "start_time": _DT}, "OK", True, "ev-1")
         assert status == "verification_failed"
 
     async def test_duplicate_summary_discriminates_by_uid(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "A", "summary": "Meet"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "A", "summary": "Meet"}]))):
             status_a = await _verify("create_calendar_event", {"summary": "Meet", "start_time": _DT}, "OK", True, "A")
             status_b = await _verify("create_calendar_event", {"summary": "Meet", "start_time": _DT}, "OK", True, "B")
         assert status_a == "verified"
         assert status_b == "verification_failed"
 
     async def test_fallback_summary_match_when_uid_missing(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-1", "summary": "Dentist"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-1", "summary": "Dentist"}]))):
             status = await _verify("create_calendar_event", {"summary": "Dentist", "start_time": _DT}, "OK", True, None)
         assert status == "verified_by_fallback"
 
     async def test_fallback_miss_is_unverified(self):
-        with patch("calendar_ops.list_events", return_value=("No events.", [])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("No events.", []))):
             status = await _verify("create_calendar_event", {"summary": "Dentist", "start_time": _DT}, "OK", True, None)
         assert status == "unverified"
+
+    async def test_owner_id_is_passed_to_local_store(self):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", []))) as mock_list:
+            await _verify("create_calendar_event", {"summary": "Dentist"}, "OK", True, "ev-1", "alice")
+        mock_list.assert_awaited_once_with(30, user_id="alice")
 
 
 @pytest.fixture
@@ -235,29 +240,29 @@ class TestDeleteTask:
 
 class TestUpdateCalendarEvent:
     async def test_verified_by_uid(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-9", "summary": "Yeni"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-9", "summary": "Yeni"}]))):
             status = await _verify("update_calendar_event", {"summary": "Eski", "new_summary": "Yeni"}, "OK", True, "ev-9")
         assert status == "verified"
 
     async def test_uid_miss_reports_failed(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-1", "summary": "Eski"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-1", "summary": "Eski"}]))):
             status = await _verify("update_calendar_event", {"summary": "Eski", "new_summary": "Yeni"}, "OK", True, "ev-9")
         assert status == "verification_failed"
 
     async def test_fallback_new_summary_match(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-9", "summary": "Yeni"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-9", "summary": "Yeni"}]))):
             status = await _verify("update_calendar_event", {"summary": "Eski", "new_summary": "Yeni"}, "OK", True, "")
         assert status == "verified_by_fallback"
 
 
 class TestDeleteCalendarEvent:
     async def test_verified_by_absence(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-1", "summary": "Kalsın"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-1", "summary": "Kalsın"}]))):
             status = await _verify("delete_calendar_event", {"summary": "Silinecek"}, "OK", True, "ev-9")
         assert status == "verified"
 
     async def test_still_present_reports_failed(self):
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-9", "summary": "Silinecek"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-9", "summary": "Silinecek"}]))):
             status = await _verify("delete_calendar_event", {"summary": "Silinecek"}, "OK", True, "ev-9")
         assert status == "verification_failed"
 
@@ -274,14 +279,14 @@ class TestInvariantStatusNonNull:
     async def test_scope_success_with_id_is_non_null(self):
         with patch("nextcloud_tasks.list_tasks", new=AsyncMock(return_value=("", [{"uid": "t1", "summary": "Buy milk"}]))):
             assert await _verify("create_task", {"summary": "Buy milk"}, "OK", True, "t1") is not None
-        with patch("calendar_ops.list_events", return_value=("", [{"uid": "ev-1", "summary": "Dentist"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"uid": "ev-1", "summary": "Dentist"}]))):
             assert await _verify("create_calendar_event", {"summary": "Dentist"}, "OK", True, "ev-1") is not None
 
     async def test_scope_success_without_id_is_non_null(self):
         # No entity_id + success -> content fallback runs (match or miss) — never None.
         with patch("nextcloud_tasks.search_tasks", new=AsyncMock(return_value=("Nothing found.", []))):
             assert await _verify("create_task", {"summary": "Ghost"}, "OK", True, None) is not None
-        with patch("calendar_ops.list_events", return_value=("No events.", [])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("No events.", []))):
             assert await _verify("create_calendar_event", {"summary": "Ghost"}, "OK", True, None) is not None
 
     async def test_scope_success_backend_error_is_non_null(self):
@@ -309,7 +314,7 @@ class TestInvariantStatusNonNull:
         with patch("nextcloud_tasks.list_tasks", new=AsyncMock(return_value=("", []))):
             assert await _verify("complete_task", {"uid": "1"}, "OK", True, "t9") is not None
             assert await _verify("delete_task", {"uid": "1"}, "OK", True, "t9") is not None
-        with patch("calendar_ops.list_events", return_value=("", [])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", []))):
             assert await _verify("update_calendar_event", {"summary": "S"}, "OK", True, "ev-9") is not None
             assert await _verify("delete_calendar_event", {"summary": "S"}, "OK", True, "ev-9") is not None
 
@@ -442,9 +447,9 @@ class TestFallbackBranches:
             assert await self._fb("delete_task", {"uid": "t1"}) is False
 
     async def test_delete_calendar_event_fallback_checks_absence(self):
-        with patch("calendar_ops.list_events", return_value=("", [])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", []))):
             assert await self._fb("delete_calendar_event", {"summary": "Toplantı"}) is True
-        with patch("calendar_ops.list_events", return_value=("", [{"summary": "Toplantı"}])):
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("", [{"summary": "Toplantı"}]))):
             assert await self._fb("delete_calendar_event", {"summary": "Toplantı"}) is False
 
     async def test_create_note_fallback(self):

@@ -93,7 +93,7 @@ async def _resolve_position(session_id: str, ref, context_fn, id_field: str, use
 _SENSITIVE_PARAM_KEYS = ("password", "token", "secret", "credential", "authorization", "api_key")
 
 # iCalendar recurrence allowlist: FREQ + common modifiers only. The model
-# supplies the value part (calendar_ops prepends "RRULE:"); anything else —
+# supplies the value part (the calendar store keeps the raw RRULE text); anything else —
 # newlines (line injection), unknown properties — is rejected.
 _RRULE_RE = re.compile(
     r"^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)"
@@ -155,7 +155,7 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
     # Set explicitly on every entry so no stale value ever leaks across calls.
     # The shared account serves admins only — otherwise a credential-less
     # non-admin would silently read the admin's Nextcloud (invisibility hole).
-    # bind_nc_context is the ONE shared binder (widgets use it too).
+    # bind_nc_context is the ONE shared binder for Nextcloud-backed tools.
     from utils import bind_nc_context
 
     await bind_nc_context(context.get("user_id"))
