@@ -406,9 +406,8 @@ body.theme-black .msg-group.user .msg-meta .who{color:var(--md-sys-color-on-surf
 .msg-group.user .bubble{background:var(--md-sys-color-primary-container);
   color:var(--md-sys-color-on-primary-container);
   border-bottom-right-radius:var(--md-shape-sm)}
-.msg-group.assistant .bubble{background:var(--md-sys-color-surface-container-low);
+.msg-group.assistant .bubble{background:none;padding:0 4px;border-radius:0;
   color:var(--md-sys-color-on-surface);
-  border-bottom-left-radius:var(--md-shape-sm);
   max-width:100%;width:100%}
 
 /* Markdown, code, LaTeX */
@@ -793,7 +792,7 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
    steps up to outline strength and tonal containers gain real borders. */
 @media (prefers-contrast: more){
   :root{--md-sys-color-outline-variant:var(--md-sys-color-outline)}
-  .msg-group.user .bubble,.msg-group.assistant .bubble{outline:1px solid var(--md-sys-color-outline-variant);outline-offset:-1px}
+  .msg-group.user .bubble{outline:1px solid var(--md-sys-color-outline-variant);outline-offset:-1px}
   .code-wrapper,.table-wrapper,.group-picker,.think-box{border-color:var(--md-sys-color-outline)}
   .tool-status .bar-divider{background:var(--md-sys-color-outline)}
   button:focus-visible{outline-width:3px}
