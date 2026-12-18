@@ -22,6 +22,15 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-18 — UI branch (ui-material): Liquid Glass L1, auth flow fixes, single true-black scheme
+
+- Liquid Glass L1 (commit e6f31d4): glass-mode only — `--glass-rim` / `--glass-rim-soft` / `--glass-sheen` tokens, layered sheen + `blur(10px) saturate(180%) brightness(1.04)`, static inset specular rims on sidebar/topbar/composer/modals/bubbles/cards/toast. No new animations or blur passes; reduced-motion/contrast/effects-lite/mobile rules untouched.
+- Auth flow fixes (commit 92b7abb): onboarding register unexpected failures now toast `connErr` instead of `loginInvalidKey` (the misleading "Invalid key" came from a static file server returning 501 to POST /users/register); login overlay "Kaydol" now routes through the full onboarding register flow (password + one-time key ceremony) instead of a passwordless quick-register; password logins clear any stale stored `ps_api_key`. Pinned in `tests/test_ui_auth_flow.py`.
+- Light mode removed (commit 632dd39, user request): `body.theme-light` tokens, light glass overrides, theme-black light pins, the light mode button and `modeLight` strings are gone; stored `ps_mode=light` migrates to dark.
+- Single true-black scheme (commit 9cc5300, user request): dark and AMOLED were near-identical under glass mode (same translucent sidebar/topbar/bubbles; only body/composer differed), so the AMOLED true-black ramp became the only dark scheme and default. `body.amoled`, the mobile ramp lift, the mode segmented control and `modeLabel`/`modeDark`/`modeAmoled` strings are removed. `applyMode`/`applyAmoled` remain as no-op shims that strip legacy `theme-light`/`amoled` classes and `ps_mode`/`ps_amoled` keys. Pinned in `tests/test_ui_theme_schemes.py`.
+- Glass send-button contrast fix (commit 2c89157): on true black the glass send icon inherited `on-primary` (dark brown) over a dark translucent gradient — measured 1.64:1. Glass send button now uses `on-surface` ink; glass `.stop` keeps `on-error`. Contrast measured in Chromium for assistant text 16.0, user bubble 6.7, composer input 13.7, placeholder 9.1, send icon 6.9 (non-glass).
+- Verification: desktop 1440x900 + mobile 390x844, glass on/off screenshots in `~/ui-shots/scheme-*.png`; suite 1084 passed.
+
 ## 2026-12-15 — UI redesign branch (ui-material): motion + a11y closing pass (Step 6)
 
 - Motion audit: ZERO literal durations/easings remain in the non-glass CSS — every transition/animation consumes the tiered motion tokens (glass section exempt by design decision, identity preserved).
