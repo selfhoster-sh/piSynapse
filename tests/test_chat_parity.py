@@ -93,3 +93,28 @@ def test_chip_fast_path_skips_llm(monkeypatch):
     )
     assert calls == [] and sent == []
     assert "Notun içeriği" in result["reply"]
+
+# -- parse-recovery parity (stream path already handles both cases) --
+
+def test_non_stream_recovers_litert_server_parse_failure(monkeypatch):
+    parse_err = (
+        'INVALID_ARGUMENT: Failed to parse tool calls from code block: '
+        'call:save_memory{{"content": "Python sever"}}'
+    )
+    result, _, calls = _run_parity(
+        monkeypatch, [(None, None, parse_err), _resp("Kaydedildi.")],
+        "Python sever", intent="action",
+    )
+    assert len(calls) == 2, "recovered call must be executed, then a final round"
+    assert result["reply"] == "Kaydedildi."
+
+
+def test_non_stream_recovers_leaked_tool_call(monkeypatch):
+    leak = '<|tool_call|>call:save_memory{content:"Python sever"}<tool_call|>'
+    result, _, calls = _run_parity(
+        monkeypatch, [_resp(leak), _resp("Tamam.")],
+        "Python sever", intent="action", think=True,
+    )
+    assert len(calls) == 2, "leaked call must be executed, then a final round"
+    assert result["reply"] == "Tamam."
+

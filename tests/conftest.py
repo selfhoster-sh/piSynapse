@@ -14,6 +14,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # machine-specific .env. setdefault keeps a key present regardless so tests
 # never depend on the local .env. Respect an explicitly exported API_KEY.
 os.environ.setdefault("API_KEY", "test-key")
+# Same ambient-.env leak for ASSISTANT_USER: a machine .env with
+# ASSISTANT_USER=Salih changes config.DEFAULT_USER, so fallback-verification
+# tests that seed fixtures with "default" silently stop matching. Tests must
+# not depend on the host identity.
+os.environ.setdefault("ASSISTANT_USER", "default")
 
 
 @pytest.fixture(autouse=True)

@@ -76,7 +76,11 @@ test.describe('tool confirmation flow', () => {
 
     await page.click('.tool-status .fb-up');
 
-    await expect(page.locator('#toast')).toContainText('500');
+    // api() maps the 500 to a user-facing message (error-message pass). Read
+    // the shipped string so this assertion is locale/copy independent.
+    const errText = await page.evaluate(() => t('markConfirmErr'));
+    await expect(page.locator('#toast')).toContainText(errText);
+    await expect(page.locator('#toast')).toHaveClass(/err/);
     await expect(page.locator('.tool-status .fb-up.active')).toHaveCount(0);
     await expect(page.locator('.tool-status .fb-up')).toBeEnabled(); // retry possible
     expect(stubs.sentConfirmations).toHaveLength(1);

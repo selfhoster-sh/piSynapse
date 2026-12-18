@@ -84,3 +84,35 @@ def test_audited_write_paths_hold_the_lock(idb, violations, monkeypatch):
     assert violations["unlocked"] == [], (
         f"{len(violations['unlocked'])} commit(s) ran WITHOUT the write lock (D4 regression)"
     )
+
+def test_log_tool_call_commits_under_lock(idb, monkeypatch):
+    """_write_with_retry commits internally — the raw commit must be locked."""
+    real_write = dbmod._write_with_retry
+    seen = []
+
+    async def guarded(db, sql, params=()):
+        seen.append(dbmod._write_lock().locked())
+        return await real_write(db, sql, params)
+
+    monkeypatch.setattr(dbmod, "_write_with_retry", guarded)
+    aid = asyncio.run(dbmod.log_tool_call("list_notes", {}, True, user_id="u1"))
+    assert aid is not None
+    assert seen == [True], "tool audit commit ran without the write lock"
+
+
+def test_create_session_commits_under_lock(idb, monkeypatch):
+    import routers.chat as rc
+
+    monkeypatch.setattr(rc, "_uid", lambda request: "u1")
+    seen = []
+    real_commit = rc._commit_with_retry
+
+    async def guarded(db):
+        seen.append(dbmod._write_lock().locked())
+        return await real_commit(db)
+
+    monkeypatch.setattr(rc, "_commit_with_retry", guarded)
+    result = asyncio.run(rc.create_session(None, None))
+    assert result["ok"] is True
+    assert seen == [True], "session creation commit ran without the write lock"
+

@@ -31,7 +31,16 @@ const STRINGS = {
     settings:'Ayarlar', settingsTitle:'Ayarlar', settingsSaved:'Ayarlar kaydedildi',
      settingsRestart:'Bazı ayarlar sunucu yeniden başlatıldığında tam etkili olur.',
     settingsCancel:'İptal', settingsSave:'Kaydet', settingsSearch:'Ayarlarda ara…', settingsDirty:'Kaydedilmemiş değişiklikler', settingsNoResult:'Aramana uyan ayar yok.',
-    navAppearance:'Görünüm', navAccount:'Hesap', navAssistant:'Asistan', navModel:'Model', navChat:'Sohbet', navVoice:'Ses', navServer:'Sunucu', navAdmin:'Yönetici', readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
+    navAppearance:'Görünüm', navAccount:'Hesap', navAssistant:'Asistan', navModel:'Model', navChat:'Sohbet', navVoice:'Ses', navServer:'Sunucu', navAdmin:'Yönetici', navConnection:'Bağlantı', navAdvanced:'Gelişmiş',
+    psGlassDesc:'Panelleri buzlu cam görünümüne çevirir. Zayıf cihazlarda kapatmak daha akıcı olur.',
+    psServerAddress:'Sunucu adresi', psServerAddressDesc:'Bu sayfanın açıldığı adres. Değiştirmek için tarayıcı adresini kullan.',
+    psKeyLocalOnly:'Anahtar yalnızca bu cihazda saklanır; sunucuya gönderilmez.',
+    psFontSystem:'Sistem yazı tipi', psOn:'Açık', psOff:'Kapalı', psMoreInfo:'Ayrıntı',
+    psNothingHere:'Bu sayfada ayar yok.', psResultCount:'%s sonuç',
+    psUnsavedN:'%s kaydedilmemiş değişiklik', psLoadFailed:'Sunucu ayarları yüklenemedi.',
+    psRetry:'Tekrar dene', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
+    psUploadImage:'Görsel yükle', psVoiceInput:'Sesli giriş', psToggleMenu:'Menüyü aç/kapat', psServerStatus:'Sunucu bağlantısı',
+    readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
     modeLabel:'Tema', modeDark:'Koyu', modeLight:'Açık', modeAmoled:'AMOLED', accentLabel:'Vurgu rengi',
     adminReview:'İnceleme Kuyruğu', adminReviewDesc:'Kullanıcı geri bildirimlerinden gelen çelişkili yönlendirme önerileri. Onaylanan corpus’a girer, reddedilen bir daha otomatik eklenmez.',
     adminReviewEmpty:'Bekleyen öneri yok.', adminApprove:'Onayla', adminReject:'Reddet',
@@ -127,7 +136,16 @@ const STRINGS = {
     settings:'Settings', settingsTitle:'Settings', settingsSaved:'Settings saved',
     settingsRestart:'Some settings take full effect only after server restart.',
     settingsCancel:'Cancel', settingsSave:'Save', settingsSearch:'Search settings…', settingsDirty:'Unsaved changes', settingsNoResult:'No settings match your search.',
-    navAppearance:'Appearance', navAccount:'Account', navAssistant:'Assistant', navModel:'Model', navChat:'Chat', navVoice:'Voice', navServer:'Server', navAdmin:'Admin', readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
+    navAppearance:'Appearance', navAccount:'Account', navAssistant:'Assistant', navModel:'Model', navChat:'Chat', navVoice:'Voice', navServer:'Server', navAdmin:'Admin', navConnection:'Connection', navAdvanced:'Advanced',
+    psGlassDesc:'Frosted-glass panels. Turn it off on slower devices for smoother scrolling.',
+    psServerAddress:'Server address', psServerAddressDesc:'The address this page was opened from. Change the browser URL to point elsewhere.',
+    psKeyLocalOnly:'The key is stored on this device only — never sent to the server.',
+    psFontSystem:'System font', psOn:'On', psOff:'Off', psMoreInfo:'Details',
+    psNothingHere:'Nothing to configure on this page.', psResultCount:'%s results',
+    psUnsavedN:'%s unsaved change(s)', psLoadFailed:'Could not load server settings.',
+    psRetry:'Retry', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
+    psUploadImage:'Upload image', psVoiceInput:'Voice input', psToggleMenu:'Toggle menu', psServerStatus:'Server connection',
+    readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
     modeLabel:'Theme', modeDark:'Dark', modeLight:'Light', modeAmoled:'AMOLED', accentLabel:'Accent color',
     adminReview:'Review Queue', adminReviewDesc:'Contested routing suggestions from user feedback. Approved ones enter the corpus, rejected ones are never auto-added.',
     adminReviewEmpty:'No pending suggestions.', adminApprove:'Approve', adminReject:'Reject',
@@ -582,9 +600,7 @@ function applyTheme(name){
   document.body.classList.toggle('theme-red', name === 'red');
   document.body.classList.toggle('theme-black', name === 'black');
   localStorage.setItem('ps_theme', name);
-  document.querySelectorAll('.theme-swatch').forEach(el => {
-    el.classList.toggle('active', el.dataset.theme === name);
-  });
+  // The settings screen owns its own swatch state (settings.js → psSyncLocal).
 }
 
 function applyGlass(on){
@@ -612,9 +628,7 @@ function applyMode(m){
   amoled = mode === 'amoled';
   localStorage.setItem('ps_mode', mode);
   localStorage.setItem('ps_amoled', amoled ? '1' : '0');
-  document.querySelectorAll('.seg-btn[data-mode]').forEach(el => {
-    el.classList.toggle('active', el.dataset.mode === mode);
-  });
+  // Segmented control state is re-synced by settings.js after every change.
 }
 
 function applyFont(f){
@@ -623,14 +637,6 @@ function applyFont(f){
   localStorage.setItem('ps_font', f);
 }
 
-function renderThemeGrid(){
-  const grid = document.getElementById('theme-grid');
-  if(!grid) return;
-  grid.innerHTML = THEMES.map(th =>
-    `<div class="theme-swatch${theme===th.id?' active':''}" role="button" tabindex="0" data-theme="${th.id}"
-          style="color:${th.color}" onclick="applyTheme('${th.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();applyTheme('${th.id}')}" aria-label="${th.label[lang]||th.id}"></div>`
-  ).join('');
-}
 
 function applyLang(l){
   lang = l; document.documentElement.lang = l; localStorage.setItem('ps_lang', l);
@@ -661,6 +667,12 @@ function applyLang(l){
   const glassToggle = document.getElementById('glass-toggle');
   if(glassToggle){ glassToggle.checked = glass; }
 
+  // Declarative i18n: any element carrying data-i18n-* gets its text from
+  // STRINGS, so no user-visible string stays hardcoded in the HTML shell.
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+
   const searchInput = document.getElementById('sess-search');
   if(searchInput) searchInput.placeholder = t('searchPlaceholder');
   const searchToggle = document.getElementById('search-toggle');
@@ -679,7 +691,6 @@ function applyLang(l){
   const langSel = document.getElementById('lang-select');
   if(langSel) langSel.value = l;
 
-  renderThemeGrid();
 
   const sessList = document.getElementById('session-list');
   if(sessList && sessionList.length === 0){
@@ -691,14 +702,19 @@ function applyLang(l){
   if(!currentSid && document.querySelector('.welcome')) showWelcome();
 
   document.querySelectorAll('.copy-label').forEach(el => { el.textContent = t('copy'); });
-  if(!currentSid) document.getElementById('sess-title').textContent = 'piSynapse';
+  if(!currentSid){ document.getElementById('sess-title').textContent = 'piSynapse'; setDocTitle(''); }
 
   // Re-render cached widget items (weather condition label + icon) in the new language
   if(_cachedWeatherRaw !== null) rebuildTickerFromCache();
 
-  // If settings are open, redraw them in the new language immediately
+  // If settings are open, redraw them in the new language immediately.
+  // settings.js owns that screen now — it re-renders from the registry and
+  // restores unsaved edits, instead of re-fetching and losing them.
   const sm = document.getElementById('settings-modal');
-  if(sm && sm.classList.contains('open')) openSettings();
+  if(sm && sm.classList.contains('open')){
+    if(window.psSettingsRefresh) window.psSettingsRefresh();
+    else openSettings();
+  }
 }
 
 function _thinkBtn(){ return document.getElementById('inline-think-btn'); }
@@ -1886,6 +1902,14 @@ function reenterKey(){
   if(k){ setApiKey(k); loadSessions(); }
 }
 
+
+// Keep the browser tab in step with the open conversation — matters when
+// several piSynapse tabs are open.
+function setDocTitle(name){
+  const base = 'piSynapse';
+  document.title = name ? (name + ' — ' + base) : base;
+}
+
 function sessName(s){ return s.name || (t('chatPrefix')+' '+s.session_id.slice(-6)); }
 function generateRakeTitleJS(text){
   const clean=text.trim();
@@ -2008,7 +2032,7 @@ function patchSessionList(el, list){
 function newSid(){ return 'session_'+Date.now()+'_'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36); }
 function newChat(){
   currentSid=null; document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
-  document.getElementById('sess-title').textContent='piSynapse';
+  document.getElementById('sess-title').textContent='piSynapse'; setDocTitle('');
   clearMsgs(); closeSidebar();
   document.getElementById('msg-input').focus();
   document.getElementById('msg-input').style.height = 'auto';
@@ -2019,7 +2043,7 @@ async function loadSession(sid){
   currentSid=sid; clearMsgs(); closeSidebar();
   document.querySelectorAll('.sess-item').forEach(el=> el.classList.toggle('active', el.getAttribute('data-sid') === sid));
   const sess=sessionList.find(s=>s.session_id===sid);
-  document.getElementById('sess-title').textContent=sess ? sessName(sess) : sid;
+  document.getElementById('sess-title').textContent=sess ? sessName(sess) : sid; setDocTitle(sess ? sessName(sess) : '');
   try{
     const d=await api('GET','/chat/history?session_id='+encodeURIComponent(sid));
     const msgs=d.messages||[];
@@ -2127,7 +2151,7 @@ async function sendMsg(opts){
     const newSess={session_id:sid, name:rakeTitle, last_active:new Date().toISOString(), message_count:1};
     sessionList.unshift(newSess);
     renderSessions(sessionList, false); // silent: never replay the whole-list slide-in on an optimistic insert
-    document.getElementById('sess-title').textContent=rakeTitle;
+    document.getElementById('sess-title').textContent=rakeTitle; setDocTitle(rakeTitle);
   }
   _pendingStream = { sid };
   clearToolPills(); // fresh round: the CURRENT round's transient rows are dropped (settled rows persist)
@@ -3188,828 +3212,15 @@ function triggerDelMemory(id, content) { showConfirmModal({ tool: 'delete_memory
 // ── Settings Panel ──────────────────────────────────────────────────────────────
 let _settingsData = {};
 
-const SETTINGS_GROUPS = {
-  'General':    ['UI_LANGUAGE'],
-  'Model':      ['LLM_BACKEND','LLM_MODEL'],
-  'Generation': ['LLM_TEMPERATURE','LLM_NUM_CTX','LLM_MAX_OUTPUT_TOKENS'],
-  'Chat':       ['HISTORY_LIMIT','MEMORY_LIMIT','LLM_TITLE_ENRICHMENT'],
-  'Voice':      ['TTS_VOICE','TTS_ENGINE','STT_ENGINE','AUTO_SEND_ON_VOICE','AUTO_TTS_ON_VOICE'],
-  'Personal':   ['ASSISTANT_USER','MAIL_PROVIDER','DEFAULT_CITY'],
-};
-
-const ADVANCED_KEYS = new Set([
-  'LLM_TOP_P','LLM_TOP_K','LLM_KEEP_ALIVE','SUMMARY_BATCH_SIZE',
-  'MEMORY_SIMILARITY_THRESHOLD','CONVERSATION_RETENTION_DAYS',
-  'MEMORY_RETENTION_DAYS','INTENT_LLM_FALLBACK',
-]);
-
-const HIDDEN_KEYS = new Set(['LLM_REASONING_EFFORT']);
-
 const SECTION_LABELS = {
-  tr:{'Appearance':'Görünüm','General':'Genel','Generation':'Üretim','Model':'Model & Motor','Chat':'Sohbet','Voice':'Ses','Personal':'Kişisel','Other':'Diğer','Advanced':'Gelişmiş Ayarlar','Telefon':'Telefon','Sunucu':'Sunucu','Zeka':'Zeka','Üretim':'Üretim','Sohbet':'Sohbet','Hava':'Hava','Notlar':'Notlar','Ses':'Ses','Uygulama':'Uygulama','Senkron':'Senkron','Bağlantı':'Bağlantı','Kişisel':'Kişisel'},
-  en:{'Appearance':'Appearance','General':'General','Generation':'Generation','Model':'Model & Engine','Chat':'Chat','Voice':'Voice','Personal':'Personal','Other':'Other','Advanced':'Advanced Settings','Telefon':'Phone','Sunucu':'Server','Zeka':'Intelligence','Üretim':'Generation','Sohbet':'Chat','Hava':'Weather','Notlar':'Notes','Ses':'Voice','Uygulama':'App','Senkron':'Sync','Bağlantı':'Connection','Kişisel':'Personal'},
-};
-
-// Desktop chip rail order; 'Appearance' maps to the always-on UI settings row.
-const SETTING_CHIP_ORDER = ['Appearance','General','Model','Generation','Chat','Voice','Personal','Advanced'];
-
-function bindSettingsChips(){
-  // Superseded by the sidebar rail when the paged layout exists.
-  if(document.getElementById('settings-layout')) return;
-  // UI settings live OUTSIDE the fetch-driven form (they are always visible);
-  // chips simply link to every section, hidden entirely when little to jump to.
-  const wrap=document.getElementById('settings-chips');
-  const body=document.querySelector('.settings-body');
-  if(!wrap||!body) return;
-  wrap.innerHTML='';
-  const anchors=SETTING_CHIP_ORDER.map(key=>{
-    const el = key==='Appearance' ? document.getElementById('settings-appearance')
-      : document.querySelector('#settings-form [data-sec="'+key+'"]');
-    return el ? {key, el} : null;
-  }).filter(Boolean);
-  wrap.classList.toggle('min', anchors.length<2);
-  const chips=[];
-  const setActive=(b)=>{ chips.forEach(x=>x.classList.toggle('active',x===b)); };
-  for(const a of anchors){
-    const b=document.createElement('button');
-    b.className='set-chip'; b.type='button';
-    b.textContent = a.key==='Appearance' ? _sectionLabel('Appearance') : _sectionLabel(a.key);
-    b.onclick=()=>{
-      const br=body.getBoundingClientRect(), r=a.el.getBoundingClientRect();
-      body.scrollTop += r.top-br.top-10;
-      setActive(b);
-    };
-    chips.push(b); wrap.appendChild(b);
-  }
-  if(!anchors.length) return;
-  const measure=()=>anchors.forEach(a=>{ const br=body.getBoundingClientRect(); a.absY=a.el.getBoundingClientRect().top-br.top+body.scrollTop; });
-  measure();
-  window.addEventListener('resize',measure,{passive:true});
-  let ticking=false;
-  const tick=()=>{
-    ticking=false;
-    const st=body.scrollTop;
-    let cur=anchors[0];
-    for(let i=0;i<anchors.length;i++){ if(anchors[i].absY<=st+28) cur=anchors[i]; else break; }
-    chips.forEach((x,i)=>x.classList.toggle('active', i===anchors.indexOf(cur)));
-  };
-  body.addEventListener('scroll',()=>{ if(!ticking){ ticking=true; requestAnimationFrame(tick); } },{passive:true});
-  tick();
-}
-
-const SETTING_HINTS = {
-  LLM_TOP_P: {
-    tr:'Çıktının çeşitliliğini ayarlayan olasılık eşiği. Tekrarlayan/karmaşık çıktı görürsen düşür (örn. 0.7). Yüksek = daha çeşitli. Varsayılan: 0.85',
-    en:'Probability threshold for output diversity. Lower it (e.g. 0.7) if output repeats or garbles. Higher = more varied. Default: 0.85',
-  },
-  LLM_TOP_K: {
-    tr:'Her adımda değerlendirilen en iyi token sayısı. Küçük = daha odaklı, büyük = daha çeşitli. Varsayılan: 40',
-    en:'Number of best tokens considered at each step. Smaller = more focused, larger = more varied. Default: 40',
-  },
-  LLM_KEEP_ALIVE: {
-    tr:'Modelin bellekte ne kadar süre yüklü tutulacağı. RAM azsa düşür (örn. 1h); hızlı yanıt istersen artır (örn. 12h). Varsayılan: 4h',
-    en:'How long the model stays loaded in memory. Lower (e.g. 1h) if RAM is tight; raise (e.g. 12h) for faster replies. Default: 4h',
-  },
-  SUMMARY_BATCH_SIZE: {
-    tr:'Sohbet özetinin kaç mesajda bir yenileneceği. Küçük = daha güncel ama daha çok işlem; büyük = daha az güncel. Varsayılan: 5',
-    en:'How often (in messages) the conversation summary refreshes. Smaller = more up-to-date but more processing. Default: 5',
-  },
-  MEMORY_SIMILARITY_THRESHOLD: {
-    tr:'Bir hafıza kartının konuşmaya ne kadar benzeşmesi gerektiği. Yüksek = daha az ama isabetli eşleşme; düşük = daha çok ama gürültülü. Varsayılan: 0.68',
-    en:'How similar a memory card must be to be included. Higher = fewer, more relevant matches; lower = more, noisier. Default: 0.68',
-  },
-  CONVERSATION_RETENTION_DAYS: {
-    tr:'Sohbetlerin otomatik silinmeden önce saklanacağı gün sayısı. 0 = silme yok. Yalnızca otomatik temizlik istiyorsan değiştir. Varsayılan: 0',
-    en:'Days conversations are kept before auto-deletion. 0 = never delete. Only change for automatic cleanup. Default: 0',
-  },
-  MEMORY_RETENTION_DAYS: {
-    tr:'Hafıza kartlarının otomatik silinmeden önce saklanacağı gün sayısı. 0 = silme yok. Varsayılan: 0',
-    en:'Days memory cards are kept before auto-deletion. 0 = never delete. Default: 0',
-  },
-  INTENT_LLM_FALLBACK: {
-    tr:'Niyet tespitinde emin olunamayınca LLM\'e de danışılır. Daha isabetli ama bazı yanıtlar +15 sn gecikebilir. Varsayılan: Kapalı',
-    en:'Asks the LLM when intent detection is uncertain. More accurate but some replies may take +15s. Default: Off',
-  },
+  tr:{'Appearance':'Görünüm','Effects':'Efektler','General':'Genel','Generation':'Üretim','Model':'Model & Motor','Chat':'Sohbet','Voice':'Ses','Personal':'Kişisel','Other':'Diğer','Data':'Veri','Identity':'Kimlik','Connection':'Bağlantı','Nextcloud':'Nextcloud','Server':'Sunucu','Advanced':'Gelişmiş Ayarlar','Telefon':'Telefon','Sunucu':'Sunucu','Zeka':'Zeka','Üretim':'Üretim','Sohbet':'Sohbet','Hava':'Hava','Notlar':'Notlar','Ses':'Ses','Uygulama':'Uygulama','Senkron':'Senkron','Bağlantı':'Bağlantı','Kişisel':'Kişisel','Admin':'Yönetim'},
+  en:{'Appearance':'Appearance','Effects':'Effects','General':'General','Generation':'Generation','Model':'Model & Engine','Chat':'Chat','Voice':'Voice','Personal':'Personal','Other':'Other','Data':'Data','Identity':'Identity','Connection':'Connection','Nextcloud':'Nextcloud','Server':'Server','Advanced':'Advanced Settings','Telefon':'Phone','Sunucu':'Server','Zeka':'Intelligence','Üretim':'Generation','Sohbet':'Chat','Hava':'Weather','Notlar':'Notes','Ses':'Voice','Uygulama':'App','Senkron':'Sync','Bağlantı':'Connection','Kişisel':'Personal','Admin':'Admin'},
 };
 
 function _sectionLabel(s){ return (SECTION_LABELS[lang] || SECTION_LABELS.en)[s] || s; }
 function _settingHint(key){
   const h = SETTING_HINTS[key];
   return h ? (h[lang] || h.tr || h.en) : '';
-}
-
-function _settingLabel(entry) {
-  const lbl = entry.label || {};
-  return lbl[lang] || lbl.tr || lbl.en || '';
-}
-
-function _renderSetting(key, entry, advanced) {
-  const val = entry.value;
-  const type = entry.type;
-  // Native schema sends options as "a|b|c"; web server sends an array of
-  // {value,label}. Normalize both to {value,label}[] here.
-  let optsArr = entry.options;
-  if (typeof optsArr === 'string') {
-    optsArr = optsArr.split('|').filter(Boolean).map(o => ({value:o, label:{tr:o, en:o}}));
-  } else if (Array.isArray(optsArr)) {
-    optsArr = optsArr.map(o => typeof o === 'string' ? {value:o, label:{tr:o, en:o}} : o);
-  } else {
-    optsArr = [];
-  }
-  const label = _settingLabel(entry);
-  const dl = entry.desc || {};
-  const descText = dl[lang] || dl.tr || dl.en || '';
-  const descDiv = (!advanced && descText) ? `<div class="setting-desc">${esc(descText)}</div>` : '';
-  const infoBtn = advanced ? `<button class="info-btn" id="ib-${key}" onclick="toggleSettingInfo('${key}')" aria-label="?">\u24D8</button>` : '';
-  const hintDiv = advanced ? `<div class="setting-hint" id="hi-${key}" style="display:none">${esc(_settingHint(key))}</div>` : '';
-
-  if (type === 'select' && optsArr.length === 2 &&
-      optsArr.some(o => o.value === 'on') && optsArr.some(o => o.value === 'off')) {
-    const checked = val === 'on';
-    const row = advanced
-      ? `<div class="setting-label"><span class="label-wrap"><span>${esc(label || key)}</span>${infoBtn}</span><label class="switch"><input type="checkbox" id="si-${key}" ${checked ? 'checked' : ''} onchange="this.dataset.val=this.checked?'on':'off'"><span class="track"></span></label></div>`
-      : `<div class="setting-label"><span>${esc(label || key)}</span><label class="switch"><input type="checkbox" id="si-${key}" ${checked ? 'checked' : ''} onchange="this.dataset.val=this.checked?'on':'off'"><span class="track"></span></label></div>`;
-    return `<div class="setting-item${advanced ? ' advanced' : ''}">${row}${hintDiv}${descDiv}</div>`;
-  }
-
-  if (type === 'select' && optsArr.length) {
-    let opts = '';
-    for (const opt of optsArr) {
-      const olbl = _settingLabel(opt);
-      opts += `<option value="${esc(opt.value)}" ${opt.value === val ? 'selected' : ''}>${esc(olbl)}</option>`;
-    }
-    const row = advanced
-      ? `<div class="setting-label"><span class="label-wrap"><span>${esc(label || key)}</span>${infoBtn}</span></div>`
-      : `<div class="setting-label"><span>${esc(label || key)}</span></div>`;
-    return `<div class="setting-item${advanced ? ' advanced' : ''}">${row}<select class="setting-input" id="si-${key}">${opts}</select>${hintDiv}${descDiv}</div>`;
-  } else if (type === 'float' || type === 'int') {
-    const min = entry.min ?? 0;
-    const max = entry.max ?? 100;
-    const step = entry.step ?? 1;
-    const row = advanced
-      ? `<div class="setting-label"><span class="label-wrap"><span>${esc(label || key)}</span>${infoBtn}</span><span class="val-display" id="sv-${key}">${esc(val)}</span></div>`
-      : `<div class="setting-label"><span>${esc(label || key)}</span><span class="val-display" id="sv-${key}">${esc(val)}</span></div>`;
-    return `<div class="setting-item${advanced ? ' advanced' : ''}">${row}<input type="range" class="setting-input" id="si-${key}" min="${min}" max="${max}" step="${step}" value="${esc(val)}" oninput="document.getElementById('sv-${key}').textContent=this.value">${hintDiv}${descDiv}</div>`;
-  } else {
-    const row = advanced
-      ? `<div class="setting-label"><span class="label-wrap"><span>${esc(label || key)}</span>${infoBtn}</span></div>`
-      : `<div class="setting-label"><span>${esc(label || key)}</span></div>`;
-    return `<div class="setting-item${advanced ? ' advanced' : ''}">${row}<input type="text" class="setting-input" style="padding:8px 10px" id="si-${key}" value="${esc(val)}">${hintDiv}${descDiv}</div>`;
-  }
-}
-
-async function openSettings(){
-  document.getElementById('settings-modal').classList.add('open');
-  document.body.classList.add('settings-open');
-  const form = document.getElementById('settings-form');
-  form.innerHTML = `<div style="text-align:center;padding:12px;color:var(--text3)">${t('loading')}</div>`;
-  document.getElementById('settings-pane-server').innerHTML = '';
-  const notice = document.getElementById('settings-restart-notice');
-  notice.style.display = 'none';
-
-  // Sync appearance controls — these are UI-only (localStorage) and render
-  // WITHOUT waiting for the backend, so they survive offline / fetch errors.
-  document.querySelector('#settings-appearance').innerHTML = `
-    <div class="appearance-group">
-      <label id="lbl-mode-select"></label>
-      <div class="seg-row" id="mode-seg">
-        <button type="button" class="seg-btn" data-mode="dark" onclick="applyMode('dark')">${esc(t('modeDark'))}</button>
-        <button type="button" class="seg-btn" data-mode="light" onclick="applyMode('light')">${esc(t('modeLight'))}</button>
-        <button type="button" class="seg-btn" data-mode="amoled" onclick="applyMode('amoled')">${esc(t('modeAmoled'))}</button>
-      </div>
-    </div>
-    <div class="appearance-group">
-      <label id="lbl-theme-select"></label>
-      <div class="theme-grid" id="theme-grid"></div>
-    </div>
-    <div class="appearance-group">
-      <label id="lbl-lang-select"></label>
-      <select class="lang-select" id="lang-select" onchange="applyLang(this.value)">
-        <option value="tr">Türkçe</option>
-        <option value="en">English</option>
-      </select>
-    </div>
-    <div class="appearance-group">
-      <label id="lbl-glass-label"></label>
-      <div class="switch-wrap">
-        <label class="switch">
-          <input type="checkbox" id="glass-toggle" onchange="applyGlass(this.checked)">
-          <span class="track"></span>
-        </label>
-      </div>
-    </div>
-    <div class="appearance-group">
-      <label id="lbl-minimal-label"></label>
-      <div class="switch-wrap">
-        <label class="switch">
-          <input type="checkbox" id="minimal-toggle" onchange="applyMinimal(this.checked)">
-          <span class="track"></span>
-        </label>
-      </div>
-      <div class="minimal-desc" id="minimal-desc"></div>
-    </div>
-    <div class="appearance-group">
-      <label id="lbl-font-label"></label>
-      <select class="lang-select" id="font-select" onchange="applyFont(this.value)">
-        <option value="dmsans">DM Sans</option>
-        <option value="system">Sistem</option>
-      </select>
-    </div>`;
-  document.getElementById('lbl-mode-select').textContent = t('modeLabel');
-  document.querySelectorAll('#mode-seg .seg-btn').forEach(el => {
-    el.classList.toggle('active', el.dataset.mode === mode);
-  });
-  document.getElementById('lbl-theme-select').textContent = t('accentLabel');
-  if(document.getElementById('lbl-font-label')) document.getElementById('lbl-font-label').textContent = t('fontLabel');
-  const fontSelect = document.getElementById('font-select');
-  if(fontSelect){ fontSelect.value = fontMode; }
-  const glassLabel = document.getElementById('lbl-glass-label');
-  if(glassLabel) glassLabel.textContent = t('glassLabel');
-  const glassToggle = document.getElementById('glass-toggle');
-  if(glassToggle){ glassToggle.checked = glass; }
-  const minimalLabelEl = document.getElementById('lbl-minimal-label');
-  if(minimalLabelEl) minimalLabelEl.textContent = t('minimalLabel');
-  const minimalDescEl = document.getElementById('minimal-desc');
-  if(minimalDescEl) minimalDescEl.textContent = t('minimalDesc');
-  const minimalToggleEl = document.getElementById('minimal-toggle');
-  if(minimalToggleEl){ minimalToggleEl.checked = minimal; }
-  document.getElementById('lang-select').value = lang;
-  renderThemeGrid();
-
-  const tabsEl = document.getElementById('settings-tabs');
-  const phoneTab = document.getElementById('tab-phone');
-  const serverTab = document.getElementById('tab-server');
-  if(phoneTab) phoneTab.textContent = _sectionLabel('Telefon');
-  if(serverTab) serverTab.textContent = _sectionLabel('Sunucu');
-  const setTabActive = (tab)=>{
-    phoneTab.classList.toggle('active', tab==='phone');
-    serverTab.classList.toggle('active', tab==='server');
-    document.getElementById('settings-pane-phone').hidden = tab!=='phone';
-    document.getElementById('settings-pane-server').hidden = tab!=='server';
-  };
-  if(tabsEl) tabsEl.onclick = (e)=>{
-    const b = e.target.closest('.set-tab'); if(!b) return;
-    setTabActive(b.dataset.tab);
-  };
-
-  try {
-    _settingsData = await api('GET', '/config/settings');
-    const keySet = new Set(Object.keys(_settingsData));
-    let html = '';
-    const usedKeys = new Set();
-
-    const renderGroup = (title, keys, advanced, page) => {
-      const sectionKeys = keys.filter(k => keySet.has(k) && !HIDDEN_KEYS.has(k) &&
-        (advanced ? ADVANCED_KEYS.has(k) : !ADVANCED_KEYS.has(k)));
-      if (!sectionKeys.length) return '';
-      const items = sectionKeys.map(k => { usedKeys.add(k); return _renderSetting(k, _settingsData[k], advanced); }).join('');
-      if (advanced) {
-        return `<div class="settings-section settings-page" data-sec="Advanced" data-page="${page || ''}"><div class="settings-section-title adv-toggle" id="adv-toggle" onclick="toggleAdvanced()"><span class="adv-chev">▸</span><span id="lbl-advanced">${_sectionLabel('Advanced')}</span></div><div class="settings-section-inner adv-inner" id="advanced-inner" style="display:none">${items}</div></div>`;
-      }
-      return `<div class="settings-section settings-page" data-sec="${title}" data-page="${page || ''}"><div class="settings-section-title">${_sectionLabel(title)}</div><div class="settings-section-inner">${items}</div></div>`;
-    };
-
-    // SPLIT: native (this build) returns groups prefixed "Telefon ·" / "Sunucu ·".
-    // Web server returns legacy flat groups; detect which pane a key belongs to.
-    // Browser never shows the phone/server tabs regardless of schema.
-    const groupOf = (k)=> (_settingsData[k] && _settingsData[k].group) || '';
-    const isPhoneGroup = (g)=> g.indexOf('Telefon') === 0;
-    const isServerGroup = (g)=> g.indexOf('Sunucu') === 0;
-
-    const phoneKeys = _NATIVE ? Object.keys(_settingsData).filter(k => {
-      const g = groupOf(k);
-      if (isServerGroup(g)) return false;
-      if (isPhoneGroup(g)) return true;
-      return false; // unknown server-origin keys stay out unless explicitly assigned
-    }) : [];
-    const serverKeys = _NATIVE ? Object.keys(_settingsData).filter(k => isServerGroup(groupOf(k))) : [];
-
-    // Build distinct section groups by the group label for both panes.
-    const byGroup = (keys)=> {
-      const map = {};
-      for (const k of keys) {
-        let g = groupOf(k).replace(/^(Telefon|Sunucu) · /, '');
-        map[g] = map[g] || [];
-        map[g].push(k);
-      }
-      return map;
-    };
-
-    const renderFromGroups = (groups)=>{
-      let h = '';
-      for (const g in groups) {
-        const keys = groups[g];
-        const items = keys.filter(k => !usedKeys.has(k)).map(k => { usedKeys.add(k); return _renderSetting(k, _settingsData[k], false); }).join('');
-        if (!items) continue;
-        h += `<div class="settings-section" data-sec="${_sectionLabel(g)}"><div class="settings-section-title">${_sectionLabel(g)}</div><div class="settings-section-inner">${items}</div></div>`;
-      }
-      return h;
-    };
-
-    if (phoneKeys.length || serverKeys.length) {
-      // Native (Telefon/Sunucu) schema
-      html = renderFromGroups(byGroup(phoneKeys));
-      document.getElementById('settings-form').innerHTML = html;
-      const serverHtml = renderFromGroups(byGroup(serverKeys));
-      document.getElementById('settings-pane-server').innerHTML = serverHtml;
-      enhanceAllSelects();
-      if (tabsEl) tabsEl.hidden = !serverKeys.length;
-      setTabActive('phone');
-    } else {
-      // Paged web settings: one page per nav entry (sidebar), not a scroll wall.
-      tabsEl.hidden = true;
-      document.getElementById('settings-pane-server').hidden = true;
-      document.getElementById('settings-pane-phone').hidden = false;
-      const pageOf = (label)=> label === 'Personal' || label === 'Model' || label === 'Generation'
-        || label === 'Chat' ? 'assistant' : label === 'Voice' ? 'voice' : 'model';
-      for (const [sectionLabel, keys] of Object.entries(SETTINGS_GROUPS)) {
-        if(sectionLabel === 'General') continue; // language lives in Appearance
-        html += renderGroup(sectionLabel, keys, false, pageOf(sectionLabel));
-      }
-      html += renderGroup('Advanced', Object.keys(_settingsData), true, 'model');
-      const remaining = Object.keys(_settingsData).filter(k => !usedKeys.has(k) && !HIDDEN_KEYS.has(k) && !ADVANCED_KEYS.has(k));
-      if (remaining.length) {
-        const items = remaining.map(k => _renderSetting(k, _settingsData[k], false)).join('');
-        html += `<div class="settings-section settings-page" data-sec="${_sectionLabel('Other')}" data-page="model"><div class="settings-section-title">${_sectionLabel('Other')}</div><div class="settings-section-inner">${items}</div></div>`;
-      }
-      html += accountSectionHtml();
-      html += serverSectionHtml();
-      if(window._isAdmin !== false) html += adminSectionHtml();
-      form.innerHTML = html;
-      enhanceAllSelects();
-      _ensureSettingsLayout();
-      _buildSettingsNav();
-    }
-    bindSettingsChips();
-    _wireSettingsChrome();
-    loadAdminPanel(); // no-op for non-admins and when the box is absent
-  } catch {
-    form.innerHTML = `<div style="text-align:center;padding:12px;color:var(--danger)">${t('connErr')}</div>`;
-    bindSettingsChips();
-    _wireSettingsChrome();
-  }
-}
-
-function toggleAdvanced(){
-  const inner = document.getElementById('advanced-inner');
-  const toggle = document.getElementById('adv-toggle');
-  if(!inner) return;
-  const show = inner.style.display === 'none';
-  inner.style.display = show ? '' : 'none';
-  if(toggle) toggle.classList.toggle('open', show);
-}
-
-function toggleSettingInfo(key){
-  const hi = document.getElementById('hi-' + key);
-  if(!hi) return;
-  const show = hi.style.display === 'none';
-  hi.style.display = show ? '' : 'none';
-  const ib = document.getElementById('ib-' + key);
-  if(ib) ib.classList.toggle('on', show);
-}
-
-function serverSectionHtml(){
-  const origin = window.location.origin.startsWith('http') ? window.location.origin : '';
-  return `
-    <div class="settings-section settings-page" data-sec="Sunucu" data-page="server">
-      <div class="settings-section-title">${_sectionLabel('Sunucu')}</div>
-      <div class="settings-section-inner">
-        <div class="setting-item">
-          <div class="setting-label"><span>${esc(t('obConnectedServer').replace('%s', origin))}</span></div>
-          <div class="setting-desc">${esc(t('tourSpeed'))}</div>
-        </div>
-      </div>
-    </div>`;
-}
-
-function accountSectionHtml(){
-  const key = localStorage.getItem('ps_api_key') || '';
-  return `
-    <div class="settings-section settings-page" data-sec="Hesap" data-page="server">
-      <div class="settings-section-title">${esc(t('navAccount'))}</div>
-      <div class="settings-section-inner">
-        <div class="setting-item">
-          <div class="setting-label"><span>${esc(t('setApiKeyLabel'))}</span></div>
-          <div class="setting-desc">${esc(t('setApiKeyDesc'))}</div>
-          <input type="password" class="setting-input" style="padding:8px 10px" id="si-ps_api_key" maxlength="200" autocomplete="off" value="${esc(key)}" placeholder="${esc(t('setApiKeyPh'))}">
-        </div>
-        <div class="setting-item">
-          <div class="setting-label"><span>${esc(t('signedInAs'))}</span></div>
-          <div class="setting-desc" id="si-username">${esc(getUsername() || '—')}</div>
-          <div class="setting-desc" id="si-status" style="font-size:12px;color:var(--text3)"></div>
-          <button class="ob-btn ghost" style="font-size:12px;padding:7px 12px" onclick="logoutUser()">${esc(t('logout'))}</button>
-        </div>
-      </div>
-    </div>`;
-}
-
-function adminSectionHtml(){
-  return `
-    <div class="settings-section settings-page" data-sec="Admin" data-page="admin">
-      <div class="settings-section-title">${esc(t('navAdmin'))}</div>
-      <div class="settings-section-inner">
-        <div id="admin-review-box" style="display:none">
-          <div class="setting-item">
-            <div class="setting-label"><span>${esc(t('adminUsers'))}</span></div>
-            <div id="admin-users-list"></div>
-          </div>
-          <div class="setting-item">
-            <div class="setting-label"><span>${esc(t('adminReview'))}</span></div>
-            <div class="setting-desc">${esc(t('adminReviewDesc'))}</div>
-            <div id="admin-review-list"></div>
-          </div>
-          <div class="setting-item">
-            <div class="setting-label"><span>${esc(t('adminAudit'))}</span></div>
-            <div class="setting-desc">${esc(t('adminAuditDesc'))}</div>
-            <div id="admin-audit-alert"></div>
-            <div id="admin-audit-list"></div>
-          </div>
-        </div>
-      </div>
-    </div>`;
-}
-
-function _applyRoleLock(isAdmin){
-  // Non-admins: personal keys stay editable (server-filtered view), but tell
-  // them why advanced options are absent — the gate is server-side, not here.
-  const form = document.getElementById('settings-form');
-  if(!form) return;
-  let rn = document.getElementById('settings-readonly-note');
-  if(!isAdmin && !_NATIVE){
-    if(!rn){
-      rn = document.createElement('div');
-      rn.id = 'settings-readonly-note'; rn.className = 'settings-readonly';
-      form.prepend(rn);
-    }
-    rn.style.display = '';
-    rn.textContent = t('readonlyNote');
-  } else if(rn){
-    rn.style.display = 'none';
-  }
-  _markSettingsClean();
-}
-
-// ── Admin panel (Phase 4): review queue + user approvals, admins only ────────
-async function loadAdminPanel(){
-  const box = document.getElementById('admin-review-box');
-  if(!box) return;
-  const stripAdminPage = ()=>{
-    document.querySelectorAll('.settings-section[data-page="admin"]').forEach(el => el.remove());
-    _buildSettingsNav();
-  };
-  let me = null;
-  try{ const d = await api('GET', '/users/me'); me = d && d.user; }catch(e){ stripAdminPage(); return; }
-  if(me && me.name){
-    // Authoritative name: keys pasted directly into settings (or stored
-    // before the username cache existed) leave ps_user_name empty → '—'.
-    setUsername(me.name);
-    const un = document.getElementById('si-username');
-    if(un) un.textContent = me.name;
-  }
-  // Account status for everyone (transparency while approval is pending —
-  // approval gates quorum weight only, never app usage).
-  if(me){
-    const st = document.getElementById('si-status');
-    if(st) st.textContent = me.is_admin ? t('adminRole') : (me.is_approved ? t('adminApproved') : t('adminPending'));
-  }
-  if(!me || !me.is_admin){
-    // Non-admins get no admin page at all (not even an empty shell). Their
-    // settings view is server-filtered to personal keys, which they CAN edit
-    // (PUT my-settings) — advanced options are hidden server-side anyway.
-    stripAdminPage();
-    _applyRoleLock(false);
-    return;
-  }
-  _applyRoleLock(true);
-  box.style.display = '';
-  try{
-    const u = await api('GET', '/users');
-    window._adminUsers = u.users || [];
-    document.getElementById('admin-users-list').innerHTML = window._adminUsers.map((usr, i)=>{
-      const badge = usr.is_admin ? esc(t('adminRole')) : (usr.is_approved ? esc(t('adminApproved')) : esc(t('adminPending')));
-      let btn = '';
-      if(!usr.is_admin){
-        btn = usr.is_approved
-          ? `<button class="ob-btn ghost" style="font-size:11px;padding:5px 10px" onclick="unapproveUser(${i})">${esc(t('adminReject'))}</button>`
-          : `<button class="ob-btn ghost" style="font-size:11px;padding:5px 10px" onclick="approveUser(${i})">${esc(t('adminApprove'))}</button>`;
-        btn += ` <button class="ob-btn ghost" style="font-size:11px;padding:5px 10px" onclick="deleteUser(${i})">${esc(t('adminDelete'))}</button>`;
-      }
-      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="flex:1">${esc(usr.name || usr.user_id || usr.id)} <span style="color:var(--text3)">· ${badge}</span></span>${btn}</div>`;
-    }).join('');
-  }catch(e){ /* admins without user-list access keep the rest working */ }
-  await refreshReviewList();
-  loadAuditPanel();
-}
-
-async function refreshReviewList(){
-  const el = document.getElementById('admin-review-list');
-  if(!el) return;
-  let patterns = [];
-  try{ const d = await api('GET', '/admin/patterns/review'); patterns = d.patterns || []; }
-  catch(e){ el.innerHTML = `<div style="color:var(--danger)">${esc(t('connErr'))}</div>`; return; }
-  window._reviewItems = patterns;
-  el.innerHTML = patterns.length ? patterns.map((p, i)=>{
-    const groups = (p.groups || []).map(g=>`${esc(g.group)} (${g.supports})`).join(' vs ');
-    return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border)">
-      <span style="flex:1"><code style="font-size:12px">${esc(p.signature)}</code><br><span style="color:var(--text3);font-size:12px">${groups}</span></span>
-      <button class="ob-btn ghost" style="font-size:11px;padding:5px 10px" onclick="decidePattern(${i},true)">${esc(t('adminApprove'))}</button>
-      <button class="ob-btn ghost" style="font-size:11px;padding:5px 10px" onclick="decidePattern(${i},false)">${esc(t('adminReject'))}</button>
-    </div>`;
-  }).join('') : `<div style="color:var(--text3)">${esc(t('adminReviewEmpty'))}</div>`;
-}
-
-async function loadAuditPanel(){
-  const el = document.getElementById('admin-audit-list');
-  const al = document.getElementById('admin-audit-alert');
-  if(!el) return;
-  let d = null;
-  try{ d = await api('GET', '/admin/audit/overview'); }
-  catch(e){ el.innerHTML = `<div style="color:var(--danger)">${esc(t('connErr'))}</div>`; return; }
-  const a = d.alert || {};
-  if(al){
-    al.innerHTML = a.breached
-      ? `<div style="color:var(--danger);font-size:12px;padding:4px 0">${esc(
-          t('adminAuditAlert')
-            .replace('{rate}', Math.round((a.error_rate || 0) * 100))
-            .replace('{th}', Math.round((a.threshold || 0) * 100))
-            .replace('{err}', a.errors || 0)
-            .replace('{total}', a.total || 0))}</div>`
-      : '';
-  }
-  const days = d.days || [];
-  if(!days.length){ el.innerHTML = `<div style="color:var(--text3)">${esc(t('adminAuditEmpty'))}</div>`; return; }
-  const row = (dd)=>{
-    const dur = dd.dur_ms || {};
-    const lat = dur.n ? `${esc(String(dur.avg ?? '—'))} / ${esc(String(dur.p95 ?? '—'))}` : '—';
-    const src = dd.source === 'summary' ? t('adminAuditSrcSummary') : t('adminAuditSrcDetail');
-    // Export link only for rolled-up days (the archive exists only then);
-    // the session cookie authenticates the file GET like any other page.
-    const csv = dd.source === 'summary'
-      ? ` <a href="/admin/audit/export/${encodeURIComponent(dd.day)}" style="font-size:11px">${esc(t('adminAuditExport'))}</a>`
-      : '';
-    const errColor = dd.errors > 0 ? 'var(--danger)' : 'var(--text3)';
-    return `<div style="display:flex;gap:10px;padding:3px 0;border-top:1px solid var(--border);font-size:12px;align-items:center">
-      <span style="width:80px">${esc(dd.day)}</span>
-      <span style="width:50px;text-align:right">${dd.total}</span>
-      <span style="width:60px;text-align:right;color:${errColor}">${dd.errors}</span>
-      <span style="flex:1;color:var(--text3)">${lat}</span>
-      <span style="color:var(--text3)">${esc(src)}</span>${csv}
-    </div>`;
-  };
-  el.innerHTML = `<div style="display:flex;gap:10px;padding:3px 0;font-size:11px;color:var(--text3);font-weight:600">
-      <span style="width:80px">${esc(t('adminAuditDay'))}</span>
-      <span style="width:50px;text-align:right">${esc(t('adminAuditCalls'))}</span>
-      <span style="width:60px;text-align:right">${esc(t('adminAuditErr'))}</span>
-      <span style="flex:1">${esc(t('adminAuditLat'))}</span>
-      <span>${esc(t('adminAuditSrc'))}</span><span style="width:28px"></span>
-    </div>` + days.map(row).join('');
-}
-
-async function approveUser(i){
-  const u = (window._adminUsers || [])[i]; if(!u) return;
-  await api('POST', `/users/${encodeURIComponent(u.id)}/approve`, {});
-  toast(t('settingsSaved')); loadAdminPanel();
-}
-
-async function unapproveUser(i){
-  const u = (window._adminUsers || [])[i]; if(!u) return;
-  await api('POST', `/users/${encodeURIComponent(u.id)}/unapprove`, {});
-  toast(t('settingsSaved')); loadAdminPanel();
-}
-
-async function deleteUser(i){
-  const u = (window._adminUsers || [])[i]; if(!u) return;
-  if(!confirm(t('adminDeleteConfirm'))) return;
-  try{
-    await api('DELETE', `/users/${encodeURIComponent(u.id)}`);
-  }catch(e){ toast(t('connErr'), true); return; }
-  toast(t('settingsSaved')); loadAdminPanel();
-}
-
-async function decidePattern(i, approve){
-  const p = (window._reviewItems || [])[i]; if(!p) return;
-  const top = (p.groups || []).slice().sort((a, b)=>b.supports - a.supports)[0] || {};
-  await api('POST', `/admin/patterns/${approve ? 'approve' : 'reject'}`, {signature: p.signature, group: top.group || ''});
-  toast(t('settingsSaved')); refreshReviewList();
-}
-
-function closeSettings(){ document.getElementById('settings-modal').classList.remove('open'); document.body.classList.remove('settings-open'); }
-
-// ── Settings UX: search filter, dirty tracking, role-aware save ─────────────
-function _collectSettingValues(){
-  const values = {};
-  for (const key of Object.keys(_settingsData)) {
-    const el = document.getElementById('si-' + key);
-    if (el) values[key] = el.type === 'checkbox' ? (el.dataset.val || (el.checked ? 'on' : 'off')) : el.value;
-  }
-  return values;
-}
-
-let _settingsClean = '';
-function _snapshotSettings(){
-  _settingsClean = JSON.stringify(_collectSettingValues());
-  _markSettingsClean();
-}
-function _markSettingsClean(){
-  const btn = document.getElementById('settings-save-btn');
-  const note = document.getElementById('settings-dirty-note');
-  let dirty = false;
-  try{ dirty = JSON.stringify(_collectSettingValues()) !== _settingsClean; }catch(e){}
-  if(btn) btn.disabled = !dirty;
-  if(note){ note.hidden = !dirty; if(dirty) note.textContent = t('settingsDirty'); }
-}
-
-// ── Paged settings layout (web): sidebar nav + one visible page ─────────────
-const SETTINGS_PAGE_DEFS = [
-  ['appearance', 'navAppearance'], ['assistant', 'navAssistant'],
-  ['voice', 'navVoice'], ['server', 'navServer'], ['admin', 'navAdmin'],
-];
-
-function _ensureSettingsLayout(){
-  // Wrap the phone pane (appearance + form) in nav + scrolling main. Web-only;
-  // native keeps its tabbed stacked layout. Idempotent per modal lifetime.
-  if(_NATIVE || document.getElementById('settings-layout')) return;
-  const body = document.querySelector('.settings-body');
-  const pane = document.getElementById('settings-pane-phone');
-  if(!body || !pane) return;
-  body.classList.add('paged');
-  const chips = document.getElementById('settings-chips');
-  if(chips) chips.style.display = 'none';
-  const layout = document.createElement('div');
-  layout.className = 'settings-layout'; layout.id = 'settings-layout';
-  const nav = document.createElement('nav');
-  nav.id = 'settings-nav'; nav.className = 'settings-nav';
-  const main = document.createElement('div');
-  main.className = 'settings-main'; main.id = 'settings-main';
-  body.insertBefore(layout, pane);
-  layout.appendChild(nav);
-  layout.appendChild(main);
-  main.appendChild(pane);
-  const ap = document.getElementById('settings-appearance');
-  if(ap){ ap.dataset.page = 'appearance'; ap.classList.add('settings-page'); }
-}
-
-function _pageHasContent(id){
-  if(id === 'appearance') return !!document.getElementById('settings-appearance');
-  return !!document.querySelector(`#settings-form .settings-section[data-page="${id}"]`);
-}
-
-function _buildSettingsNav(){
-  const nav = document.getElementById('settings-nav');
-  if(!nav) return; // native: no rail
-  nav.innerHTML = '';
-  const available = SETTINGS_PAGE_DEFS.filter(([id]) => _pageHasContent(id));
-  window._settingsPages = available.map(([id]) => id);
-  available.forEach(([id, labelKey]) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'set-nav-btn'; b.dataset.page = id;
-    b.textContent = t(labelKey);
-    b.onclick = () => _showSettingsPage(id);
-    nav.appendChild(b);
-  });
-  if(!available.some(([id]) => id === window._settingsPage)) window._settingsPage = null;
-  _showSettingsPage(window._settingsPage || (available[0] && available[0][0]));
-}
-
-function _showSettingsPage(id){
-  if(!id) return;
-  window._settingsPage = id;
-  document.querySelectorAll('#settings-main .settings-page, #settings-appearance.settings-page').forEach(el => {
-    el.classList.toggle('active', el.dataset.page === id);
-  });
-  document.querySelectorAll('#settings-nav .set-nav-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.page === id);
-  });
-  const main = document.getElementById('settings-main');
-  if(main) main.scrollTop = 0;
-}
-
-function filterSettings(q){
-  q = (q || '').trim().toLocaleLowerCase();
-  let visible = 0;
-  // Search mode stacks every page (rail hidden by CSS) so matches surface
-  // wherever they live; clearing restores the active page.
-  try{ document.body.classList.toggle('searching', !!q); }catch(e){}
-  document.querySelectorAll('#settings-form .setting-item, #settings-pane-server .setting-item').forEach(el=>{
-    const hit = !q || (el.textContent || '').toLocaleLowerCase().includes(q);
-    el.style.display = hit ? '' : 'none';
-    if(hit) visible++;
-  });
-  document.querySelectorAll('#settings-form .settings-section, #settings-pane-server .settings-section').forEach(sec=>{
-    const any = [...sec.querySelectorAll('.setting-item')].some(el=>el.style.display !== 'none');
-    sec.style.display = any ? '' : 'none';
-  });
-  let empty = document.getElementById('settings-empty');
-  const showEmpty = !!q && ![...document.querySelectorAll('#settings-form .setting-item, #settings-pane-server .setting-item')]
-    .some(el=>el.style.display !== 'none');
-  if(showEmpty){
-    if(!empty){
-      empty = document.createElement('div');
-      empty.id = 'settings-empty'; empty.className = 'settings-empty';
-      document.getElementById('settings-form').appendChild(empty);
-    }
-    empty.textContent = t('settingsNoResult');
-    empty.style.display = '';
-  } else if(empty){ empty.style.display = 'none'; }
-}
-
-function _wireSettingsChrome(){  // Search box (placeholder i18n, live filter). Wired once — openSettings
-  // re-renders the form body but never this shell.
-  const search = document.getElementById('settings-search');
-  if(search && !search.dataset.wired){
-    search.dataset.wired = '1';
-    search.placeholder = t('settingsSearch');
-    search.addEventListener('input', ()=>filterSettings(search.value));
-  } else if(search){ search.placeholder = t('settingsSearch'); search.value = ''; filterSettings(''); }
-  // Dirty tracking: one delegated listener for the modal lifetime.
-  const modal = document.getElementById('settings-modal');
-  if(modal && !modal.dataset.dirtyWired){
-    modal.dataset.dirtyWired = '1';
-    modal.addEventListener('input', _markSettingsClean);
-    modal.addEventListener('change', _markSettingsClean);
-  }
-  _snapshotSettings();
-  // Role probe for save routing (fire-and-forget; defaults to admin view).
-  // Non-admins receive the personal subset and must PUT, never PATCH.
-  try{
-    api('GET', '/users/me').then(
-      d=>{ window._isAdmin = !!(d && d.user && d.user.is_admin); },
-      ()=>{ window._isAdmin = true; },
-    );
-  }catch(e){ window._isAdmin = true; }
-}
-document.addEventListener('keydown', (e)=>{
-  if(e.key==='Escape'){
-    const cm=document.getElementById('confirm-modal');
-    if(cm&&cm.classList.contains('open')){ cancelAction(); return; }
-    const sm=document.getElementById('settings-modal');
-    if(sm&&sm.classList.contains('open')) closeSettings();
-  }
-});
-
-async function saveSettings(){
-  const values = _collectSettingValues();
-  if(!_NATIVE){
-    const keyEl = document.getElementById('si-ps_api_key');
-    if(keyEl) setApiKey(keyEl.value.trim());
-  }
-
-  try {
-    // Role-aware save: admins PATCH system settings; regular users PUT their
-    // personal keys only (their fetched view is already the personal subset).
-    const nonAdmin = (!_NATIVE && window._isAdmin === false);
-    const result = nonAdmin
-      ? await api('PUT', '/config/my-settings', { values })
-      : await api('PATCH', '/config/settings', { values });
-    toast(t('settingsSaved'));
-    _snapshotSettings();
-    if (result.restart_required && result.restart_required.length > 0) {
-      document.getElementById('settings-restart-notice').style.display = 'block';
-    }
-  } catch (err) {
-    // Daemon down on a backend switch: offer to start it, then retry.
-    if(err && err.status === 409 && values.LLM_BACKEND){
-      if(confirm(err.detail + "\n\n" + t('startBackendQ').replace('%s', values.LLM_BACKEND))){
-        try {
-          const result = await api('PATCH', '/config/settings', { values, start_backend: true });
-          toast(t('settingsSaved'));
-          _snapshotSettings();
-          if (result.restart_required && result.restart_required.length > 0) {
-            document.getElementById('settings-restart-notice').style.display = 'block';
-          }
-          await openSettings(); // redraw with the new engine's model list
-          return;
-        } catch (e2) {
-          toast(e2.detail || t('connErr'), true);
-          return;
-        }
-      }
-      return; // user declined — stay on the old backend, nothing changed
-    }
-    // Surface the server's exact reason (e.g. "Cannot switch: ollama daemon
-    // not reachable...") — do not swallow it under a generic connection error.
-    toast((err && err.detail) ? err.detail : t('connErr'), true);
-    return;
-  }
-  // Refresh config + settings data so TTS/STT engine changes take effect immediately
-  try {
-    config = await api('GET', '/config');
-    const s = await api('GET', '/config/settings');
-    if(s){
-      Object.assign(_settingsData, s);
-      _serverMode = (s.SYNC_MODE && s.SYNC_MODE.value) ? s.SYNC_MODE.value : _serverMode;
-      refreshServerStatus();
-      if(_serverMode==='only-server') _nativeChatRestore();
-    }
-    if(_autoSync) setTimeout(_autoSync, 800);
-  } catch {}
-  // Backend switch (live target): keep the modal open and redraw it so the
-  // model list switches to the new engine (closing forces a manual reopen).
-  if(values.LLM_BACKEND){
-    await openSettings();
-    return;
-  }
-  setTimeout(closeSettings, 800);
 }
 
 // ── Onboarding (first-run setup wizard) ─────────────────────────────────────────

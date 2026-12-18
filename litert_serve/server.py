@@ -16,6 +16,7 @@ Hot reload: POST /v1/admin/reload or send SIGHUP to re-read config.json
 and recreate the engine (handles max_num_tokens, model switch, etc.).
 """
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -181,6 +182,42 @@ def _convert_tool_result(msg: dict) -> dict:
     }
 
 
+def _conversation_fingerprint(
+    messages: list,
+    tools,
+    temperature,
+    top_p,
+    top_k,
+    max_output: int,
+    effort: str,
+) -> str:
+    """Stable fingerprint of conversation-level request inputs.
+
+    A cached conversation is created once with the system prompt, tool schemas
+    and generation settings from the first request of a session. Those values
+    must be part of the cache key: when a later request changes any of them
+    (memory / tool-group / settings update), reusing the old conversation would
+    silently keep the first turn's prompt and toolset.
+
+    Growing conversational history is deliberately EXCLUDED. It is appended
+    inside the conversation by send_message(); hashing it would change the key
+    on every turn and disable KV-cache reuse altogether.
+    """
+    system = [
+        m for m in (messages or [])
+        if isinstance(m, dict) and m.get("role") in ("system", "developer")
+    ]
+    stable = {
+        "system": system,
+        "tools": tools if isinstance(tools, list) else None,
+        "sampler": [temperature, top_p, top_k],
+        "max_output": max_output,
+        "effort": effort,
+    }
+    blob = json.dumps(stable, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
 def _create_engine(cfg: dict) -> Engine:
     """Create a new Engine from config dict."""
     LOG.info(
@@ -233,14 +270,17 @@ def reload_engine() -> dict:
         except Exception as e:
             return {"ok": False, "error": f"config parse error: {e}"}
 
-        # Compare with current config
+        # Engine-affecting keys need a recreate; everything else (cache size,
+        # host, port, ...) is applied in place. thread_count/cache_dir were
+        # missing here, so editing them never took effect until a restart.
         engine_keys = ("model_path", "max_num_tokens", "speculative_decoding",
-                        "use_ringbuffers_local_attention", "enable_ynnpack")
-        changed = {k: (_cfg.get(k), new_cfg[k]) for k in engine_keys
-                   if _cfg.get(k) != new_cfg.get(k)}
-
-        if not changed and _cfg.get("model_id") == new_cfg.get("model_id"):
-            return {"ok": True, "changed": False, "message": "no engine-level changes"}
+                        "use_ringbuffers_local_attention", "enable_ynnpack",
+                        "thread_count", "cache_dir")
+        engine_changed = {k: (_cfg.get(k), new_cfg[k]) for k in engine_keys
+                          if _cfg.get(k) != new_cfg.get(k)}
+        config_changed = {k: (_cfg.get(k), new_cfg.get(k)) for k in new_cfg
+                          if k not in engine_keys and _cfg.get(k) != new_cfg.get(k)}
+        model_changed = _cfg.get("model_id") != new_cfg.get("model_id")
 
         # Wait for in-flight requests to drain
         LOG.info("reload: waiting for in-flight requests to drain...")
@@ -257,9 +297,12 @@ def reload_engine() -> dict:
                 _active_lock.release()
                 time.sleep(0.1)
                 _active_lock.acquire()
-        LOG.info("reload: all requests drained, swapping engine")
+        LOG.info("reload: all requests drained")
 
-        # Cached conversations belong to the old engine — close and drop them.
+        # Cached conversations belong to the old engine AND the old cache
+        # settings. Drop them on EVERY explicit reload — historically a
+        # config-only edit returned early and left stale conversations alive
+        # even when the operator had just turned the cache off.
         with Handler._conv_cache_lock:
             for _, victim in Handler._conv_cache.items():
                 try:
@@ -267,6 +310,19 @@ def reload_engine() -> dict:
                 except Exception:
                     LOG.warning("reload: failed to close cached conversation", exc_info=True)
             Handler._conv_cache.clear()
+
+        if not engine_changed and not model_changed:
+            # Config-only edit (e.g. conversation_cache_max 2 -> 0): apply it
+            # in place instead of paying for an engine recreate.
+            _cfg = new_cfg
+            Handler.model_id = new_cfg.get("model_id", Handler.model_id)
+            return {
+                "ok": True,
+                "changed": bool(config_changed),
+                "message": "config updated" if config_changed else "no changes",
+                "config": {k: new_cfg[k] for k in engine_keys},
+                "config_changed": sorted(config_changed),
+            }
 
         old_engine = Handler.engine
         try:
@@ -450,9 +506,17 @@ class Handler(BaseHTTPRequestHandler):
         """
         if not session_id:
             return
+        # Cache keys are "session_id|fingerprint" (legacy entries may be bare
+        # session_id); drop every cached conversation belonging to the session
+        # so a poisoned entry cannot be reused under any fingerprint.
+        prefix = f"{session_id}|"
         with cls._conv_cache_lock:
-            conv = cls._conv_cache.pop(session_id, None)
-        if conv is not None:
+            victims = [
+                cls._conv_cache.pop(k)
+                for k in list(cls._conv_cache)
+                if k == session_id or k.startswith(prefix)
+            ]
+        for conv in victims:
             try:
                 conv.close()
             except Exception:
@@ -585,10 +649,20 @@ class Handler(BaseHTTPRequestHandler):
         prompt_tokens = _prompt_tokens(self.engine, prelude + [current])
         session_id = str(body.get("session_id") or "").strip() or None
 
-        can_reuse = session_id is not None and self._cache_max() > 0
+        # The cached conversation holds the FIRST request's system prompt,
+        # tool schemas and generation settings. Fold a fingerprint of those
+        # stable inputs into the key so a changed prompt / toolset / sampler
+        # can never reuse a stale conversation. History is intentionally
+        # excluded: it grows inside the conversation and would defeat reuse.
+        fingerprint = _conversation_fingerprint(
+            messages, tools, temp, top_p, top_k, max_output, effort
+        )
+        cache_key = f"{session_id}|{fingerprint}" if session_id else None
+
+        can_reuse = cache_key is not None and self._cache_max() > 0
         reused = None
         if can_reuse:
-            reused = self._cached_conversation(session_id)
+            reused = self._cached_conversation(cache_key)
 
         with self._lock:
             if reused is not None:
@@ -602,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
                     max_output_tokens=max_output,
                 )
                 if can_reuse:
-                    self._preserve_conversation(session_id, conv)
+                    self._preserve_conversation(cache_key, conv)
             try:
                 if stream:
                     self._chat_stream(conv, current, max_output, thinking, session_id, prompt_tokens)

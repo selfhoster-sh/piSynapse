@@ -79,7 +79,10 @@ test.describe('tool marking flow', () => {
     await page.click('.group-picker .gp-opt');
     await page.click('.group-picker .gp-save');
 
-    await expect(page.locator('#toast')).toContainText('500');
+    // api() maps the 500 to a user-facing message (error-message pass).
+    const errText = await page.evaluate(() => t('markErr'));
+    await expect(page.locator('#toast')).toContainText(errText);
+    await expect(page.locator('#toast')).toHaveClass(/err/);
     await expect(page.locator('.group-picker')).toHaveCount(1); // stays open
     await expect(page.locator('.group-picker .gp-save')).toBeEnabled(); // retry possible
     await expect(page.locator('.mark-btn.marked')).toHaveCount(0);
@@ -104,7 +107,7 @@ test.describe('tool marking flow', () => {
     await expect(page.locator('.mark-btn.marked')).toHaveCount(1);
   });
 
-  test('401 from /tools/groups triggers the same api() re-prompt as the rest of the app', async ({ page }) => {
+  test('401 from /tools/groups routes through the shared login flow, then retries', async ({ page }) => {
     await installBackendStubs(page);
     let calls = 0;
     await page.route('**/tools/groups', async route => {
@@ -115,13 +118,19 @@ test.describe('tool marking flow', () => {
     await boot(page);
     await sendTurn(page);
 
-    let prompts = 0;
-    page.on('dialog', async d => { prompts++; await d.accept('accepted-key'); });
     await page.click('.mark-btn');
 
-    await expect(page.locator('.group-picker')).toHaveCount(1); // retry succeeded
-    expect(prompts).toBe(1);
-    expect(await page.evaluate(() => localStorage.getItem('ps_api_key'))).toBe('accepted-key');
+    // Web clients no longer use prompt() on a 401: api() opens the shared
+    // login overlay, the same path every other authenticated call takes.
+    await expect(page.locator('#login-overlay')).toBeVisible();
+    await expect(page.locator('.group-picker')).toHaveCount(0);
+
+    // Finish the auth step the way a successful login does, then retry: the
+    // second /tools/groups call is stubbed with 200 and the picker opens.
+    await page.evaluate(() => window.hideLogin());
+    await page.click('.mark-btn');
+    await expect(page.locator('.group-picker')).toHaveCount(1);
+    expect(calls).toBe(2);
   });
 
   test('keyboard: mark button reachable, Enter opens picker, option+save activate by keyboard', async ({ page }) => {

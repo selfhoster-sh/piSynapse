@@ -37,4 +37,5 @@ def test_get_weather_uses_config_default(monkeypatch):
     monkeypatch.setattr(weather_mod, "_weather_data", fake_data)
     result = asyncio.run(weather_mod.get_weather(""))
     assert seen["city"] == "Bergama"
-    assert result.startswith("Weather data for Bergama: Bergama: 20.0°C")
+    # Shared summary format (Pi 9b6e0fc): no "Report this exact city" hack.
+    assert result == "Bergama: 20.0°C, Açık, feels like 19.0°C"

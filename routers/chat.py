@@ -45,6 +45,7 @@ from db import (
     update_session_summary,
 )
 from llm import chat_with_ollama, chat_with_ollama_stream, strip_prefix, summarize_conversation
+from llm.payload import invalidate_litert_cache
 from retrieval import merge_history, retrieve_relevant_history
 
 logger = logging.getLogger("piSynapse")
@@ -759,7 +760,9 @@ async def rename_session(session_id: str, req: RenameRequest, request: Request):
 async def delete_session(session_id: str, request: Request):
     """Delete a session and all its messages, maps, and metadata."""
     _validate_session_id(session_id)
-    await clear_history(session_id, user_id=_uid(request))
+    uid = _uid(request)
+    await clear_history(session_id, user_id=uid)
+    invalidate_litert_cache(user_id=uid, session_id=session_id)
     return {"ok": True, "message": f"Session '{session_id}' deleted."}
 
 
@@ -771,7 +774,9 @@ async def delete_last_msg(session_id: str, request: Request):
     stale reply never appears in the model's context window.
     """
     _validate_session_id(session_id)
-    removed = await delete_last_assistant(session_id, user_id=_uid(request))
+    uid = _uid(request)
+    removed = await delete_last_assistant(session_id, user_id=uid)
+    invalidate_litert_cache(user_id=uid, session_id=session_id)
     return {"ok": True, "removed": removed}
 
 
@@ -788,7 +793,9 @@ async def delete_branch_msg(session_id: str, req: BranchRequest, request: Reques
     (same prompt, fresh reply) — matching ChatGPT/Claude branch semantics.
     """
     _validate_session_id(session_id)
-    removed = await delete_branch(session_id, req.message_id, user_id=_uid(request))
+    uid = _uid(request)
+    removed = await delete_branch(session_id, req.message_id, user_id=uid)
+    invalidate_litert_cache(user_id=uid, session_id=session_id)
     return {"ok": True, "removed": removed}
 
 
@@ -807,13 +814,14 @@ async def create_session(req: RenameRequest | None = None, request: Request = No
     user_id = _uid(request)
     session_id = str(uuid.uuid4())[:12]
     name = (req.name.strip()[:100] if req and req.name else "New Chat") or "New Chat"
-    from db import get_db
+    from db import _write_lock, get_db
     db = await get_db()
-    await db.execute(
-        "INSERT OR IGNORE INTO sessions (id, name, created_at, last_active, user_id) VALUES (?, ?, datetime('now'), datetime('now'), ?)",
-        (session_id, name, user_id),
-    )
-    await _commit_with_retry(db)
+    async with _write_lock():
+        await db.execute(
+            "INSERT OR IGNORE INTO sessions (id, name, created_at, last_active, user_id) VALUES (?, ?, datetime('now'), datetime('now'), ?)",
+            (session_id, name, user_id),
+        )
+        await _commit_with_retry(db)
     return {"ok": True, "session_id": session_id, "name": name}
 
 

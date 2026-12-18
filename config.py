@@ -202,7 +202,11 @@ SUMMARY_TOKEN_TRIGGER_PCT = _safe_int("SUMMARY_TOKEN_TRIGGER_PCT", 75)
 SUMMARY_PRESSURE_KEEP = _safe_int("SUMMARY_PRESSURE_KEEP", 6)
 INTENT_LLM_FALLBACK = os.getenv("INTENT_LLM_FALLBACK", "off")
 
-# -- Memory --
+# -- Memory / identity --
+# ASSISTANT_USER must exist as a module attribute: get("ASSISTANT_USER") reads
+# module attrs dynamically, and without this line the display name silently
+# fell back to "" at boot (DEFAULT_USER alone was not enough).
+ASSISTANT_USER = os.getenv("ASSISTANT_USER", "")
 DEFAULT_USER = os.getenv("ASSISTANT_USER", "default") or "default"
 MEMORY_SIMILARITY_THRESHOLD = _safe_float("MEMORY_SIMILARITY_THRESHOLD", 0.68)
 # Cosine threshold for the corpus-feeder "conflict" check: when a confirmed/
@@ -570,6 +574,10 @@ def sync_config():
         ("REGISTRATION_OPEN", "REGISTRATION_OPEN"),
         ("UI_LANGUAGE", "UI_LANGUAGE"),
         ("DEFAULT_CITY", "DEFAULT_CITY"),
+        # Both names matter: DEFAULT_USER is the legacy user-id fallback,
+        # ASSISTANT_USER is the live display name read by get("ASSISTANT_USER").
+        # Without this line an admin username edit stayed stale in-process.
+        ("ASSISTANT_USER", "ASSISTANT_USER"),
         ("DEFAULT_USER", "ASSISTANT_USER"),
         ("MAIL_PROVIDER", "MAIL_PROVIDER"),
     ):

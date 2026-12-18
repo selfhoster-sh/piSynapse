@@ -925,13 +925,18 @@ async def log_tool_call(
     """
     try:
         db = await get_db()
-        cur = await _write_with_retry(
-            db,
-            "INSERT INTO tool_audit_log (tool_name, params, success, duration_ms, error, verification_status, user_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (tool_name, _audit_params_json(params), 1 if success else 0, duration_ms, error, verification_status,
-             user_id or "default"),
-        )
+        # _write_with_retry commits internally; hold the process lock so this
+        # audit INSERT cannot flush another writer's half-built transaction.
+        # The lock stays here (not inside _write_with_retry) because that
+        # helper is also called from callers that already hold the lock.
+        async with _write_lock():
+            cur = await _write_with_retry(
+                db,
+                "INSERT INTO tool_audit_log (tool_name, params, success, duration_ms, error, verification_status, user_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (tool_name, _audit_params_json(params), 1 if success else 0, duration_ms, error, verification_status,
+                 user_id or "default"),
+            )
         return cur.lastrowid
     except Exception as e:
         logger.warning(f"Tool audit log write failed for '{tool_name}': {e}")

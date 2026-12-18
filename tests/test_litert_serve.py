@@ -296,17 +296,21 @@ def test_chat_engine_failure_evicts_cached_conversation():
         raise RuntimeError("INVALID_ARGUMENT: Input token ids are too long")
 
     conv.send_message = _boom
-    srv.Handler._preserve_conversation("s1", conv)
 
     body = {"messages": [{"role": "user", "content": "q"}], "session_id": "s1",
             "stream": False, "max_tokens": 50}
+    fp = srv._conversation_fingerprint(
+        body["messages"], None, None, None, None, 50, "none"
+    )
+    cache_key = f"s1|{fp}"
+    srv.Handler._preserve_conversation(cache_key, conv)
 
     with _pytest.raises(RuntimeError):
         h._chat(body)
 
     # The poisoned conversation is gone and closed — the client's retry will
     # build a fresh one from the full message list.
-    assert srv.Handler._cached_conversation("s1") is None
+    assert srv.Handler._cached_conversation(cache_key) is None
     assert conv.closed is True
 
 
@@ -364,3 +368,165 @@ def test_chat_once_omits_usage_without_prompt_tokens():
 
     h._chat_once(_Conv(), {"role": "user", "content": "q"}, 40, None, prompt_tokens=None)
     assert "usage" not in sent["obj"]
+
+
+# -- fingerprint: cached conversations must match prompt/tools/generation settings --
+
+def _fake_engine_for_chat():
+    engine = types.SimpleNamespace()
+    engine.created = []
+    engine.convs = []
+
+    def create_conversation(**kwargs):
+        conv = _fake_conv(f"conv{len(engine.created)}")
+        conv.kwargs = kwargs
+        conv.send_message = lambda *a, **kw: {"content": "ok", "finish_reason": "stop"}
+        engine.created.append(kwargs)
+        engine.convs.append(conv)
+        return conv
+
+    engine.create_conversation = create_conversation
+    return engine
+
+
+def _chat_with_cache(body):
+    h, sent = _make_handler()
+    h.engine = _fake_engine_for_chat()
+    h._chat(body)
+    return h, sent
+
+
+def test_cache_key_includes_system_prompt_and_toolset():
+    _set_cache_max(2)
+    first = {
+        "session_id": "s1",
+        "max_tokens": 128,
+        "messages": [
+            {"role": "system", "content": "prompt A"},
+            {"role": "user", "content": "hi"},
+        ],
+    }
+    second = {
+        "session_id": "s1",
+        "max_tokens": 128,
+        "messages": [
+            {"role": "system", "content": "prompt B"},
+            {"role": "user", "content": "hi again"},
+        ],
+        "tools": [{
+            "type": "function",
+            "function": {"name": "get_weather", "parameters": {}},
+        }],
+    }
+    h, _ = _chat_with_cache(first)
+    assert len(h.engine.created) == 1
+    assert h.engine.created[0]["tools"] is None
+
+    h._chat(second)
+    assert len(h.engine.created) == 2, "changed prompt/tools must not reuse a stale conversation"
+    assert h.engine.created[1]["tools"] is not None
+    assert h.engine.created[1]["messages"][0]["content"] == "prompt B"
+
+
+def test_cache_still_reuses_when_stable_inputs_unchanged():
+    _set_cache_max(2)
+    tool = {"type": "function", "function": {"name": "get_weather", "parameters": {}}}
+    body = {
+        "session_id": "s2",
+        "max_tokens": 128,
+        "tools": [tool],
+        "temperature": 0.6,
+        "messages": [
+            {"role": "system", "content": "same"},
+            {"role": "user", "content": "one"},
+        ],
+    }
+    h, _ = _chat_with_cache(body)
+    assert len(h.engine.created) == 1
+    h._chat({**body, "messages": [body["messages"][0], {"role": "user", "content": "two"}]})
+    assert len(h.engine.created) == 1, "history growth must keep the cache key stable"
+
+
+def test_fingerprint_changes_with_sampler_and_generation_settings():
+    import litert_serve.server as srv
+    messages = [{"role": "system", "content": "same"}]
+    base = dict(
+        messages=messages, tools=None, temperature=0.6, top_p=0.85, top_k=40,
+        max_output=128, effort="none",
+    )
+    fp = srv._conversation_fingerprint(**base)
+    assert fp == srv._conversation_fingerprint(**base)
+    assert fp != srv._conversation_fingerprint(**{**base, "temperature": 0.9})
+    assert fp != srv._conversation_fingerprint(**{**base, "max_output": 256})
+    assert fp != srv._conversation_fingerprint(**{**base, "effort": "medium"})
+    assert fp == srv._conversation_fingerprint(**{
+        **base, "messages": messages + [{"role": "user", "content": "more"}]
+    })
+
+# -- hot reload: config-only edits must apply immediately --
+
+def _reload_cfg(tmp_path, monkeypatch, **overrides):
+    import json
+    import os
+
+    import litert_serve.server as srv
+
+    cfg = dict(srv.DEFAULT_CONFIG)
+    cfg["model_path"] = os.path.expanduser(cfg["model_path"])
+    cfg.update(overrides)
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(cfg))
+    monkeypatch.setattr(srv, "_config_path", path)
+    monkeypatch.setattr(srv, "_cfg", dict(cfg))
+    monkeypatch.setattr(srv.Handler, "engine", getattr(srv.Handler, "engine", None), raising=False)
+    return srv, cfg, path
+
+
+def test_reload_applies_cache_only_config_and_clears_cache(tmp_path, monkeypatch):
+    import json
+
+    srv, cfg, path = _reload_cfg(tmp_path, monkeypatch, conversation_cache_max=2)
+    srv.Handler._conv_cache.clear()
+    stale = _fake_conv("stale")
+    srv.Handler._conv_cache["u:s|old"] = stale
+
+    def _no_engine(*a, **k):
+        raise AssertionError("config-only reload must not recreate the engine")
+
+    monkeypatch.setattr(srv, "_create_engine", _no_engine)
+    cfg["conversation_cache_max"] = 0
+    path.write_text(json.dumps(cfg))
+
+    result = srv.reload_engine()
+    assert result["ok"] is True
+    assert result["changed"] is True
+    assert result["config_changed"] == ["conversation_cache_max"]
+    assert srv._cfg["conversation_cache_max"] == 0
+    assert srv.Handler._conv_cache == {}
+    assert stale.closed is True
+
+
+def test_reload_treats_thread_count_as_engine_change(tmp_path, monkeypatch):
+    import json
+    import types
+
+    srv, cfg, path = _reload_cfg(tmp_path, monkeypatch)
+    calls = []
+    srv.Handler.engine = types.SimpleNamespace(close=lambda: calls.append("old-closed"))
+    fake_engine = types.SimpleNamespace(close=lambda: None)
+
+    def _fake_create(new_cfg):
+        calls.append(new_cfg["thread_count"])
+        return fake_engine
+
+    monkeypatch.setattr(srv, "_create_engine", _fake_create)
+    cfg["thread_count"] = 8
+    path.write_text(json.dumps(cfg))
+
+    result = srv.reload_engine()
+    assert result["ok"] is True
+    assert result["changed"] is True
+    assert calls[0] == 8
+    assert "old-closed" in calls
+    assert srv._cfg["thread_count"] == 8
+

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pisynapse-v58';
+const CACHE_NAME = 'pisynapse-v59';
 // Browser scope: the SPA is served at /static/ (root / redirects there).
 // The native WebView never registers this service worker (JS gates on _NATIVE).
 const STATIC_ASSETS = [
@@ -12,6 +12,8 @@ const STATIC_ASSETS = [
   '/static/fonts/dm-sans-latin-ext.woff2',
   '/static/vendor/marked.min.js',
   '/static/vendor/dompurify.min.js',
+  '/static/settings.css',
+  '/static/settings.js',
 ];
 
 self.addEventListener('install', event => {

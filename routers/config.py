@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from auth import current_user as _authed_uid
 from auth import require_admin
 from config import ENV_PATH, PROTECTED_SETTINGS, RESTART_REQUIRED_KEYS, SETTINGS_SCHEMA, get, get_llm_model_options
+from llm.payload import invalidate_litert_cache
 
 logger = logging.getLogger("piSynapse")
 
@@ -63,19 +64,33 @@ def _write_env_file(validated: dict[str, str]) -> None:
 
 
 @router.get("")
-async def get_config():
-    """Returns .env configurations needed by the UI on startup."""
+async def get_config(request: Request = None):
+    """Return UI bootstrap config, resolving personal keys per caller.
+
+    The old version read every value from global env, so a user's own
+    ASSISTANT_USER / DEFAULT_CITY / voice preferences were invisible here —
+    the username showed the admin's global value and the personal keys had
+    no runtime consumer outside the settings form. Backend/model keys stay
+    global. Direct in-process calls (no request) keep the global behaviour.
+    """
+    from db import effective_setting
+
+    uid = getattr(request.state, "user_id", None) if request is not None else None
+
+    async def personal(key: str, default: str) -> str:
+        return await effective_setting(uid, key, default)
+
     return {
         # Empty when unset — the UI falls back to a localized "You" label
         # instead of ever displaying a placeholder like "User"/"default".
-        "username": (get("ASSISTANT_USER") or "").strip(),
-        "default_city": get("DEFAULT_CITY", ""),
+        "username": (await personal("ASSISTANT_USER", "")).strip(),
+        "default_city": await personal("DEFAULT_CITY", ""),
         "model": get("LLM_MODEL", "gemma4-e2b"),
         "llm_backend": get("LLM_BACKEND", "litert"),
-        "stt_engine": get("STT_ENGINE", "whisper"),
-        "tts_engine": get("TTS_ENGINE", "piper"),
-        "auto_send_on_voice": get("AUTO_SEND_ON_VOICE", "off"),
-        "auto_tts_on_voice": get("AUTO_TTS_ON_VOICE", "off"),
+        "stt_engine": await personal("STT_ENGINE", "whisper"),
+        "tts_engine": await personal("TTS_ENGINE", "piper"),
+        "auto_send_on_voice": await personal("AUTO_SEND_ON_VOICE", "off"),
+        "auto_tts_on_voice": await personal("AUTO_TTS_ON_VOICE", "off"),
         "llm_title_enrichment": get("LLM_TITLE_ENRICHMENT", "on"),
     }
 
@@ -84,9 +99,11 @@ async def get_config():
 async def get_settings(request: Request = None):
     """System settings (admins) or personal subset (regular users).
 
-    Non-admin callers receive only PERSONAL_KEYS with their effective
-    values — backend/model settings stay invisible to them. A missing
-    request (direct in-process calls) returns the full view.
+    Non-admin callers receive only PERSONAL_KEYS. Admins see the full view,
+    but PERSONAL_KEYS are still overlaid with THEIR OWN user_settings row —
+    otherwise an admin's personal choice was silently replaced by the global
+    .env value in the settings form. Backend/model keys always come from .env.
+    A missing request (direct in-process calls) returns the full global view.
     """
     from config import PERSONAL_KEYS
 
@@ -96,7 +113,7 @@ async def get_settings(request: Request = None):
         is_admin = bool(getattr(request.state, "is_admin", False))
         uid = getattr(request.state, "user_id", None) or None
     personal: dict[str, str] = {}
-    if not is_admin and uid:
+    if uid:
         from db import get_user_settings
 
         personal = await get_user_settings(uid)
@@ -104,7 +121,7 @@ async def get_settings(request: Request = None):
     for key, schema in SETTINGS_SCHEMA.items():
         if not is_admin and key not in PERSONAL_KEYS:
             continue
-        if not is_admin and key in personal:
+        if key in PERSONAL_KEYS and key in personal:
             value = personal[key]
         else:
             raw = os.getenv(key, schema["default"])
@@ -320,16 +337,37 @@ async def update_settings(body: SettingsUpdate, request: Request):
     # city) from silently overriding the admin's change.
     personal_updated = {k: v for k, v in validated.items() if k in PERSONAL_KEYS}
     if personal_updated:
-        from db import get_db
+        from db import _commit_with_retry, _write_lock, get_db
         db = await get_db()
-        for key, value in personal_updated.items():
-            old_val = old_personal_values.get(key, "")
-            await db.execute(
-                "UPDATE user_settings SET value = ?, updated_at = datetime('now') "
-                "WHERE key = ? AND value = ?",
-                (value, key, old_val),
-            )
-        await db.commit()
+        # One shared aiosqlite connection: keep all propagation writes in the
+        # process write lock so an admin PATCH cannot interleave with a user's
+        # set_user_setting / save_message transaction. The raw db.commit()
+        # that used to live here was the only commit outside db.py.
+        async with _write_lock():
+            for key, value in personal_updated.items():
+                old_norm = str(old_personal_values.get(key, "") or "").strip().casefold()
+                cur = await db.execute(
+                    "SELECT user_id, value FROM user_settings WHERE key = ?", (key,)
+                )
+                for user_id, stored in await cur.fetchall():
+                    # A stale row written when the default was "Bergama" must
+                    # not survive an admin change to "bergama" just because of
+                    # letter case. Explicitly different values are untouched.
+                    if str(stored or "").strip().casefold() != old_norm:
+                        continue
+                    await db.execute(
+                        "UPDATE user_settings SET value = ?, updated_at = datetime('now') "
+                        "WHERE user_id = ? AND key = ?",
+                        (value, user_id, key),
+                    )
+            await _commit_with_retry(db)
+
+    # A backend/model switch leaves piserve conversations behind that were
+    # created for the previous model. Other settings are already covered by
+    # the conversation fingerprint (system prompt / tools / sampler), so only
+    # these two keys need a global epoch bump.
+    if any(k in validated for k in ("LLM_BACKEND", "LLM_MODEL")):
+        invalidate_litert_cache()
 
     # Sync numeric config values into running process (avoids restart)
     from config import sync_config
