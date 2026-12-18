@@ -2138,12 +2138,25 @@ function toggleThinkBox(box){
   }
 }
 
+// While thinking, the newest bold heading/item of the reasoning becomes the
+// live label (ChatGPT-style) instead of a generic "Thinking…".
+function _latestThinkHeading(text){
+  const lines = String(text||'').split(/\n+/).map(l => l.trim()).filter(Boolean);
+  for(let i = lines.length - 1; i >= 0; i--){
+    const m = lines[i].match(/^\*\*(.+?)\*\*/) || lines[i].match(/^#{1,6}\s+(.+)/);
+    if(m){ const v = m[1].replace(/\*\*/g,'').replace(/[::]\s*$/,'').trim(); if(v) return v.slice(0, 90); }
+  }
+  return '';
+}
+function _thoughtFor(secs){ return lang === 'tr' ? secs + 's düşündü' : 'Thought for ' + secs + 's'; }
+
 function ensureThinkBox(bubble){
   const g = bubble.closest('.msg-group');
   let box = g.querySelector('.think-box');
   if(box) return box;
   box = document.createElement('div');
   box.className = 'think-box live collapsed';
+  box._startTs = performance.now();
   box.innerHTML = '<div class="think-head"><span class="chev">\u25B8</span><span class="lab"></span></div><div class="think-body"></div>';
   box.querySelector('.lab').textContent = t('thinkingLive');
   box.querySelector('.think-head').onclick = (e) => { e.stopPropagation(); toggleThinkBox(box); };
@@ -2256,7 +2269,8 @@ async function sendMsg(opts){
             thinkBox.classList.remove('live');
             thinkBox.classList.add('collapsed');
             const head = thinkBox.querySelector('.think-head');
-            head.querySelector('.lab').textContent = t('thinkingTitle');
+            const secs = thinkBox._startTs ? Math.max(1, Math.round((performance.now() - thinkBox._startTs) / 1000)) : 0;
+            head.querySelector('.lab').textContent = secs ? _thoughtFor(secs) : t('thinkingTitle');
             head.onclick = e => { e.stopPropagation(); toggleThinkBox(thinkBox); };
           }
           if(!gotReply && !terminated){
@@ -2296,6 +2310,8 @@ async function sendMsg(opts){
           fullReasoning+=data.reasoning;
           renderThink(thinkBox.querySelector('.think-body'),
             withStreamCaret(renderMd(fullReasoning)));
+          const _lab = thinkBox.querySelector('.think-head .lab');
+          if(_lab) _lab.textContent = _latestThinkHeading(fullReasoning) || t('thinkingLive');
           scrollEnd(false);
         } else if(data.tool){
           if(currentSid !== sid) continue;
