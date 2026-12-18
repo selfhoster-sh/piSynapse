@@ -10,6 +10,7 @@ const STRINGS = {
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
     renameTitle:'Sohbeti yeniden adlandır',
+    mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
     ctxNoSummary:'Henüz özet yok', ctxFolded:'%s mesaj özetlendi', ctxShowSummary:'Özeti göster', ctxHideSummary:'Özeti gizle',
@@ -109,6 +110,7 @@ const STRINGS = {
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
     renameTitle:'Rename chat',
+    mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
     ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
@@ -949,6 +951,66 @@ document.addEventListener('click', e => {
   if(_ctxPopoverOpen()) closeCtxPopover();
 });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && _ctxPopoverOpen()) closeCtxPopover(); });
+
+// ── Mobile composer sheet (ChatGPT-style + button) ─────────────────────────
+// One bottom sheet: Kamera / Fotoğraflar / Düşünme. The Düşünme row swaps the
+// sheet into the think-effort picker. Desktop keeps the inline split control.
+let _mobSheetEl = null;
+const _MOB_CAM_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>';
+const _MOB_IMG_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+const _MOB_BRAIN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
+const _MOB_BACK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+const _MOB_CHECK_SVG = '<svg class="mob-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+function openMobSheet(){
+  closeMobSheet(true);
+  const el = document.createElement('div');
+  el.id = 'mob-sheet';
+  el.innerHTML = `<div class="mob-sheet-backdrop" onclick="closeMobSheet()"></div>
+    <div class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="${t('mobAdd')}">
+      <div class="mob-sheet-handle"></div>
+      <div id="mob-sheet-body"></div>
+    </div>`;
+  document.body.appendChild(el);
+  _mobSheetEl = el;
+  requestAnimationFrame(() => el.classList.add('open'));
+  _renderMobActions();
+}
+function closeMobSheet(instant){
+  const el = _mobSheetEl; _mobSheetEl = null;
+  if(!el) return;
+  if(instant){ el.remove(); return; }
+  el.classList.remove('open');
+  setTimeout(() => el.remove(), 200);
+}
+function _renderMobActions(){
+  const body = document.querySelector('#mob-sheet-body'); if(!body) return;
+  const cur = thinkMode ? _levelName(thinkEffort) : t('thinkNone');
+  body.innerHTML = `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>
+    <button class="mob-row" onclick="mobPick('photos')"><span class="mob-row-ic">${_MOB_IMG_SVG}</span><span class="mob-row-txt">${t('mobPhotos')}</span></button>
+    <button class="mob-row" onclick="mobPick('think')"><span class="mob-row-ic">${_MOB_BRAIN_SVG}</span><span class="mob-row-txt">${t('mobThinking')}</span><span class="mob-row-val">${esc(cur)}</span></button>`;
+}
+function mobPick(kind){
+  if(kind === 'think'){ _renderMobPicker(); return; }
+  closeMobSheet();
+  if(kind === 'camera') document.getElementById('camera-input')?.click();
+  else if(kind === 'photos') document.getElementById('file-input')?.click();
+}
+function _renderMobPicker(){
+  const body = document.querySelector('#mob-sheet-body'); if(!body) return;
+  const active = thinkMode ? thinkEffort : 'none';
+  const rows = [{effort:'none', name:t('thinkNone'), hint:''}].concat(
+    THINK_LEVELS.map(l => ({effort:l.effort, name:_levelName(l.effort), hint:(l.hint||{})[lang] || ''})));
+  body.innerHTML = `<div class="mob-picker-head"><button class="mob-back" onclick="_renderMobActions()" aria-label="${t('cancel')}">${_MOB_BACK_SVG}</button><span>${t('thinkEffortTitle')}</span></div>`
+    + rows.map(o => `<button class="mob-row${o.effort === active ? ' on' : ''}" onclick="mobSetThink('${o.effort}')">
+        <span class="mob-row-txt"><b>${esc(o.name)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</span>
+        ${o.effort === active ? _MOB_CHECK_SVG : ''}</button>`).join('');
+}
+function mobSetThink(effort){
+  if(effort === 'none'){ if(thinkMode) toggleThink(); }
+  else { setThinkEffort(effort); }
+  closeMobSheet();
+}
 
 // ── Image Upload ─────────────────────────────────────────────────────────────
 let pendingImages = []; // [{name, base64, preview}]

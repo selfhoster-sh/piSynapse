@@ -655,6 +655,44 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   background:linear-gradient(to top, rgba(0,0,0,.55) 0, rgba(0,0,0,.28) 55%, transparent 100%);
   background:linear-gradient(to top, var(--bg) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 55%, transparent 100%);
   pointer-events:none}
+/* ── Mobile composer sheet (+ button) ───────────────────────────────────── */
+#mob-plus-btn{display:none}
+@media (max-width:768px){
+  /* The sheet owns attach + think on phones; mic and send stay inline. */
+  #attach-btn{display:none}
+  .think-wrap{display:none}
+  #mob-plus-btn{display:flex}
+}
+#mob-sheet{position:fixed;inset:0;z-index:320;display:flex;flex-direction:column;justify-content:flex-end}
+.mob-sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .18s var(--md-motion-easing-standard)}
+#mob-sheet.open .mob-sheet-backdrop{opacity:1}
+.mob-sheet-panel{position:relative;background:var(--md-sys-color-surface-container-high);
+  border-radius:var(--md-shape-2xl) var(--md-shape-2xl) 0 0;
+  padding:6px 10px calc(12px + env(safe-area-inset-bottom,0px));
+  transform:translateY(100%);transition:transform .22s var(--md-motion-easing-emphasized);
+  max-height:72vh;overflow-y:auto;box-shadow:var(--shadow-lg)}
+#mob-sheet.open .mob-sheet-panel{transform:none}
+.mob-sheet-handle{width:36px;height:4px;border-radius:var(--md-shape-full);background:var(--md-sys-color-outline-variant);margin:4px auto 8px}
+.mob-row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:8px;
+  background:none;border:none;border-radius:var(--md-shape-lg);color:var(--md-sys-color-on-surface);
+  font:inherit;font-size:var(--md-typescale-body-l-size);text-align:left;cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
+.mob-row:hover,.mob-row:focus-visible{background:var(--md-state-hover-color)}
+.mob-row-ic{width:40px;height:40px;border-radius:var(--md-shape-full);flex-shrink:0;
+  background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);
+  display:flex;align-items:center;justify-content:center}
+.mob-row-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mob-row-txt b{font-weight:var(--md-typescale-weight-medium)}
+.mob-row-txt small{font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);line-height:1.35}
+.mob-row-val{font-size:var(--md-typescale-label-m-size);color:var(--md-sys-color-on-surface-variant);flex-shrink:0}
+.mob-row.on{background:color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent)}
+.mob-check{color:var(--md-sys-color-primary);flex-shrink:0}
+.mob-picker-head{display:flex;align-items:center;gap:10px;padding:4px 6px 10px;
+  font-size:var(--md-typescale-title-s-size);font-weight:var(--md-typescale-weight-medium);color:var(--md-sys-color-on-surface)}
+.mob-back{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;
+  background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant);cursor:pointer}
+.mob-back:hover{background:var(--md-state-hover-color)}
+
 /* ── Context gauge chip + popover ────────────────────────────────────────── */
 #ctx-row{width:100%;max-width:800px;display:flex;justify-content:flex-end;position:relative;
   margin:0 auto 4px;pointer-events:none}
