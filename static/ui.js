@@ -2049,7 +2049,9 @@ function triggerDelSession(sid){
 
 // ── Session row actions: pin / rename / delete menu ────────────────────
 let _sessMenuEl = null;
+let _sessMenuRow = null;
 function closeSessMenu(){
+  if(_sessMenuRow){ _sessMenuRow.classList.remove('menu-open'); _sessMenuRow = null; }
   if(_sessMenuEl){ _sessMenuEl.remove(); _sessMenuEl = null; }
   document.removeEventListener('click', _sessMenuOutside);
   document.removeEventListener('keydown', _sessMenuKey);
@@ -2083,6 +2085,11 @@ function openSessMenu(sid, anchor){
     else if(act === 'delete') triggerDelSession(sid);
   });
   _sessMenuEl = m;
+  // Keep the trigger row in its hover state while the pointer is over the
+  // menu (which lives outside the row) so the time label cannot pop back
+  // under the action icons.
+  _sessMenuRow = anchor.closest('.sess-item');
+  if(_sessMenuRow) _sessMenuRow.classList.add('menu-open');
   // Defer so the opening click does not immediately close the menu.
   setTimeout(()=>{ document.addEventListener('click', _sessMenuOutside); document.addEventListener('keydown', _sessMenuKey); }, 0);
 }

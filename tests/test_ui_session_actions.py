@@ -45,3 +45,12 @@ def test_pinned_rows_keep_pin_visible():
     css = UI_CSS.read_text(encoding="utf-8")
     assert ".sess-item.pinned .sess-actions{opacity:1;pointer-events:auto}" in css
     assert ".sess-pin-btn.on{" in css
+
+
+def test_open_menu_keeps_row_actions_visible():
+    js = UI_JS.read_text(encoding="utf-8")
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert "_sessMenuRow.classList.add('menu-open')" in js
+    assert "_sessMenuRow.classList.remove('menu-open')" in js
+    assert ".sess-item.menu-open .sess-time{opacity:0}" in css
+    assert ".sess-item.menu-open .sess-actions{opacity:1;pointer-events:auto}" in css

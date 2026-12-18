@@ -254,6 +254,10 @@ button,input,select,textarea{font-family:inherit}
 .sess-item:hover .sess-actions,.sess-item:focus-within .sess-actions{opacity:1;pointer-events:auto}
 .sess-pin-btn:hover,.sess-menu-btn:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
 .sess-item.long-press .sess-actions{opacity:1;pointer-events:auto}
+/* Menu open: pointer left the row, keep actions up and the time hidden. */
+.sess-item.menu-open{background:var(--md-state-hover-color)}
+.sess-item.menu-open .sess-actions{opacity:1;pointer-events:auto}
+.sess-item.menu-open .sess-time{opacity:0}
 .sess-item.pinned .sess-actions{opacity:1;pointer-events:auto}
 /* The trailing relative time would sit under the action cluster. */
 .sess-item.pinned .sess-time{opacity:0}
