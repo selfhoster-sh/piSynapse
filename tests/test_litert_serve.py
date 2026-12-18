@@ -364,3 +364,36 @@ def test_chat_once_omits_usage_without_prompt_tokens():
 
     h._chat_once(_Conv(), {"role": "user", "content": "q"}, 40, None, prompt_tokens=None)
     assert "usage" not in sent["obj"]
+
+
+# -- Prompt-token accounting must include tool payloads ----------------------
+# Regression 2026-12-18: _prompt_tokens counted only plain text, so tool-call
+# arguments and tool_response blocks (the bulk of tool-heavy turns) were
+# dropped from the gauge.
+
+def test_prompt_tokens_counts_tool_call_arguments():
+    import litert_serve.server as srv
+    eng = _CharTokEngine()
+    args = '{"id": 5}'
+    msgs = [{"role": "assistant", "content": "",
+             "tool_calls": [{"function": {"name": "read_email", "arguments": args}}]}]
+    assert srv._prompt_tokens(eng, msgs) == 4 + len("read_email") + len(args)
+
+
+def test_prompt_tokens_counts_tool_response_blocks():
+    import litert_serve.server as srv
+    eng = _CharTokEngine()
+    msgs = [{"role": "tool", "tool_name": "read_email",
+             "content": [{"type": "tool_response", "name": "read_email",
+                          "response": "Fatura No 12345"}]}]
+    assert srv._prompt_tokens(eng, msgs) == 4 + len("Fatura No 12345")
+
+
+def test_prompt_tokens_counts_text_once_and_skips_blobs():
+    import litert_serve.server as srv
+    eng = _CharTokEngine()
+    msgs = [{"role": "user", "content": [
+        {"type": "image", "blob": "AAAA"},
+        {"type": "text", "text": "selam"},
+    ]}]
+    assert srv._prompt_tokens(eng, msgs) == 4 + len("selam")
