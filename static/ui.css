@@ -661,15 +661,27 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .inline-think-btn:hover{color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}}
 .inline-think-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .think-wrap{position:relative;flex-shrink:0}
-.think-split{display:flex;align-items:center;gap:1px;padding:3px 5px 3px 3px;border:1px solid var(--md-sys-color-outline);
-  border-radius:var(--md-shape-full);background:var(--md-sys-color-surface-container-high);transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);height:40px}@media (hover:hover){
-.think-split:hover{border-color:color-mix(in srgb,var(--md-sys-color-primary) 45%,var(--md-sys-color-outline))}}
-.think-split.active{border-color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
-.think-bolt,.think-caret{background:none;border:none;padding:4px;margin:0;display:flex;align-items:center;
-  justify-content:center;cursor:pointer;color:var(--md-sys-color-on-surface-variant);transition:color var(--md-motion-fast) var(--md-motion-easing-standard);border-radius:var(--md-shape-full)}@media (hover:hover){
-.think-bolt:hover,.think-caret:hover{color:var(--md-sys-color-on-surface)}}
+/* No frame of its own: a faint fill separates the split from the composer
+   (border would double up with the composer outline). Radius is concentric
+   with the composer pill: outer radius minus the composer's 10px padding. */
+.think-split{display:flex;align-items:center;gap:2px;padding:2px;border:none;height:40px;
+  border-radius:calc(var(--md-shape-2xl) - 10px);
+  background:color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent);
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
+@media (hover:hover){
+.think-split:hover{background:color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent)}}
+.think-split.active{background:color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent)}
+/* Equal breathing room on every side; each half is its own hover target. */
+.think-bolt,.think-caret{background:none;border:none;padding:0;margin:0;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--md-sys-color-on-surface-variant);height:36px;
+  border-radius:calc(18px - 2px);
+  transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard)}
+.think-bolt{width:32px}
+.think-caret{width:26px}@media (hover:hover){
+.think-bolt:hover,.think-caret:hover{color:var(--md-sys-color-on-surface);
+  background:color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)}}
 .think-split.active .think-bolt,.think-split.active .think-caret{color:var(--md-sys-color-primary)}
-.think-divider{width:1px;height:14px;background:var(--md-sys-color-outline-variant);flex-shrink:0;margin:0 1px}
+.think-divider{width:1px;height:18px;background:var(--md-sys-color-on-surface);opacity:.15;flex-shrink:0}
 .think-split.no-picker .think-divider,
 .think-split.no-picker .think-caret{display:none}
 #think-bolt-icon polygon{transition:fill var(--md-motion-fast) var(--md-motion-easing-standard),fill-opacity var(--md-motion-fast) var(--md-motion-easing-standard),stroke var(--md-motion-fast) var(--md-motion-easing-standard)}
@@ -1051,6 +1063,8 @@ body.searching .settings-page{display:block}
   .input-left{order:2}
   .input-right{order:3;margin-left:auto}
   .think-split{height:44px}
+  .think-bolt{width:34px;height:40px}
+  .think-caret{width:28px;height:40px}
   .inline-think-btn{width:44px;height:44px}
   #send-btn{width:44px;height:44px;border-radius:var(--md-shape-full)}
   .bubble{font-size:16px}
@@ -1067,6 +1081,8 @@ body.searching .settings-page{display:block}
   #send-btn{width:44px;height:44px;border-radius:var(--md-shape-full)}
   .inline-think-btn{width:44px;height:44px}
   .think-split{height:44px}
+  .think-bolt{width:34px;height:40px}
+  .think-caret{width:28px;height:40px}
   .tts-btn,.mem-btn,.w-start,.modal-cancel,.preview-remove{padding:11px;min-width:44px;min-height:44px}
   .icon-btn,.settings-btn{padding:8px;width:30px;height:30px}
   .icon-btn svg,.settings-btn svg,.tts-btn svg{width:14px;height:14px}
@@ -1239,6 +1255,9 @@ body.glass-mode .sb-search input{background-color:color-mix(in srgb, var(--accen
 /* Messages read as a layer gliding above the frosted panes */
 body.glass-mode .msg-group.user .bubble{box-shadow:0 10px 32px -18px rgba(0,0,0,.6),var(--shadow-sm), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft)}
 body.glass-mode .sess-item.active{border-color:color-mix(in srgb, var(--accent) 40%, transparent);box-shadow:inset 3px 0 0 var(--accent),0 0 22px var(--accent-d)}
+body.glass-mode .think-split{background:color-mix(in srgb, var(--accent) 8%, rgba(255,255,255,.04))}
+body.glass-mode .think-split:hover{background:color-mix(in srgb, var(--accent) 14%, rgba(255,255,255,.06))}
+body.glass-mode .think-split.active{background:color-mix(in srgb, var(--accent) 18%, transparent)}
 
 /* Glass buttons */
 body.glass-mode .icon-btn,
