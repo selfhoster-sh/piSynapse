@@ -42,6 +42,16 @@ def test_heads_up_banner_logic():
         assert 'id="ctx-banner"' in (ROOT / "static" / shell).read_text(encoding="utf-8")
 
 
+def test_summary_divider_logic():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _insertSummaryDivider(sid)" in js
+    assert "function toggleSummarySep(btn)" in js
+    # Text is rendered only while expanded and removed again on collapse.
+    assert "sep._text = d.summary" in js
+    assert "cur.remove()" in js
+    assert ".summary-sep{" in UI_CSS.read_text(encoding="utf-8")
+
+
 def test_ring_and_levels_styled():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#ctx-chip[data-level=\"crit\"],#ctx-chip[data-level=\"over\"]{color:var(--md-sys-color-error)}" in css

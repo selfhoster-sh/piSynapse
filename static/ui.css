@@ -382,6 +382,18 @@ body.has-session .title-caret{display:inline-flex}
 .msg-group{display:flex;flex-direction:column;margin-bottom:24px;max-width:800px;
   width:100%;margin-left:auto;margin-right:auto}
 .msg-group.user{align-items:flex-end}
+/* Rolling-summary divider: one quiet line after the folded messages. */
+.summary-sep{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:800px;margin:0 auto 18px}
+.summary-sep-btn{display:flex;align-items:center;gap:8px;padding:5px 12px;background:none;border:none;
+  border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant);font:inherit;
+  font-size:var(--md-typescale-label-m-size);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard)}
+.summary-sep-btn:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}
+.summary-sep-btn.open{color:var(--md-sys-color-primary)}
+.summary-sep-text{width:100%;max-width:640px;padding:10px 14px;border-radius:var(--md-shape-md);
+  background:var(--md-sys-color-surface-container-high);color:var(--md-sys-color-on-surface-variant);
+  font-size:var(--md-typescale-body-s-size);line-height:1.55;white-space:pre-wrap}
+
 /* Day divider (shown only when messages are more than a day apart). */
 .msg-date-sep{display:flex;justify-content:center;width:100%;max-width:800px;margin:2px auto 18px;
   font-size:var(--md-typescale-label-s-size);line-height:var(--md-typescale-label-s-lh);

@@ -2228,8 +2228,35 @@ async function loadSession(sid){
     const d=await api('GET','/chat/history?session_id='+encodeURIComponent(sid));
     const msgs=d.messages||[];
     _renderCtxChip();
+    _insertSummaryDivider(sid);
     if(msgs.length){ msgs.forEach(m=>addMsg(m.role,m.content,false,m.timestamp,m.images||null,m.reasoning||null,m.audits||null,m.id||null,m.feedback||null,m.feedback_note||null)); scrollEnd(true); refreshLastState(); } else showWelcomeMsg();
   } catch { showWelcomeMsg(); }
+}
+
+// Rolling-summary divider: sits after the last folded message. The text is
+// fetched with the divider but only rendered into the DOM while expanded
+// (removed again on collapse) — summary content never rides in SSE events.
+async function _insertSummaryDivider(sid){
+  try{
+    const d = await api('GET', '/chat/sessions/' + encodeURIComponent(sid) + '/summary');
+    if(currentSid !== sid || !d.summary || !d.summarized_until) return;
+    const row = document.querySelector(`#messages .msg-group[data-mid="${d.summarized_until}"]`);
+    if(!row) return;
+    const sep = document.createElement('div');
+    sep.className = 'summary-sep'; sep.setAttribute('role', 'separator'); sep._text = d.summary;
+    sep.innerHTML = `<button class="summary-sep-btn" onclick="toggleSummarySep(this)" aria-expanded="false">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>
+      <span>${t('ctxFolded').replace('%s', d.folded_msgs)}</span></button>`;
+    row.after(sep);
+  }catch(e){}
+}
+function toggleSummarySep(btn){
+  const sep = btn.closest('.summary-sep'); if(!sep) return;
+  const cur = sep.querySelector('.summary-sep-text');
+  if(cur){ cur.remove(); btn.classList.remove('open'); btn.setAttribute('aria-expanded','false'); return; }
+  const d = document.createElement('div');
+  d.className = 'summary-sep-text'; d.textContent = sep._text || '';
+  sep.appendChild(d); btn.classList.add('open'); btn.setAttribute('aria-expanded','true');
 }
 
 function triggerDelSession(sid){
