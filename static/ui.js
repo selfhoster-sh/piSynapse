@@ -10,6 +10,7 @@ const STRINGS = {
     welcomeTitle:'piSynapse', welcomeSub:'Özel. Yerel. Senin.\nTüm veriler Pi\'nde kalır.',
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
+    renameTitle:'Sohbeti yeniden adlandır',
     renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
     authEnter:'Giriş yap',
@@ -107,6 +108,7 @@ const STRINGS = {
     welcomeTitle:'piSynapse', welcomeSub:'Private. Local. Yours.\nAll data stays on your Pi.',
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
+    renameTitle:'Rename chat',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
     authEnter:'Sign in',
@@ -2104,19 +2106,9 @@ async function toggleSessionPin(sid){
   }catch(e){ toast(t('pinErr'), true); }
 }
 
-async function renameSession(sid){
+function renameSession(sid){
   const s = sessionList.find(x=>x.session_id===sid); if(!s) return;
-  const cur = sessName(s);
-  const input = prompt(t('renamePrompt'), cur);
-  if(input === null) return;
-  const name = input.trim();
-  if(!name || name === cur) return;
-  try{
-    await api('PATCH', '/chat/sessions/'+encodeURIComponent(sid), {name});
-    s.name = name;
-    renderSessions(sessionList, false);
-    if(currentSid === sid) document.getElementById('sess-title').textContent = name;
-  }catch(e){ toast(t('renameErr'), true); }
+  showConfirmModal({ tool: 'rename_session', params: { sid: sid, name: sessName(s) } });
 }
 
 // ── Message Sending ─────────────────────────────────────────────────────────────
@@ -3155,6 +3147,7 @@ function showConfirmModal(action){
   const mailSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>`;
   const trashSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
   const alertSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
+  const renameSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
 
   if(action.tool==='send_email'){
     iconBox.innerHTML=mailSvg; document.getElementById('m-title').textContent=t('emailConfirm');
@@ -3196,12 +3189,34 @@ function showConfirmModal(action){
     iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('taskDelConfirm');
     let previewHtml = action.preview ? `<div class="modal-field"><label>${t('taskName')}</label><div class="val" style="font-weight:600">${esc(action.preview)}</div></div>` : '';
     fields.innerHTML=previewHtml + mField(t('taskUid'), action.params.uid||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
+  } else if(action.tool==='rename_session'){
+    iconBox.innerHTML=renameSvg; document.getElementById('m-title').textContent=t('renameTitle');
+    fields.innerHTML=mInput(t('renamePrompt'), action.params.name||'', 'name')
+      + `<div class="modal-count" id="m-count"></div>`;
+    warn.style.display='none'; btn.textContent=t('rename'); btn.className='modal-confirm';
   } else {
     iconBox.innerHTML=alertSvg; document.getElementById('m-title').textContent=action.tool||'Confirm';
     fields.innerHTML=Object.entries(action.params||{}).map(([k,v])=>mField(k, String(v))).join('');
     warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmAction'); btn.className='modal-confirm';
   }
   document.getElementById('confirm-modal').classList.add('open');
+  if(action.tool==='rename_session'){
+    const inp=document.querySelector('#m-fields .val-input');
+    const cnt=document.getElementById('m-count'), okBtn=document.getElementById('m-confirm');
+    const sync=()=>{
+      if(cnt) cnt.textContent=(inp.value.length)+'/100';
+      if(okBtn) okBtn.disabled=!inp.value.trim();
+    };
+    if(inp){
+      inp.setAttribute('maxlength','100');
+      inp.addEventListener('input', sync);
+      inp.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter'){ e.preventDefault(); if(inp.value.trim()) confirmAction(); }
+        else if(e.key==='Escape'){ e.preventDefault(); cancelAction(); }
+      });
+      requestAnimationFrame(()=>{ inp.focus(); inp.select(); sync(); });
+    }
+  }
 }
 
 function mField(label, value){ return `<div class="modal-field"><label>${esc(label)}</label><div class="val">${esc(value)}</div></div>`; }
@@ -3221,6 +3236,15 @@ async function confirmAction(){
       sessionList=sessionList.filter(s=>s.session_id!==params.sid);
       if(currentSid===params.sid){ currentSid=null; clearMsgs(); showWelcome(); } renderSessions(sessionList, false);
     } catch { toast(t('delErr'),true); } return;
+  }
+  if(tool === 'rename_session') {
+    const sid=params.sid, name=(params.name||'').trim();
+    if(!name) return;
+    try { await api('PATCH','/chat/sessions/'+encodeURIComponent(sid), {name});
+      const sess=sessionList.find(x=>x.session_id===sid); if(sess) sess.name=name;
+      renderSessions(sessionList, false);
+      if(currentSid===sid) document.getElementById('sess-title').textContent=name;
+    } catch { toast(t('renameErr'), true); } return;
   }
   if(tool === 'delete_memory') {
     try { const uid=config.username||'default'; await api('DELETE', `/chat/memories?user_id=${encodeURIComponent(uid)}&id=${encodeURIComponent(params.id)}`); await loadMem(); } catch { toast(t('connErr'),true); } return;

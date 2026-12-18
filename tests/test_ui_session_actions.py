@@ -54,3 +54,16 @@ def test_open_menu_keeps_row_actions_visible():
     assert "_sessMenuRow.classList.remove('menu-open')" in js
     assert ".sess-item.menu-open .sess-time{opacity:0}" in css
     assert ".sess-item.menu-open .sess-actions{opacity:1;pointer-events:auto}" in css
+
+
+def test_rename_uses_in_app_modal_not_prompt():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "prompt(t('renamePrompt')" not in js
+    assert "tool: 'rename_session'" in js
+    assert "action.tool==='rename_session'" in js
+    assert "tool === 'rename_session'" in js
+    # Enter confirms, Escape cancels, empty names disable the action.
+    assert "e.key==='Enter'" in js and "e.key==='Escape'" in js
+    assert "okBtn.disabled=!inp.value.trim()" in js
+    # Counter mirrors the input length against the 100-char server cap.
+    assert "inp.setAttribute('maxlength','100')" in js

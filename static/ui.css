@@ -288,6 +288,10 @@ button,input,select,textarea{font-family:inherit}
 .sess-menu-item.danger svg{color:var(--md-sys-color-error)}
 .sess-menu-sep{height:1px;margin:3px 6px;background:var(--md-sys-color-outline-variant)}
 
+.modal-count{text-align:right;font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);
+  margin-top:-2px;font-variant-numeric:tabular-nums}
+#m-confirm:disabled{background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);cursor:not-allowed}
+
 #sidebar-mem-section{display:none;animation:fadeIn .2s ease}
 #sidebar-mem-list{display:none;flex-direction:column;gap:6px;padding:4px 8px;
   flex:1;overflow-y:auto;animation:fadeIn .2s ease}
