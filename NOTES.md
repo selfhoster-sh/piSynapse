@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Sidebar store views + collapsed icon rail
+
+- **Store views** (`static/ui.js`, `static/web.html`, `static/app.html`): Notes / Tasks / Calendar icon buttons in the SOHBETLER label row open one panel at a time in `#sidebar-scroll-container` (`openStoreView`/`closeStoreView`, header label + back button, same slot pattern as the memory list). Lists come from `/stores/notes`, `/stores/tasks`, `/stores/events`; rows expand inline, tasks get a completion checkbox, and each row has a trash button that goes through the existing confirm modal with new `store_delete_note` / `store_delete_task` / `store_delete_event` actions (direct `DELETE /stores/{kind}/{id}`, never the LLM tool loop). Notes and tasks have a single "new …" input row; event creation stays in chat.
+- **Icon rail** (`static/ui.css`): on desktop (`>=721px`) `body.sidebar-closed #sidebar` no longer slides away; it becomes a 64px rail (`#sb-rail` with new chat, notes, tasks, calendar, memory and settings) while `#main` keeps a 64px margin. The corner toggle stays top-left and rail icons reopen the sidebar on their view (`railOpen`). The `<=720px` drawer is untouched (rail is never displayed there).
+- **Rules**: all labels go through STRINGS (tr + en), cards reuse the token palette, glass L1 recipe and coarse-pointer 44px targets; motion stays transform/opacity-based and the global reduced-motion/contrast blocks apply.
+- **Tests**: new `tests/test_ui_sidebar_stores.py` pins the markup hooks in both shells, the store JS entry points/API paths, the localized strings, the desktop-only rail CSS and the glass recipe. Playwright (1440x900 + 390x844, temp uvicorn on 8767 with a `/tmp` DB) verified all three views, the rail and the mobile drawer. Full suite: **1200 passed**.
+
 ## 2026-12-19 — Local-store REST API (/stores)
 
 - **New router** (`routers/local_stores.py`, registered in `main.py` like the others): owner-scoped CRUD for the local stores so the web UI can work without the LLM tools. Endpoints: `GET/POST /stores/notes`, `PATCH/DELETE /stores/notes/{note_id}`; `GET/POST /stores/tasks` (with `?show_completed=`), `PATCH/DELETE /stores/tasks/{uid}`; `GET/POST /stores/events` (with `?days_ahead=`), `PATCH/DELETE /stores/events/{uid}`.

@@ -6,6 +6,10 @@ document.addEventListener('visibilitychange',()=>document.body.classList.toggle(
 const STRINGS = {
   tr:{
     newChat:'Yeni sohbet', chats:'Sohbetler', mem:'Hafıza', memTitle:'Hafıza',
+    notesTitle:'Notlar', tasksTitle:'Görevler', eventsTitle:'Takvim',
+    noNotes:'Henüz not yok', noTasks:'Henüz görev yok', noEventsSidebar:'Yaklaşan etkinlik yok',
+    noteNewPh:'Yeni not başlığı…', taskNewPh:'Yeni görev…', noteUntitled:'Başlıksız not',
+    noteEmptyBody:'İçerik boş', dueLabel:'Bitiş', storeAdd:'Ekle',
     ph:'Bir şey sor…',
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
@@ -123,6 +127,10 @@ const STRINGS = {
   },
   en:{
     newChat:'New chat', chats:'Chats', mem:'Memory', memTitle:'Memory',
+    notesTitle:'Notes', tasksTitle:'Tasks', eventsTitle:'Calendar',
+    noNotes:'No notes yet', noTasks:'No tasks yet', noEventsSidebar:'No upcoming events',
+    noteNewPh:'New note title…', taskNewPh:'New task…', noteUntitled:'Untitled note',
+    noteEmptyBody:'No content', dueLabel:'Due', storeAdd:'Add',
     ph:'Ask something…',
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
@@ -400,7 +408,7 @@ const GROUP_LABELS={
 };
 function groupLabel(g){ return (GROUP_LABELS[lang] && GROUP_LABELS[lang][g]) || g; }
 
-let currentSid = null; let sessionList = []; let loading = false; let memOpen = false;
+let currentSid = null; let sessionList = []; let loading = false; let memOpen = false; let storeView = null;
 const SEND_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
 const STOP_ICON='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 let userAborted=false;
@@ -768,6 +776,11 @@ function applyLang(l){
   const stBtn = document.getElementById('settings-btn');
   if(stBtn) stBtn.title = t('settings');
   document.getElementById('sidebar-mem-section').textContent = t('memTitle');
+  if(storeView){
+    const storeLabel = document.getElementById('sb-store-label');
+    if(storeLabel) storeLabel.textContent = t(STORE_META[storeView].label);
+    loadStoreView();
+  }
   document.getElementById('msg-input').placeholder = t('ph');
   document.getElementById('m-cancel').textContent = t('cancel');
   document.getElementById('lbl-top-new').textContent = t('topNew');
@@ -3643,6 +3656,15 @@ function showConfirmModal(action){
     iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('taskDelConfirm');
     let previewHtml = action.preview ? `<div class="modal-field"><label>${t('taskName')}</label><div class="val" style="font-weight:600">${esc(action.preview)}</div></div>` : '';
     fields.innerHTML=previewHtml + mField(t('taskUid'), action.params.uid||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
+  } else if(action.tool==='store_delete_note'){
+    iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('noteDelConfirm');
+    fields.innerHTML=mField(t('noteName'), action.params.title||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
+  } else if(action.tool==='store_delete_task'){
+    iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('taskDelConfirm');
+    fields.innerHTML=mField(t('taskName'), action.params.title||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
+  } else if(action.tool==='store_delete_event'){
+    iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('delConfirm');
+    fields.innerHTML=mField(t('delEventName'), action.params.title||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
   } else if(action.tool==='rename_session'){
     iconBox.innerHTML=renameSvg; document.getElementById('m-title').textContent=t('renameTitle');
     fields.innerHTML=mInput(t('renamePrompt'), action.params.name||'', 'name')
@@ -3703,6 +3725,10 @@ async function confirmAction(){
   if(tool === 'delete_memory') {
     try { const uid=config.username||'default'; await api('DELETE', `/chat/memories?user_id=${encodeURIComponent(uid)}&id=${encodeURIComponent(params.id)}`); await loadMem(); } catch { toast(t('connErr'),true); } return;
   }
+  if(tool === 'store_delete_note' || tool === 'store_delete_task' || tool === 'store_delete_event') {
+    const base = tool === 'store_delete_note' ? '/stores/notes/' : tool === 'store_delete_task' ? '/stores/tasks/' : '/stores/events/';
+    try { await api('DELETE', base + encodeURIComponent(params.id)); await loadStoreView(); } catch { toast(t('delErr'),true); } return;
+  }
   showTyping(); setLoading(true);
   try{
     const d=await api('POST','/chat/execute',{ session_id:currentSid, user_id:config.username||'default', tool:tool, params:params });
@@ -3712,6 +3738,7 @@ async function confirmAction(){
 
 // ── Memory Panel ────────────────────────────────────────────────────────────────
 function setMemView(open){
+  if(open && storeView) closeStoreView();
   memOpen = !!open;
   const chatsLabel = document.getElementById('sb-chats-label');
   const searchEl = document.getElementById('sb-search');
@@ -3749,6 +3776,199 @@ async function loadMem(){
   } catch{ list.innerHTML=`<div class="mem-empty">${t('connErr')}</div>`; }
 }
 function triggerDelMemory(id, content) { showConfirmModal({ tool: 'delete_memory', params: { id: id, content: content } }); }
+
+// ── Local store panels (notes / tasks / events) ────────────────────────────────
+// Same pattern as the memory panel: one view at a time inside
+// #sidebar-scroll-container, a back button and a header label. Data comes
+// from the owner-scoped /stores REST API; the sidebar never talks SQL.
+const STORE_META = {
+  notes: { label:'notesTitle', empty:'noNotes' },
+  tasks: { label:'tasksTitle', empty:'noTasks' },
+  events: { label:'eventsTitle', empty:'noEventsSidebar' },
+};
+
+function _setStoreChrome(on){
+  const chatsLabel = document.getElementById('sb-chats-label');
+  const chatsText = document.getElementById('lbl-chats');
+  const searchToggle = document.getElementById('search-toggle');
+  const compactToggle = document.getElementById('compact-toggle');
+  const searchEl = document.getElementById('sb-search');
+  const sessListEl = document.getElementById('session-list');
+  const storeHead = document.getElementById('sb-store-head');
+  const storeList = document.getElementById('sidebar-store-list');
+  // Keep the label row (and its store icons) visible so views can be switched
+  // directly; only the chat-specific chrome steps aside.
+  if(chatsText) chatsText.style.display = on ? 'none' : '';
+  if(searchToggle) searchToggle.style.display = on ? 'none' : '';
+  if(compactToggle) compactToggle.style.display = on ? 'none' : '';
+  if(on && searchEl) searchEl.classList.remove('open');
+  if(sessListEl){ if(on) sessListEl.classList.add('hidden'); else if(!memOpen) sessListEl.classList.remove('hidden'); }
+  if(storeHead) storeHead.style.display = on ? 'flex' : 'none';
+  if(storeList) storeList.style.display = on ? 'flex' : 'none';
+  if(chatsLabel) chatsLabel.style.display = '';
+}
+
+function openStoreView(kind){
+  if(!STORE_META[kind]) return;
+  if(window.innerWidth > 720) document.body.classList.remove('sidebar-closed');
+  if(memOpen) setMemView(false);
+  storeView = kind;
+  _setStoreChrome(true);
+  const label = document.getElementById('sb-store-label');
+  if(label) label.textContent = t(STORE_META[kind].label);
+  const list = document.getElementById('sidebar-store-list');
+  if(list) list.dataset.store = kind;
+  document.querySelectorAll('.store-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.store === kind));
+  loadStoreView();
+}
+
+function closeStoreView(){
+  storeView = null;
+  _setStoreChrome(false);
+  document.querySelectorAll('.store-nav-btn').forEach(b => b.classList.remove('active'));
+  const label = document.getElementById('sb-store-label');
+  if(label) label.textContent = '';
+  const list = document.getElementById('sidebar-store-list');
+  if(list){ list.innerHTML = ''; list.dataset.store = ''; }
+}
+
+const _STORE_TRASH_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+
+function _storeNewRow(kind){
+  const ph = t(kind === 'notes' ? 'noteNewPh' : 'taskNewPh');
+  return `<div class="store-new-row">
+    <input class="store-new-input" type="text" maxlength="200" placeholder="${esc(ph)}" aria-label="${esc(ph)}">
+    <button class="store-new-btn" type="button" aria-label="${esc(t('storeAdd'))}" title="${esc(t('storeAdd'))}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </button>
+  </div>`;
+}
+
+function _noteCard(n){
+  const prev = (n.content || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  return `<div class="store-card" data-id="${esc(String(n.id))}" data-title="${esc(n.title || '')}">
+    <button class="store-row" type="button">
+      <span class="store-title">${esc(n.title || t('noteUntitled'))}</span>
+      <span class="store-meta">${relTime(n.updated_at)}</span>
+      ${prev ? `<span class="store-preview">${esc(prev)}</span>` : ''}
+    </button>
+    <div class="store-detail">${esc(n.content || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}${n.category ? `<div class="store-meta">${esc(n.category)}</div>` : ''}</div>
+    <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
+  </div>`;
+}
+
+function _taskCard(task){
+  const done = !!task.completed;
+  const due = task.due ? `<span class="store-meta">${t('dueLabel')}: ${esc(task.due)}</span>` : '';
+  return `<div class="store-card store-task${done ? ' done' : ''}" data-id="${esc(task.uid)}" data-title="${esc(task.summary || '')}">
+    <button class="store-check${done ? ' done' : ''}" type="button" aria-label="${t('taskDoneConfirm')}" title="${t('taskDoneConfirm')}">
+      ${done ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+    </button>
+    <button class="store-row" type="button">
+      <span class="store-title">${esc(task.summary || '')}</span>
+      ${due}
+    </button>
+    <div class="store-detail">${esc(task.notes || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}</div>
+    <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
+  </div>`;
+}
+
+function _eventStart(ev){
+  const raw = ev.start_time || '';
+  if(!raw) return '';
+  const d = new Date(raw.includes('T') ? raw : raw + 'T00:00');
+  if(isNaN(d.getTime())) return raw;
+  const loc = lang === 'tr' ? 'tr-TR' : 'en-GB';
+  return ev.all_day
+    ? d.toLocaleDateString(loc, {day:'2-digit', month:'short'})
+    : d.toLocaleString(loc, {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'});
+}
+
+function _eventCard(ev){
+  const meta = [_eventStart(ev), ev.location].filter(Boolean).map(esc).join(' · ');
+  return `<div class="store-card" data-id="${esc(ev.uid)}" data-title="${esc(ev.summary || '')}">
+    <button class="store-row" type="button">
+      <span class="store-title">${esc(ev.summary || '')}</span>
+      ${meta ? `<span class="store-meta">${meta}</span>` : ''}
+    </button>
+    <div class="store-detail">${esc(ev.description || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}</div>
+    <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
+  </div>`;
+}
+
+function _wireStoreList(list, kind){
+  list.querySelectorAll('.store-row').forEach(row => {
+    row.addEventListener('click', () => row.closest('.store-card').classList.toggle('open'));
+  });
+  list.querySelectorAll('.store-del').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = btn.closest('.store-card');
+      askDeleteStore(kind === 'notes' ? 'note' : kind === 'tasks' ? 'task' : 'event', card.dataset.id, card.dataset.title);
+    });
+  });
+  list.querySelectorAll('.store-check').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = btn.closest('.store-card');
+      toggleStoreTask(card.dataset.id, btn.classList.contains('done'));
+    });
+  });
+}
+
+async function loadStoreView(){
+  const kind = storeView;
+  if(!kind) return;
+  const list = document.getElementById('sidebar-store-list');
+  if(!list) return;
+  list.innerHTML = `<div class="mem-empty">${t('loading')}</div>`;
+  try{
+    let items = [];
+    if(kind === 'notes') items = (await api('GET', '/stores/notes')) || [];
+    else if(kind === 'tasks') items = (await api('GET', '/stores/tasks')) || [];
+    else items = (await api('GET', '/stores/events')) || [];
+    const newRow = kind === 'events' ? '' : _storeNewRow(kind);
+    if(!items.length){
+      list.innerHTML = newRow + `<div class="mem-empty">${t(STORE_META[kind].empty)}</div>`;
+    } else {
+      list.innerHTML = newRow + items.map(it => kind === 'notes' ? _noteCard(it) : kind === 'tasks' ? _taskCard(it) : _eventCard(it)).join('');
+    }
+    _wireStoreList(list, kind);
+    if(kind !== 'events'){
+      const inp = list.querySelector('.store-new-input');
+      const add = list.querySelector('.store-new-btn');
+      if(inp){
+        inp.addEventListener('keydown', (e) => {
+          if(e.key === 'Enter'){ e.preventDefault(); createStoreItem(kind, inp.value); }
+        });
+      }
+      if(add && inp) add.addEventListener('click', () => createStoreItem(kind, inp.value));
+    }
+  }catch{ list.innerHTML = `<div class="mem-empty">${t('connErr')}</div>`; }
+}
+
+async function createStoreItem(kind, value){
+  const text = (value || '').trim();
+  if(!text) return;
+  try{
+    if(kind === 'notes') await api('POST', '/stores/notes', { title: text });
+    else await api('POST', '/stores/tasks', { summary: text });
+    await loadStoreView();
+  }catch{ toast(t('connErr'), true); }
+}
+
+async function toggleStoreTask(uid, completed){
+  try{
+    await api('PATCH', '/stores/tasks/' + encodeURIComponent(uid), { completed: !completed });
+    await loadStoreView();
+  }catch{ toast(t('connErr'), true); }
+}
+
+function askDeleteStore(kind, id, title){
+  const tool = kind === 'note' ? 'store_delete_note' : kind === 'task' ? 'store_delete_task' : 'store_delete_event';
+  showConfirmModal({ tool: tool, params: { id: id, title: title || '' } });
+}
+
 
 // ── Settings Panel ──────────────────────────────────────────────────────────────
 let _settingsData = {};
@@ -4908,11 +5128,23 @@ function toggleSidebar(){
       document.getElementById('overlay').classList.add('show');
     }, 90);
   } else {
-    document.body.classList.toggle('sidebar-closed'); if(document.body.classList.contains('sidebar-closed') && memOpen) toggleMem();
+    document.body.classList.toggle('sidebar-closed');
+    const closed = document.body.classList.contains('sidebar-closed');
+    if(closed && memOpen) toggleMem();
+    if(closed && storeView) closeStoreView();
   }
 }
 function closeSidebar(){
-  document.body.classList.remove('sidebar-mobile-open'); document.getElementById('overlay').classList.remove('show'); if(memOpen) toggleMem();
+  document.body.classList.remove('sidebar-mobile-open'); document.getElementById('overlay').classList.remove('show'); if(memOpen) toggleMem(); if(storeView) closeStoreView();
+}
+
+// Icon rail (desktop, sidebar closed): an icon opens the sidebar on its view.
+function railOpen(kind){
+  document.body.classList.remove('sidebar-closed');
+  if(kind === 'new'){ newChat(); return; }
+  if(kind === 'mem'){ if(!memOpen) setMemView(true); return; }
+  if(kind === 'settings'){ openSettings(); return; }
+  openStoreView(kind);
 }
 
 // ── Utility Functions ───────────────────────────────────────────────────────────

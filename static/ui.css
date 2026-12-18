@@ -171,6 +171,17 @@ button,input,select,textarea{font-family:inherit}
   padding-top:env(safe-area-inset-top,0px);box-sizing:border-box;
   transition:transform var(--md-motion-default) var(--md-motion-easing-emphasized);will-change:transform}
 .sb-head{padding:18px 16px 14px}
+/* Desktop icon rail: visible only while the sidebar is collapsed. The
+   corner toggle (#logo-btn) floats above it at the top-left. */
+#sb-rail{display:none;flex-direction:column;align-items:center;gap:4px;padding:54px 0 12px;
+  width:100%;height:100%;box-sizing:border-box}
+.rail-btn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:none;border-radius:var(--md-shape-full);
+  background:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard),transform var(--md-motion-fast) var(--md-motion-easing-spatial)}
+@media (hover:hover){
+.rail-btn:hover:not(:focus){background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
+.rail-btn:active{transform:scale(.93)}
+.rail-spacer{flex:1}
 .sb-top-controls{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .sb-brand-text{font-size:var(--md-typescale-title-s-size);font-weight:var(--md-typescale-weight-emphasized);letter-spacing:1.2px;color:var(--md-sys-color-on-surface);text-transform:uppercase}
 .logo-controls{display:flex;align-items:center;gap:4px}
@@ -298,6 +309,42 @@ button,input,select,textarea{font-family:inherit}
 #sidebar-mem-list{display:none;flex-direction:column;gap:6px;padding:4px 8px;
   flex:1;overflow-y:auto;animation:fadeIn .2s ease}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* Local store views (notes / tasks / events): same slot as the memory panel. */
+.sb-store-head{display:none}
+#sidebar-store-list{display:none;flex-direction:column;gap:6px;padding:4px 8px;flex:1;overflow-y:auto;animation:fadeIn .2s ease}
+.store-nav-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
+.store-new-row{display:flex;align-items:center;gap:4px;padding:2px 0 4px}
+.store-new-input{flex:1;min-width:0;background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline-variant);
+  border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface);font:inherit;font-size:var(--md-typescale-body-m-size);
+  padding:8px 12px;transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard)}
+.store-new-input:focus{outline:none;border-color:var(--md-sys-color-primary)}
+.store-new-input::placeholder{color:var(--md-sys-color-on-surface-variant)}
+.store-new-btn{width:32px;height:32px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:none;border-radius:var(--md-shape-full);
+  background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),transform var(--md-motion-fast) var(--md-motion-easing-spatial)}
+.store-new-btn:active{transform:scale(.93)}
+.store-card{position:relative;background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline-variant);
+  border-radius:var(--md-shape-md);padding:10px 12px}
+.store-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:0 22px 0 0;background:none;border:none;
+  color:inherit;font:inherit;text-align:left;cursor:pointer}
+.store-task .store-row{padding-left:26px}
+.store-title{font-size:var(--md-typescale-body-m-size);line-height:var(--md-typescale-body-m-lh);color:var(--md-sys-color-on-surface);
+  font-weight:var(--md-typescale-weight-medium);word-break:break-word}
+.store-meta{font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-outline);line-height:1.35}
+.store-preview{font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);line-height:1.35;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.store-detail{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--md-sys-color-outline-variant);
+  font-size:var(--md-typescale-body-m-size);line-height:var(--md-typescale-body-m-lh);color:var(--md-sys-color-on-surface-variant);
+  white-space:pre-wrap;word-break:break-word}
+.store-card.open .store-detail{display:block}
+.store-task .store-detail{margin-left:26px}
+.store-check{position:absolute;left:10px;top:11px;width:16px;height:16px;padding:0;display:flex;align-items:center;justify-content:center;
+  border:1.5px solid var(--md-sys-color-outline);border-radius:5px;background:none;color:var(--md-sys-color-on-primary);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),border-color var(--md-motion-fast) var(--md-motion-easing-standard)}
+.store-check.done{background:var(--md-sys-color-primary);border-color:var(--md-sys-color-primary)}
+.store-task.done .store-title{text-decoration:line-through;color:var(--md-sys-color-outline)}
+.store-del{top:8px;right:6px}
 
 .sb-footer{padding:10px 10px 16px;
   display:flex;flex-direction:column;gap:6px}
@@ -1049,8 +1096,13 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
   #logo-btn{position:fixed;left:10px;top:6px;z-index:60;margin-right:0}
   .sb-head .sb-top-controls{padding-left:40px} /* clear the corner toggle, not the full-width new-chat button */
-  body.sidebar-closed #sidebar{transform:translateX(-100%)}
-  body.sidebar-closed #main{margin-left:0}
+  /* Collapsed = 64px icon rail instead of a fully hidden sidebar. */
+  body.sidebar-closed #sidebar{transform:none;width:64px;min-width:64px}
+  body.sidebar-closed #sidebar .sb-head,
+  body.sidebar-closed #sidebar #sidebar-scroll-container,
+  body.sidebar-closed #sidebar .sb-footer{display:none}
+  body.sidebar-closed #sb-rail{display:flex}
+  body.sidebar-closed #main{margin-left:64px}
   body.sidebar-closed #topbar-right-widgets{display:flex}
 }
 /* Narrow windows: the sidebar becomes an overlay drawer (Gemini-style) so
@@ -1103,6 +1155,10 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   .group-picker .gp-save,.group-picker .gp-cancel{padding:13px 14px;min-height:44px}
   .fb-tab{padding:11px 16px;min-height:44px}
   .fb-tabs .fb-tabs-cap{padding:11px 2px 11px 0;line-height:1}
+  .store-new-btn,.rail-btn{width:44px;height:44px}
+  .store-del{min-width:44px;min-height:44px;top:0;right:0}
+  .store-check{left:8px;top:9px;width:20px;height:20px}
+  .store-check::after{content:'';position:absolute;inset:-12px}
 }
 
 /* Top-bar New chat = FAB-style bare glyph (M3 Expressive): primary icon on
@@ -1221,6 +1277,7 @@ body.glass-mode .settings-box,
 body.glass-mode .settings-appearance,
 body.glass-mode .msg-group.user .bubble,
 body.glass-mode .mem-card,
+body.glass-mode .store-card,
 body.glass-mode .code-wrapper,
 body.glass-mode .preview-item,
 body.glass-mode #toast{
@@ -1253,12 +1310,14 @@ body.glass-mode #input-container{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 
 body.glass-mode #input-container:focus-within{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft), inset 0 -1px 0 rgba(255,255,255,.05), 0 0 0 3px var(--accent-d)}
 body.glass-mode .msg-group.user .bubble,
 body.glass-mode .mem-card,
+body.glass-mode .store-card,
 body.glass-mode .code-wrapper{box-shadow:0 8px 32px rgba(0,0,0,.38), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft)}
 
 /* Glass chips: ticker, search, selects, setting inputs */
 body.glass-mode #ticker,
 body.glass-mode #top-ticker,
 body.glass-mode .sb-search input,
+body.glass-mode .store-new-input,
 body.glass-mode .lang-select,
 body.glass-mode .setting-input{backdrop-filter:blur(8px) saturate(150%);-webkit-backdrop-filter:blur(8px) saturate(150%)}
 body.glass-mode #ticker,
@@ -1275,6 +1334,8 @@ body.glass-mode .think-split.active{background:color-mix(in srgb, var(--accent) 
 
 /* Glass buttons */
 body.glass-mode .icon-btn,
+body.glass-mode .rail-btn,
+body.glass-mode .store-new-btn,
 body.glass-mode .mem-btn,
 body.glass-mode .settings-btn,
 body.glass-mode .inline-think-btn,
