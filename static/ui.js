@@ -9,6 +9,8 @@ const STRINGS = {
     ph:'Bir şey sor…',
     welcomeTitle:'piSynapse', welcomeSub:'Özel. Yerel. Senin.\nTüm veriler Pi\'nde kalır.',
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
+    pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
+    renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
     authEnter:'Giriş yap',
     serverMisconf:'Sunucu API_KEY olmadan çalışıyor — .env dosyasında API_KEY ayarlayın.',
@@ -104,6 +106,8 @@ const STRINGS = {
     ph:'Ask something…',
     welcomeTitle:'piSynapse', welcomeSub:'Private. Local. Yours.\nAll data stays on your Pi.',
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
+    pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
+    renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
     authEnter:'Sign in',
     serverMisconf:'The server is running without an API key — set API_KEY in .env.',
@@ -1880,6 +1884,18 @@ function reenterKey(){
 }
 
 function sessName(s){ return s.name || (t('chatPrefix')+' '+s.session_id.slice(-6)); }
+// Row action icons (ChatGPT-inspired sidebar redesign, 2026-12-18).
+const _SESS_PIN_SVG='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+const _SESS_DOTS_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>';
+const _SESS_RENAME_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+const _SESS_TRASH_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+function _sessActionsHtml(sid, pinned){
+  const lbl = pinned ? t('unpin') : t('pin');
+  return `<div class="sess-actions">`
+    + `<button class="sess-pin-btn${pinned?' on':''}" data-sid="${sid}" aria-pressed="${pinned?'true':'false'}" aria-label="${lbl}" title="${lbl}">${_SESS_PIN_SVG}</button>`
+    + `<button class="sess-menu-btn" data-sid="${sid}" aria-label="${t('sessMenu')}" title="${t('sessMenu')}" aria-haspopup="menu">${_SESS_DOTS_SVG}</button>`
+    + `</div>`;
+}
 function generateRakeTitleJS(text){
   const clean=text.trim();
   if(!clean) return "Yeni Sohbet";
@@ -1901,21 +1917,21 @@ function renderSessions(list, animate=true){
     const name=sessName(s), tm=relTime(s.last_active), act=s.session_id===currentSid?' active':'', sid=esc(s.session_id);
     const rawSnippet=s._snippet||s.snippet||"";
     const snippetHtml=rawSnippet?`<div class="sess-snippet">${esc(rawSnippet).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
-    return `<div class="sess-item${act}" data-sid="${sid}">
+    return `<div class="sess-item${act}${s.pinned?' pinned':''}" data-sid="${sid}">
       <div class="sess-name" aria-label="${esc(name)}">${esc(name)}</div>
       <div class="sess-time">${tm}</div>
       ${snippetHtml}
-      <button class="sess-del" data-sid="${sid}" aria-label="${t('del')}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-      </button></div>`;
+      ${_sessActionsHtml(sid, !!s.pinned)}</div>`;
   }).join('');
   // Preserve the user's scroll offset across a rebuild so the list doesn't look like it vanished
   el.scrollTop=sc;
   // Event delegation: single listener for all session items (400→1)
   if(!el._hasDelegation){
     el.addEventListener('click', (e)=>{
-      const delBtn=e.target.closest('.sess-del');
-      if(delBtn){ e.stopPropagation(); delBtn.closest('.sess-item')?.classList.remove('long-press'); triggerDelSession(delBtn.dataset.sid); return; }
+      const pinBtn=e.target.closest('.sess-pin-btn');
+      if(pinBtn){ e.stopPropagation(); pinBtn.closest('.sess-item')?.classList.remove('long-press'); toggleSessionPin(pinBtn.dataset.sid); return; }
+      const menuBtn=e.target.closest('.sess-menu-btn');
+      if(menuBtn){ e.stopPropagation(); menuBtn.closest('.sess-item')?.classList.remove('long-press'); openSessMenu(menuBtn.dataset.sid, menuBtn); return; }
       const item=e.target.closest('.sess-item');
       if(!item) return;
       if(item.classList.contains('long-press')){ item.classList.remove('long-press'); return; }
@@ -1954,11 +1970,19 @@ function patchRow(n, s){
   const name=sessName(s), tm=relTime(s.last_active), nameHtml=esc(name);
   let touched=false;
   n.classList.toggle('active', !!currentSid && sid===esc(currentSid));
+  n.classList.toggle('pinned', !!s.pinned);
+  const pinEl=n.querySelector('.sess-pin-btn');
+  if(pinEl){
+    const lbl = s.pinned ? t('unpin') : t('pin');
+    pinEl.classList.toggle('on', !!s.pinned);
+    pinEl.setAttribute('aria-pressed', s.pinned?'true':'false');
+    pinEl.setAttribute('aria-label', lbl); pinEl.title=lbl;
+  }
   const nameEl=n.querySelector('.sess-name'), tmEl=n.querySelector('.sess-time');
   if(nameEl&&nameEl.textContent!==name){ nameEl.textContent=name; nameEl.title=nameHtml; touched=true; }
   if(tmEl&&tmEl.textContent!==tm){ tmEl.textContent=tm; touched=true; }
   const sn=n.querySelector('.sess-snippet');
-  if(raw&&!sn){ const d=document.createElement('div'); d.className='sess-snippet'; d.innerHTML=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); n.insertBefore(d, n.querySelector('.sess-del')); touched=true; }
+  if(raw&&!sn){ const d=document.createElement('div'); d.className='sess-snippet'; d.innerHTML=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); n.insertBefore(d, n.querySelector('.sess-actions')); touched=true; }
   else if(raw&&sn){ const html=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); if(sn.innerHTML!==html){ sn.innerHTML=html; touched=true; } }
   else if(!raw&&sn){ sn.remove(); touched=true; }
   return touched;
@@ -1968,9 +1992,9 @@ function newSessItem(s, act){
   const name=sessName(s), tm=relTime(s.last_active), nameHtml=esc(name);
   const snippetHtml=raw?`<div class="sess-snippet">${esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
   const n=document.createElement('div');
-  n.className='sess-item'+(act?' active':'');
+  n.className='sess-item'+(act?' active':'')+(s.pinned?' pinned':'');
   n.dataset.sid=sid;
-  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div><div class="sess-time">${tm}</div>${snippetHtml}<button class="sess-del" data-sid="${sid}" aria-label="${t('del')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>`;
+  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div><div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
   return n;
 }
 function patchSessionList(el, list){
@@ -2023,6 +2047,71 @@ async function loadSession(sid){
 function triggerDelSession(sid){
   const sess = sessionList.find(s=>s.session_id===sid);
   showConfirmModal({ tool: 'delete_session', params: { sid: sid, name: sess ? sessName(sess) : sid } });
+}
+
+// ── Session row actions: pin / rename / delete menu ────────────────────
+let _sessMenuEl = null;
+function closeSessMenu(){
+  if(_sessMenuEl){ _sessMenuEl.remove(); _sessMenuEl = null; }
+  document.removeEventListener('click', _sessMenuOutside);
+  document.removeEventListener('keydown', _sessMenuKey);
+}
+function _sessMenuOutside(e){
+  if(!e.target.closest('.sess-menu') && !e.target.closest('.sess-menu-btn')) closeSessMenu();
+}
+function _sessMenuKey(e){ if(e.key === 'Escape') closeSessMenu(); }
+
+function openSessMenu(sid, anchor){
+  closeSessMenu();
+  const s = sessionList.find(x=>x.session_id===sid) || {};
+  const pinned = !!s.pinned;
+  const m = document.createElement('div');
+  m.className = 'sess-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<button class="sess-menu-item" role="menuitem" data-act="pin">${_SESS_PIN_SVG}<span>${pinned ? t('unpin') : t('pin')}</span></button>`
+    + `<button class="sess-menu-item" role="menuitem" data-act="rename">${_SESS_RENAME_SVG}<span>${t('rename')}</span></button>`
+    + `<div class="sess-menu-sep"></div>`
+    + `<button class="sess-menu-item danger" role="menuitem" data-act="delete">${_SESS_TRASH_SVG}<span>${t('del')}</span></button>`;
+  document.body.appendChild(m);
+  // Anchor under the trigger, right-aligned, clamped to the viewport.
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + mh > window.innerHeight - 8 ? Math.max(8, r.top - mh - 6) : r.bottom + 6) + 'px';
+  m.addEventListener('click', (e)=>{
+    const b = e.target.closest('[data-act]'); if(!b) return;
+    e.stopPropagation();
+    const act = b.dataset.act; closeSessMenu();
+    if(act === 'pin') toggleSessionPin(sid);
+    else if(act === 'rename') renameSession(sid);
+    else if(act === 'delete') triggerDelSession(sid);
+  });
+  _sessMenuEl = m;
+  // Defer so the opening click does not immediately close the menu.
+  setTimeout(()=>{ document.addEventListener('click', _sessMenuOutside); document.addEventListener('keydown', _sessMenuKey); }, 0);
+}
+
+async function toggleSessionPin(sid){
+  const s = sessionList.find(x=>x.session_id===sid); if(!s) return;
+  const next = !s.pinned;
+  try{
+    await api('PATCH', '/chat/sessions/'+encodeURIComponent(sid), {pinned: next});
+    s.pinned = next ? 1 : 0;
+    await loadSessions(false); // server re-sorts pinned-first
+  }catch(e){ toast(t('pinErr'), true); }
+}
+
+async function renameSession(sid){
+  const s = sessionList.find(x=>x.session_id===sid); if(!s) return;
+  const cur = sessName(s);
+  const input = prompt(t('renamePrompt'), cur);
+  if(input === null) return;
+  const name = input.trim();
+  if(!name || name === cur) return;
+  try{
+    await api('PATCH', '/chat/sessions/'+encodeURIComponent(sid), {name});
+    s.name = name;
+    renderSessions(sessionList, false);
+    if(currentSid === sid) document.getElementById('sess-title').textContent = name;
+  }catch(e){ toast(t('renameErr'), true); }
 }
 
 // ── Message Sending ─────────────────────────────────────────────────────────────

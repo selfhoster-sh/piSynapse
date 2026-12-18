@@ -41,6 +41,7 @@ from db import (
     search_memories,
     session_foreign,
     session_owned_by,
+    set_session_pinned,
     update_session_name,
     update_session_summary,
 )
@@ -138,7 +139,8 @@ class ChatResponse(BaseModel):
 
 
 class RenameRequest(BaseModel):
-    name: str
+    name: str | None = None
+    pinned: bool | None = None
 
 
 class ExecuteRequest(BaseModel):
@@ -750,8 +752,12 @@ async def list_sessions(request: Request):
 @router.patch("/sessions/{session_id}")
 async def rename_session(session_id: str, req: RenameRequest, request: Request):
     _validate_session_id(session_id)
-    name = (req.name or "").strip()[:100] or "Unnamed"
-    await update_session_name(session_id, name, user_id=_uid(request))
+    user_id = _uid(request)
+    if req.name is not None:
+        name = (req.name or "").strip()[:100] or "Unnamed"
+        await update_session_name(session_id, name, user_id=user_id)
+    if req.pinned is not None:
+        await set_session_pinned(session_id, req.pinned, user_id=user_id)
     return {"ok": True}
 
 

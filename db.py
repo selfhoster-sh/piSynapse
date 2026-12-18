@@ -204,6 +204,7 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("users", "is_approved", "INTEGER DEFAULT 0"),
     ("sync_items", "origin", "TEXT NOT NULL DEFAULT ''"),
     ("tool_audit_log", "stats_json", "TEXT"),
+    ("sessions", "pinned", "INTEGER DEFAULT 0"),
 ]
 
 
@@ -303,7 +304,8 @@ async def init_db():
             name        TEXT,
             summary     TEXT,
             summarized_until INTEGER DEFAULT 0,
-            user_id     TEXT DEFAULT 'default'
+            user_id     TEXT DEFAULT 'default',
+            pinned      INTEGER DEFAULT 0
         )
     """)
 
@@ -2885,22 +2887,33 @@ async def update_session_name(session_id: str, name: str, user_id: str = "defaul
         await _commit_with_retry(db)
 
 
+async def set_session_pinned(session_id: str, pinned: bool, user_id: str = "default") -> None:
+    """Pin/unpin an existing session (owner-scoped)."""
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "UPDATE sessions SET pinned = ? WHERE id = ? AND user_id = ?",
+            (1 if pinned else 0, session_id, user_id),
+        )
+        await _commit_with_retry(db)
+
+
 async def get_all_sessions(user_id: str = "default") -> list[dict]:
     db = await get_db()
     async with db.execute(
         """SELECT s.id, s.created_at, s.last_active, s.name,
-                  COUNT(c.session_id) as msg_count
+                  COUNT(c.session_id) as msg_count, COALESCE(s.pinned, 0)
            FROM sessions s
            LEFT JOIN conversations c ON c.session_id = s.id AND c.user_id = ?
            WHERE s.user_id = ?
            GROUP BY s.id
-           ORDER BY s.last_active DESC""",
+           ORDER BY COALESCE(s.pinned, 0) DESC, s.last_active DESC""",
         (user_id, user_id),
     ) as cur:
         rows = await cur.fetchall()
     return [
         {"session_id": r[0], "created_at": r[1], "last_active": r[2],
-         "name": r[3], "message_count": r[4]}
+         "name": r[3], "message_count": r[4], "pinned": int(r[5] or 0)}
         for r in rows
     ]
 
