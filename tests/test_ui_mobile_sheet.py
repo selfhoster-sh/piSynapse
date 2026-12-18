@@ -30,14 +30,14 @@ def test_sheet_logic_hosts_slider():
     assert "wrap.appendChild(pop)" in js
     assert "#mob-sheet .mob-row.on" not in js
     # Camera row only where capture actually works (web).
-    assert "const camRow = _NATIVE ? '' :" in js
+    assert "matchMedia('(pointer:coarse)')" in js and "const camRow = canCapture" in js
 
 
 def test_sheet_available_on_desktop_and_attach_retired():
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#attach-btn{display:none}" in css
     assert "#mob-plus-btn{display:none}" not in css
-    start = css.index("@media (max-width:768px){\n  .think-wrap{display:none}")
-    assert ".think-wrap{display:none}" in css[start:start + 120]
+    # The think split is retired everywhere; the + menu is the only entry.
+    assert "\n.think-wrap{display:none}" in css
     assert ".mob-sheet-panel{" in css
     assert ".think-popover.in-sheet{" in css

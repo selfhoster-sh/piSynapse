@@ -670,9 +670,9 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 /* ── Mobile composer sheet (+ button) ───────────────────────────────────── */
 /* The + sheet owns attachments (and think on phones); mic/send stay inline. */
 #attach-btn{display:none}
-@media (max-width:768px){
-  .think-wrap{display:none}
-}
+/* Think lives in the + menu now (bolt/caret split retired, 2026-12-18);
+   the wrap stays in the DOM as the popover's home. */
+.think-wrap{display:none}
 #mob-sheet{position:fixed;inset:0;z-index:320;display:flex;flex-direction:column;justify-content:flex-end}
 #mob-sheet.is-pop{display:block}
 .mob-pop-backdrop{position:absolute;inset:0}

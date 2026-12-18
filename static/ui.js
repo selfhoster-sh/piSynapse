@@ -1045,10 +1045,12 @@ function _restoreThinkPopover(){
 function _renderMobActions(){
   const body = document.querySelector('#mob-sheet-body'); if(!body) return;
   const cur = thinkMode ? _levelName(thinkEffort) : t('thinkNone');
-  // Camera capture is verified on the mobile web (input[capture] opens the
-  // camera app); the native WebView has no camera plugin in this repo, so the
-  // row is only offered where it can actually work.
-  const camRow = _NATIVE ? '' : `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>`;
+  // Camera capture only works where input[capture] actually opens a camera:
+  // touch devices on the web. Desktop browsers ignore capture (they opened a
+  // file explorer), and the native WebView has no camera plugin in this repo,
+  // so the row is not offered there.
+  const canCapture = !_NATIVE && window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+  const camRow = canCapture ? `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>` : '';
   body.innerHTML = `${camRow}
     <button class="mob-row" onclick="mobPick('photos')"><span class="mob-row-ic">${_MOB_IMG_SVG}</span><span class="mob-row-txt">${t('mobPhotos')}</span></button>
     <button class="mob-row" onclick="mobPick('think')"><span class="mob-row-ic">${_MOB_BRAIN_SVG}</span><span class="mob-row-txt">${t('mobThinking')}<small class="mob-row-sub">${esc(cur)}</small></span><span class="mob-row-val">${esc(cur)}</span></button>`;
