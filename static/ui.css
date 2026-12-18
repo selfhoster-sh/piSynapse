@@ -910,6 +910,9 @@ body.theme-light.glass-mode{
   --border:color-mix(in srgb, var(--accent) 18%, rgba(30,35,60,.16));
   --user-bg:color-mix(in srgb, var(--accent) 7%, rgba(255,255,255,.62));
   --row-hover:color-mix(in srgb, var(--accent) 10%, rgba(30,35,60,.07));
+  --glass-rim:rgba(255,255,255,.88);
+  --glass-rim-soft:rgba(255,255,255,.5);
+  --glass-sheen:linear-gradient(135deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.18) 28%, transparent 46%, transparent 60%, rgba(255,255,255,.24) 100%);
 }
 body.theme-light.glass-mode .modal-backdrop{background:rgba(40,45,65,.45)}
 /* NOTE: a liquid-glass refraction prototype (SVG displacement) was tried and
@@ -918,11 +921,11 @@ body.theme-light.glass-mode .modal-backdrop{background:rgba(40,45,65,.45)}
 /* Fluid-glass speculars: static inset highlights sell the glass without any
    per-frame cost (no animation, no extra blur passes). */
 body.glass-mode .settings-box, body.glass-mode .modal-box, body.glass-mode .ob-box{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), var(--shadow-lg);
+  box-shadow:inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
 }
 body.theme-light.glass-mode .settings-box, body.theme-light.glass-mode .modal-box,
 body.theme-light.glass-mode .ob-box{
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.65), var(--shadow-lg);
+  box-shadow:inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
 }
 .settings-body::-webkit-scrollbar{width:9px}
 .settings-body::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:99px;
@@ -1148,6 +1151,11 @@ body.glass-mode{
   --border:color-mix(in srgb, var(--accent) 22%, rgba(255,255,255,.13));
   --user-bg:color-mix(in srgb, var(--accent) 10%, rgba(28,28,40,.5));
   --row-hover:color-mix(in srgb, var(--accent) 13%, rgba(255,255,255,.05));
+  /* Liquid-glass L1: specular rim + layered sheen (static only — no extra
+     blur passes, no animations). Light theme re-declares them below. */
+  --glass-rim:rgba(255,255,255,.24);
+  --glass-rim-soft:rgba(255,255,255,.09);
+  --glass-sheen:linear-gradient(135deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,.045) 26%, transparent 44%, transparent 62%, rgba(255,255,255,.055) 100%);
 }
 @supports not (color-mix(in srgb, red, blue)){
   body.glass-mode{
@@ -1225,19 +1233,28 @@ body.glass-mode .code-wrapper,
 body.glass-mode .w-icon,
 body.glass-mode .preview-item,
 body.glass-mode #toast{
-  background-image:linear-gradient(135deg, rgba(255,255,255,.06), rgba(255,255,255,.015) 45%, transparent 68%);
-  backdrop-filter:blur(8px) saturate(160%);
-  -webkit-backdrop-filter:blur(8px) saturate(160%);
+  background-image:var(--glass-sheen);
+  backdrop-filter:blur(10px) saturate(180%) brightness(1.04);
+  -webkit-backdrop-filter:blur(10px) saturate(180%) brightness(1.04);
+}
+/* Specular rim: a bright 1px top edge + soft side catches make the panes read
+   as glass plates instead of tinted plastic. Static box-shadow only. */
+body.glass-mode #sidebar,
+body.glass-mode #topbar,
+body.glass-mode .w-icon,
+body.glass-mode .preview-item,
+body.glass-mode #toast{
+  box-shadow:inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft);
 }
 body.glass-mode #sidebar{background-color:var(--surface)}
 body.glass-mode #topbar{background-color:color-mix(in srgb, var(--accent) 7%, rgba(12,12,18,.38));border-bottom-color:var(--border)}
 body.glass-mode .modal-box,
 body.glass-mode .settings-box,
-body.glass-mode #input-container{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.09)}
-body.glass-mode #input-container:focus-within{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 3px var(--accent-d)}
+body.glass-mode #input-container{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft), inset 0 -1px 0 rgba(255,255,255,.05)}
+body.glass-mode #input-container:focus-within{box-shadow:0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft), inset 0 -1px 0 rgba(255,255,255,.05), 0 0 0 3px var(--accent-d)}
 body.glass-mode .msg-group.user .bubble,
 body.glass-mode .mem-card,
-body.glass-mode .code-wrapper{box-shadow:0 8px 32px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.06)}
+body.glass-mode .code-wrapper{box-shadow:0 8px 32px rgba(0,0,0,.38), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft)}
 
 /* Glass chips: ticker, search, selects, setting inputs */
 body.glass-mode #ticker,
@@ -1251,7 +1268,7 @@ body.glass-mode .lang-select,
 body.glass-mode .setting-input{background-color:color-mix(in srgb, var(--accent) 5%, rgba(20,20,28,.3))}
 body.glass-mode .sb-search input{background-color:color-mix(in srgb, var(--accent) 5%, rgba(255,255,255,.05))}
 /* Messages read as a layer gliding above the frosted panes */
-body.glass-mode .msg-group.user .bubble{box-shadow:0 10px 32px -18px rgba(0,0,0,.6),var(--shadow-sm)}
+body.glass-mode .msg-group.user .bubble{box-shadow:0 10px 32px -18px rgba(0,0,0,.6),var(--shadow-sm), inset 0 1px 0 var(--glass-rim), inset 1px 0 0 var(--glass-rim-soft), inset -1px 0 0 var(--glass-rim-soft)}
 body.glass-mode .sess-item.active{border-color:color-mix(in srgb, var(--accent) 40%, transparent);box-shadow:inset 3px 0 0 var(--accent),0 0 22px var(--accent-d)}
 
 /* Glass buttons */
@@ -1287,7 +1304,7 @@ body.glass-mode .w-start,
 body.glass-mode .modal-confirm:not(.danger){
   background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 10%, transparent));
   color:var(--text);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.2), 0 4px 18px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow:inset 0 1px 0 var(--glass-rim), 0 4px 18px color-mix(in srgb, var(--accent) 22%, transparent);
   backdrop-filter:blur(12px) saturate(180%);
   -webkit-backdrop-filter:blur(12px) saturate(180%);
 }@media (hover:hover){
@@ -1296,7 +1313,7 @@ body.glass-mode .top-new-btn:hover,
 body.glass-mode .w-start:hover,
 body.glass-mode .modal-confirm:not(.danger):hover{
   background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 42%, transparent), color-mix(in srgb, var(--accent) 17%, transparent));
-  box-shadow:inset 0 2px 0 rgba(255,255,255,.26), 0 8px 30px color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow:inset 0 2px 0 var(--glass-rim), 0 8px 30px color-mix(in srgb, var(--accent) 38%, transparent);
   transform:translateY(-1px);
 }}
 
