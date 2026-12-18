@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-18 — Pi reconcile + litert-lm 0.20.1 upgrade + UI polish batch
+
+- **Pi/GitHub reconcile:** the Pi checkout was 19 commits ahead (unpushed backend-stability pass, settings registry UI, e2e closure, Aşama 2 docs) while GitHub held 24 newer commits. Merged locally (conflicts in NOTES, llm/chat.py, litert_serve/server.py, tests/test_litert_serve.py, docs/asama2-*): kept the usage-capture/overflow retry AND the Pi parse-recovery in the same error path; kept both server-side helpers; `_evict_conversation` now drops every key for a session (`session|fingerprint` prefix) after the fingerprint change; weather kept the shared summary format. Result pushed as `5c0e547`; the Pi was reset to `origin/main` (backup ref `backup/pre-reconcile-20261218` + DB copy outside the repo) and passes 1103 tests there too.
+- **litert-lm 0.19.2 → 0.20.1 on the Pi** via `uv tool upgrade`; piserve/pisynapse restarted, warm-up ~5s, `/v1/models` 200. The 0.20 tool_response fix was already in the merged tree (pre-upgrade requirement).
+- **Think-effort picker restored** (`194d1a4`): per-level budgets are enforced on 0.20.1; split bolt+caret markup back in both shells, 5-level slider verified in Chromium (high → `ps_think_effort=high`, lv4).
+- **Think split restyle** (`98c614f`): no frame of its own (faint fill 6% → 12% hover), radius concentric with the composer (`shape-2xl − 10px`), 2px even padding, separate soft hover per half, 1px divider at 15% opacity ~half height, glass tint-only.
+- **Session actions:** pin/more cluster centered on the row (`b94c6cf`); the trigger row keeps its `menu-open` state while the floating menu is open so the time label cannot reappear under the icons (`a77e0b0`).
+- **Rename in-app modal** (`2a190c2`): browser `prompt()` replaced by the styled confirm modal (prefilled, auto-selected, n/100 counter, Enter/Escape, disabled on empty).
+- A custom tooltip system was built and then REMOVED at the user's request (the native titles are enough for this UI).
+
 ## 2026-12-18 — UI branch (ui-material): session row pin + more-menu redesign
 
 - Field request: the hover trash icon sat off-center and was drawn as a rounded square. Redesigned the chat row ChatGPT-style: title + trailing pin toggle + ellipsis (commit d10fd9c). The ellipsis opens one floating menu (Pin/Unpin, Rename, Delete); actions are centered 24px circles (shape-full) with a state-layer hover, and the time label hides while they are visible.
