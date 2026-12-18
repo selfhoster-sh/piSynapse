@@ -187,7 +187,7 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
                             "ONE short question (in their language): what is the event about, and "
                             "when does it start (date and time)? "
                             "Do not call create_calendar_event again until they answer."), None
-                from calendar_ops import create_event
+                from local_calendar import create_event
                 st = params.get("start_time")
                 summary = (params.get("summary") or "").strip()
                 missing = [w for w, v in (("a title", summary), ("a start time", st)) if not v]
@@ -202,29 +202,29 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
                 rrule_err = _validate_rrule(params.get("rrule") or None)
                 if rrule_err:
                     return rrule_err, None
-                result, uid = await asyncio.to_thread(
-                    create_event,
+                result, uid = await create_event(
                     summary,
                     st,
                     dur,
                     all_day=bool(params.get("all_day")),
                     rrule=params.get("rrule") or None,
+                    user_id=context.get("user_id"),
                 )
                 # Attach UID to result for verification
                 return result, uid
             elif name == "list_calendar_events":
-                from calendar_ops import list_events
+                from local_calendar import list_events
                 days = _safe_int(params.get("days_ahead", 7), 7, "days_ahead", min_value=1)
-                # Data-fetch budget (3x the connection timeout): a hung
-                # CalDAV server must fail the turn, not the whole request.
+                # Data-fetch budget: keep the turn bounded even if the store
+                # (or a future remote sync) hangs.
                 raw, events = await asyncio.wait_for(
-                    asyncio.to_thread(list_events, days), timeout=30
+                    list_events(days, user_id=context.get("user_id")), timeout=30
                 )
                 if not raw.startswith("ERROR") and session_id:
                     await cache_calendar_context(session_id, events, context.get("user_id"))
                 return raw, None
             elif name == "update_calendar_event":
-                from calendar_ops import update_event
+                from local_calendar import update_event
                 s = params.get("summary", "")
                 if not s:
                     return "ERROR: Event name required.", None
@@ -237,9 +237,13 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
                     uid = await _resolve_position(session_id, uid_ref, _get_context_fn("calendar"), id_field="uid", user_id=context.get("user_id"))
                     if uid is None:
                         return f"ERROR: Event '{uid_ref}' not found. Run list_calendar_events first to see available events.", None
-                return await asyncio.to_thread(update_event, s, new_summary=new_s, new_start_time=new_t, new_duration_minutes=new_d, event_uid=uid), uid
+                return await update_event(
+                    s, new_summary=new_s, new_start_time=new_t,
+                    new_duration_minutes=new_d, event_uid=uid,
+                    user_id=context.get("user_id"),
+                ), uid
             elif name == "delete_calendar_event":
-                from calendar_ops import delete_event
+                from local_calendar import delete_event
                 s = params.get("summary")
                 if not s:
                     return "ERROR: Event name required.", None
@@ -249,9 +253,9 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
                     uid = await _resolve_position(session_id, uid_ref, _get_context_fn("calendar"), id_field="uid", user_id=context.get("user_id"))
                     if uid is None:
                         return f"ERROR: Event '{uid_ref}' not found. Run list_calendar_events first to see available events.", None
-                return await asyncio.to_thread(delete_event, s, event_uid=uid), uid
+                return await delete_event(s, event_uid=uid, user_id=context.get("user_id")), uid
             elif name == "find_free_slots":
-                from calendar_ops import find_free_slots
+                from local_calendar import find_free_slots
                 date_str = params.get("date", "")
                 if not date_str:
                     return "ERROR: date required (YYYY-MM-DD).", None
@@ -259,14 +263,15 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
                 day_start = params.get("day_start", "09:00")
                 day_end = params.get("day_end", "18:00")
                 raw, _ = await asyncio.wait_for(
-                    asyncio.to_thread(find_free_slots, date_str, dur, day_start, day_end),
+                    find_free_slots(date_str, dur, day_start, day_end,
+                                    user_id=context.get("user_id")),
                     timeout=30,
                 )
                 return raw, None
         except ValueError as e:
             return f"ERROR: {e}", None
         except Exception as e:
-            logger.error(f"Nextcloud Error: {e}")
+            logger.error(f"Calendar Error: {e}")
             return "ERROR: Calendar operation failed. Check server logs.", None
 
     if name in {"list_emails", "read_email", "send_email", "search_emails"}:

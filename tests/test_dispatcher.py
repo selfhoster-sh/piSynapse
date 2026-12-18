@@ -52,25 +52,25 @@ class TestCalendarTools:
         assert "CLARIFY_REQUIRED" in result[0] and "title" in result[0]
 
     async def test_create_calls_handler(self):
-        with patch("calendar_ops.create_event", return_value=("Created.", "test-uid")) as ce:
+        with patch("local_calendar.create_event", new=AsyncMock(return_value=("Created.", "test-uid"))) as ce:
             result = await run_tool(
                 "create_calendar_event",
                 {"summary": "Meet", "start_time": _DT10, "duration_minutes": 30},
             )
         assert result[0] == "Created."
         assert ce.call_args.args == ("Meet", _DT10, 30)
-        assert ce.call_args.kwargs == {"all_day": False, "rrule": None}
+        assert ce.call_args.kwargs == {"all_day": False, "rrule": None, "user_id": "default"}
 
     async def test_create_all_day_passes_through(self):
         # Date-only (no clock hour) -> all-day event per industry convention.
-        with patch("calendar_ops.create_event", return_value=("Created.", "test-uid")) as ce:
+        with patch("local_calendar.create_event", new=AsyncMock(return_value=("Created.", "test-uid"))) as ce:
             result = await run_tool(
                 "create_calendar_event",
                 {"summary": "Water plants", "start_time": _DAY_ALLDAY, "all_day": True},
             )
         assert result[0] == "Created."
         assert ce.call_args.args == ("Water plants", _DAY_ALLDAY, 60)
-        assert ce.call_args.kwargs == {"all_day": True, "rrule": None}
+        assert ce.call_args.kwargs == {"all_day": True, "rrule": None, "user_id": "default"}
 
     async def test_create_invalid_duration_returns_error(self):
         result = await run_tool(
@@ -80,9 +80,9 @@ class TestCalendarTools:
         assert result[0] == "ERROR: 'duration_minutes' must be a valid number, got: 'abc'"
 
     async def test_list_defaults_to_seven_days(self):
-        with patch("calendar_ops.list_events", return_value=("no events", [])) as le:
+        with patch("local_calendar.list_events", new=AsyncMock(return_value=("no events", []))) as le:
             result = await run_tool("list_calendar_events", {})
-        le.assert_called_once_with(7)
+        le.assert_awaited_once_with(7, user_id="default")
         assert result[0] == "no events"
 
     async def test_update_requires_summary(self):
@@ -91,7 +91,7 @@ class TestCalendarTools:
 
     async def test_update_resolves_list_number_to_uid(self):
         cached = [{"uid": "uid-real-1", "summary": "Meet", "start": _START}]
-        with patch("calendar_ops.update_event", return_value="Updated.") as ue, \
+        with patch("local_calendar.update_event", new=AsyncMock(return_value="Updated.")) as ue, \
              patch("prompt.get_calendar_context", new=AsyncMock(return_value=cached)):
             result = await run_tool(
                 "update_calendar_event",
@@ -100,10 +100,11 @@ class TestCalendarTools:
             )
         assert result[0] == "Updated."
         assert ue.call_args.kwargs["event_uid"] == "uid-real-1"
+        assert ue.call_args.kwargs["user_id"] == "default"
 
     async def test_update_rejects_out_of_range_number(self):
         cached = [{"uid": "uid-real-1", "summary": "Meet", "start": ""}]
-        with patch("calendar_ops.update_event", return_value="Updated.") as ue, \
+        with patch("local_calendar.update_event", new=AsyncMock(return_value="Updated.")) as ue, \
              patch("prompt.get_calendar_context", new=AsyncMock(return_value=cached)):
             result = await run_tool(
                 "update_calendar_event",
@@ -111,7 +112,7 @@ class TestCalendarTools:
                 context={"session_id": "s9"},
             )
         assert result[0].startswith("ERROR: Event '5' not found")
-        ue.assert_not_called()
+        ue.assert_not_awaited()
 
     async def test_delete_requires_summary(self):
         result = await run_tool("delete_calendar_event", {})
@@ -119,7 +120,7 @@ class TestCalendarTools:
 
     async def test_delete_resolves_list_number_to_uid(self):
         cached = [{"uid": "uid-real-2", "summary": "Meet", "start": ""}]
-        with patch("calendar_ops.delete_event", return_value="Deleted.") as de, \
+        with patch("local_calendar.delete_event", new=AsyncMock(return_value="Deleted.")) as de, \
              patch("prompt.get_calendar_context", new=AsyncMock(return_value=cached)):
             result = await run_tool(
                 "delete_calendar_event",
@@ -127,10 +128,10 @@ class TestCalendarTools:
                 context={"session_id": "s9"},
             )
         assert result[0] == "Deleted."
-        de.assert_called_once_with("Meet", event_uid="uid-real-2")
+        de.assert_awaited_once_with("Meet", event_uid="uid-real-2", user_id="default")
 
     async def test_calendar_exception_is_sanitized(self):
-        with patch("calendar_ops.list_events", side_effect=RuntimeError("boom")):
+        with patch("local_calendar.list_events", new=AsyncMock(side_effect=RuntimeError("boom"))):
             result = await run_tool("list_calendar_events", {})
         assert result[0] == "ERROR: Calendar operation failed. Check server logs."
 
@@ -142,23 +143,23 @@ class TestCalendarTools:
         # Regression: find_free_slots was missing from the calendar dispatch
         # membership set since 0c9c49a, so it answered "Tool not found." and
         # its handlers could never run. Must now reach calendar_ops.
-        with patch("calendar_ops.find_free_slots", return_value=("09:00 - 12:00", [{"start": "09:00", "end": "12:00"}])) as fs:
+        with patch("local_calendar.find_free_slots", new=AsyncMock(return_value=("09:00 - 12:00", [{"start": "09:00", "end": "12:00"}]))) as fs:
             result = await run_tool(
                 "find_free_slots",
                 {"date": _DAY_FIND, "duration_minutes": 45},
                 context={"session_id": "s1"},
             )
-        fs.assert_called_once_with(_DAY_FIND, 45, "09:00", "18:00")
+        fs.assert_awaited_once_with(_DAY_FIND, 45, "09:00", "18:00", user_id="default")
         assert result[0] == "09:00 - 12:00"
         assert result[1] is None
 
     async def test_find_free_slots_custom_window(self):
-        with patch("calendar_ops.find_free_slots", return_value=("10:00 - 11:00", [])) as fs:
+        with patch("local_calendar.find_free_slots", new=AsyncMock(return_value=("10:00 - 11:00", []))) as fs:
             result = await run_tool(
                 "find_free_slots",
                 {"date": _DAY_FIND, "duration_minutes": 60, "day_start": "08:00", "day_end": "17:00"},
             )
-        fs.assert_called_once_with(_DAY_FIND, 60, "08:00", "17:00")
+        fs.assert_awaited_once_with(_DAY_FIND, 60, "08:00", "17:00", user_id="default")
         assert result[0] == "10:00 - 11:00"
 
     async def test_find_free_slots_invalid_duration(self):
@@ -694,7 +695,7 @@ class TestChipOrigin:
 
 class TestRecurrenceAndAddressValidation:
     async def test_rrule_valid_passes_through(self):
-        with patch("calendar_ops.create_event", return_value=("Created.", "u1")) as ce:
+        with patch("local_calendar.create_event", new=AsyncMock(return_value=("Created.", "u1"))) as ce:
             result = await run_tool(
                 "create_calendar_event",
                 {"summary": "Standup", "start_time": _DT10,
@@ -704,24 +705,24 @@ class TestRecurrenceAndAddressValidation:
         assert ce.call_args.kwargs["rrule"] == "FREQ=WEEKLY;BYDAY=MO"
 
     async def test_rrule_line_break_rejected(self):
-        with patch("calendar_ops.create_event") as ce:
+        with patch("local_calendar.create_event", new=AsyncMock()) as ce:
             result = await run_tool(
                 "create_calendar_event",
                 {"summary": "Standup", "start_time": _DT10,
                  "rrule": "FREQ=DAILY\r\nSUMMARY:evil"},
             )
         assert "invalid recurrence" in result[0].lower()
-        ce.assert_not_called()
+        ce.assert_not_awaited()
 
     async def test_rrule_unknown_property_rejected(self):
-        with patch("calendar_ops.create_event") as ce:
+        with patch("local_calendar.create_event", new=AsyncMock()) as ce:
             result = await run_tool(
                 "create_calendar_event",
                 {"summary": "Standup", "start_time": _DT10,
                  "rrule": "FREQ=DAILY;X-EVIL=1"},
             )
         assert "invalid recurrence" in result[0].lower()
-        ce.assert_not_called()
+        ce.assert_not_awaited()
 
     async def test_send_email_rejects_bad_address(self):
         mc = _mail_client()

@@ -343,6 +343,28 @@ async def init_db():
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id, completed, due)")
 
+    # Local calendar events. One row per event even when recurring: the raw
+    # RFC 5545 RRULE text is stored and expanded on read within the requested
+    # window (python-dateutil), so the CalDAV sync phase can map rows 1:1.
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS events (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid         TEXT NOT NULL,
+            user_id     TEXT NOT NULL DEFAULT 'default',
+            summary     TEXT NOT NULL DEFAULT '',
+            start_time  TEXT NOT NULL DEFAULT '',
+            end_time    TEXT NOT NULL DEFAULT '',
+            all_day     INTEGER NOT NULL DEFAULT 0,
+            location    TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            rrule       TEXT NOT NULL DEFAULT '',
+            created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, uid)
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id, start_time)")
+
     await db.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id         TEXT PRIMARY KEY,
@@ -4105,3 +4127,190 @@ async def search_local_tasks(user_id: str, query: str, limit: int = 10) -> list[
         (user_id, f"%{q}%", f"%{q}%", int(limit)),
     ) as cur:
         return [_task_row(r) for r in await cur.fetchall()]
+
+
+# ── Local calendar events store ─────────────────────────────────────────────
+# Phase 3 of the local-first stores plan. `uid` is a stable opaque string (the
+# tool layer resolves list numbers to it). Recurring events keep their raw
+# RFC 5545 RRULE text in ONE row and are expanded on read with python-dateutil
+# inside the requested window; the CalDAV sync phase can map rows 1:1.
+
+_EVENT_COLS = ("uid, user_id, summary, start_time, end_time, all_day, "
+               "location, description, rrule, created_at, updated_at")
+
+
+def _event_row(r) -> dict:
+    return {"uid": r[0], "user_id": r[1], "summary": r[2], "start_time": r[3],
+            "end_time": r[4], "all_day": bool(r[5]), "location": r[6],
+            "description": r[7], "rrule": r[8], "created_at": r[9],
+            "updated_at": r[10]}
+
+
+def _event_dt(value):
+    """Parse a stored start/end value: ISO datetime or bare YYYY-MM-DD date."""
+    from datetime import date, datetime, time
+    raw = (value or "").strip()
+    if not raw:
+        return None
+    if "T" in raw or " " in raw:
+        return datetime.fromisoformat(raw.replace(" ", "T", 1))
+    return datetime.combine(date.fromisoformat(raw), time.min)
+
+
+def _expand_event(row: dict, window_start, window_end) -> list[dict]:
+    """Occurrences of one stored row overlapping ``[window_start, window_end)``.
+
+    Non-recurring rows yield themselves once when they overlap the window.
+    Rows with an RRULE are expanded by dateutil while preserving their
+    duration; the underlying DB row is never duplicated. Window bounds are
+    naive datetimes, matching the naive local times the tool layer stores.
+    """
+    from datetime import timedelta
+    start = _event_dt(row.get("start_time"))
+    if start is None:
+        return []
+    end = _event_dt(row.get("end_time")) or (start + timedelta(hours=1))
+    duration = end - start
+    if duration < timedelta(0):
+        duration = timedelta(0)
+    rrule_text = (row.get("rrule") or "").strip()
+    occs = []
+    if not rrule_text:
+        if start < window_end and end > window_start:
+            occs = [start]
+    else:
+        from dateutil import rrule as _rrule
+        rule_text = rrule_text if rrule_text.upper().startswith("RRULE:") else f"RRULE:{rrule_text}"
+        try:
+            rule = _rrule.rrulestr(rule_text, dtstart=start)
+            # Start the scan one duration early so an occurrence that began
+            # before the window but still overlaps it is included.
+            occs = rule.between(window_start - duration, window_end, inc=True)
+        except Exception as e:
+            logger.warning("Invalid RRULE %r on event %s: %s", rrule_text, row.get("uid"), e)
+            if start < window_end and end > window_start:
+                occs = [start]
+    items = []
+    for occ in occs[:1000]:
+        occ_end = occ + duration
+        if occ_end <= window_start or occ >= window_end:
+            continue
+        item = dict(row)
+        item["start_time"] = occ.isoformat(sep="T", timespec="minutes")
+        item["end_time"] = occ_end.isoformat(sep="T", timespec="minutes")
+        items.append(item)
+    return items
+
+
+async def create_local_event(user_id: str, summary: str, start_time: str, end_time: str,
+                             all_day: bool = False, location: str = "",
+                             description: str = "", rrule: str = "") -> str:
+    import uuid
+    user_id = user_id or "default"
+    uid = uuid.uuid4().hex
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "INSERT INTO events (uid, user_id, summary, start_time, end_time, all_day, "
+            "location, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (uid, user_id, (summary or "")[:200], start_time or "", end_time or "",
+             1 if all_day else 0, location or "", description or "", rrule or ""),
+        )
+        await _commit_with_retry(db)
+    return uid
+
+
+async def list_local_events(user_id: str, window_start, window_end) -> list[dict]:
+    """Occurrences overlapping the window, expanded and sorted by start."""
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_EVENT_COLS} FROM events WHERE user_id = ? ORDER BY start_time ASC, id ASC",
+        (user_id,),
+    ) as cur:
+        rows = [_event_row(r) for r in await cur.fetchall()]
+    items: list[dict] = []
+    for row in rows:
+        items.extend(_expand_event(row, window_start, window_end))
+    items.sort(key=lambda e: (e.get("start_time") or "", e.get("summary") or ""))
+    return items
+
+
+async def _find_local_event(db, uid_prefix: str, user_id: str):
+    prefix = str(uid_prefix or "")
+    if not prefix:
+        return None
+    async with db.execute(
+        f"SELECT {_EVENT_COLS} FROM events WHERE user_id = ? AND uid LIKE ? ESCAPE '\\' "
+        "ORDER BY CASE WHEN uid = ? THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+        (user_id, prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", prefix),
+    ) as cur:
+        return await cur.fetchone()
+
+
+async def get_local_event(uid_prefix: str, user_id: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    row = await _find_local_event(db, uid_prefix, user_id)
+    return _event_row(row) if row else None
+
+
+async def update_local_event(uid_prefix: str, user_id: str, summary: str | None = None,
+                             start_time: str | None = None, end_time: str | None = None,
+                             all_day: bool | None = None, location: str | None = None,
+                             description: str | None = None, rrule: str | None = None) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        row = await _find_local_event(db, uid_prefix, user_id)
+        if not row:
+            return False
+        uid = row[0]
+        sets, vals = [], []
+        if summary is not None:
+            sets.append("summary = ?"); vals.append((summary or "")[:200])
+        if start_time is not None:
+            sets.append("start_time = ?"); vals.append(start_time or "")
+        if end_time is not None:
+            sets.append("end_time = ?"); vals.append(end_time or "")
+        if all_day is not None:
+            sets.append("all_day = ?"); vals.append(1 if all_day else 0)
+        if location is not None:
+            sets.append("location = ?"); vals.append(location or "")
+        if description is not None:
+            sets.append("description = ?"); vals.append(description or "")
+        if rrule is not None:
+            sets.append("rrule = ?"); vals.append(rrule or "")
+        if not sets:
+            return True
+        sets.append("updated_at = CURRENT_TIMESTAMP")
+        vals += [uid, user_id]
+        cur = await db.execute(f"UPDATE events SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def delete_local_event(uid_prefix: str, user_id: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        row = await _find_local_event(db, uid_prefix, user_id)
+        if not row:
+            return False
+        cur = await db.execute("DELETE FROM events WHERE uid = ? AND user_id = ?", (row[0], user_id))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def search_local_events(user_id: str, query: str, limit: int = 10) -> list[dict]:
+    """Base event rows (not expanded) matching summary or description."""
+    user_id = user_id or "default"
+    q = (query or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_EVENT_COLS} FROM events WHERE user_id = ? "
+        "AND (summary LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\') "
+        "ORDER BY start_time ASC, updated_at DESC LIMIT ?",
+        (user_id, f"%{q}%", f"%{q}%", int(limit)),
+    ) as cur:
+        return [_event_row(r) for r in await cur.fetchall()]

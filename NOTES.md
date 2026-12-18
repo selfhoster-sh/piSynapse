@@ -22,6 +22,17 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Local-first calendar (phase 3): events table + RRULE expansion
+
+- **Why**: the calendar tools still went through the Nextcloud CalDAV client; phases 1 (notes) and 2 (tasks) already made our DB the primary store, so the calendar follows the same plan (docs/local-stores-caldav-sync.md).
+- **Schema** (`db.py::init_db`): `events` table with `id`, opaque `uid` (uuid4 hex, `UNIQUE(user_id, uid)`), owner `user_id`, `summary`, `start_time`/`end_time` TEXT, `all_day`, `location`, `description`, raw `rrule` text, timestamps, plus `idx_events_user(user_id, start_time)`. Nextcloud stays untouched for the future sync phase.
+- **CRUD** (`db.py`): `create_local_event`, `list_local_events(user_id, window_start, window_end)`, uid-prefix `get_local_event`, `update_local_event`, `delete_local_event`, `search_local_events`; every query is owner-guarded and writes use `_write_lock()` + `_commit_with_retry`.
+- **RRULE**: the text is stored once per event and expanded on read with `dateutil.rrule` inside the requested window, preserving the event duration and capping at 1000 occurrences (a COUNT-less rule cannot run away). A weekly event listed over 3 weeks therefore shows 3 occurrences from ONE DB row; all-day values stay date-only and recurring all-day events still block the whole day.
+- **`local_calendar.py`**: async tool-facing layer mirroring `calendar_ops.py` (`create_event`, `list_events`, `list_events_today`, `find_events_by_summary`, `delete_event`, `update_event`, `find_free_slots`) with the same messages and semantics: numbered listings + raw items in the same order, multiple-match refusal, not-found errors, all-day end = next day, and the same free-slot math. Delete/update match base rows (a recurrence counts once) via uid prefix or summary substring.
+- **Dispatcher**: the calendar branch now imports `local_calendar` and awaits it directly (no `to_thread` on coroutines), passing `user_id` on every call. The chip CLARIFY guards, RRULE allowlist, list-number resolution (`_resolve_position`, `id_field="uid"`) and the 30s `wait_for` budget are unchanged.
+- **Packaging/tests**: `local_calendar` added to pyproject `py-modules`; new `tests/test_local_calendar.py` covers CRUD, owner isolation, weekly 3x/one-row expansion, summary search, free slots with a busy event, all-day blocking, ambiguity refusal and the dispatcher create→list→delete flow with user isolation. `tests/test_dispatcher.py` calendar mocks were retargeted to the local store (AsyncMock + `user_id` assertions). Full suite: 1186 passed.
+- **Remaining**: the sidebar widget and the update/delete confirmation preview still call `calendar_ops` directly; wiring them to the local store belongs with the phase-4 sync/UI work.
+
 ## 2026-12-19 — UI: + menu everywhere, responsive drawer at 1024, Liquid Glass L2
 
 - **+ menu on desktop** (`e047b21`): the paperclip is retired; phones keep the bottom sheet, desktop opens a compact ChatGPT-style popover above the + (repositioned as content changes, Escape/backdrop closes). The Düşünme view hosts the ONE effort popover (slider bar) instead of a level list; it is restored to the think control on close.
