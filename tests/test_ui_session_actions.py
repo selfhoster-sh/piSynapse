@@ -27,7 +27,7 @@ def test_row_actions_centered_and_circular():
     block = css[css.index(".sess-actions{"):]
     block = block[:block.index("}")]
     # Vertically centered on the title row instead of pinned to the top.
-    assert "top:14px" in block and "transform:translateY(-50%)" in block
+    assert "top:50%" in block and "transform:translateY(-50%)" in block
     for sel in (".sess-pin-btn,", ".sess-menu-btn{"):
         rule = css[css.index(sel):]
         rule = rule[:rule.index("}")]

@@ -245,7 +245,7 @@ button,input,select,textarea{font-family:inherit}
    pinned to top:9px and read off-center), circular 24px targets with a
    state-layer hover. Hidden until row hover / keyboard focus / long-press;
    a pinned row always shows its pin. */
-.sess-actions{position:absolute;right:6px;top:14px;transform:translateY(-50%);display:flex;align-items:center;gap:1px;
+.sess-actions{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:1px;
   opacity:0;pointer-events:none;transition:opacity var(--md-motion-fast) var(--md-motion-easing-standard)}
 .sess-pin-btn,.sess-menu-btn{width:24px;height:24px;padding:0;border:none;background:none;color:var(--md-sys-color-on-surface-variant);
   border-radius:var(--md-shape-full);display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1;
@@ -1552,7 +1552,7 @@ body.glass-mode .settings-appearance{
   .sb-compact-toggle:hover:not(:focus){color:var(--md-sys-color-on-surface);background:var(--md-state-hover-color)}
   body.sidebar-compact .sess-item{padding:5px 8px;margin-bottom:1px}
   body.sidebar-compact .sess-time{display:none}
-  body.sidebar-compact .sess-actions{top:10px;right:4px}
+  body.sidebar-compact .sess-actions{top:50%;right:4px}
   body.sidebar-compact .sess-menu-btn,body.sidebar-compact .sess-pin-btn{width:22px;height:22px}
 
   /* ── Hold-to-record ───────────────────────────────────────────── */
