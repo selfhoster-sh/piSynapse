@@ -299,6 +299,13 @@ button,input,select,textarea{font-family:inherit}
 
 .sb-footer{padding:10px 10px 16px;
   display:flex;flex-direction:column;gap:6px}
+/* Memory row + the settings gear on its right (user request 2026-12-18). */
+.sb-footer-row{display:flex;align-items:center;gap:6px}
+.sb-footer-row #mem-toggle-btn{flex:1;min-width:0;width:auto}
+.sb-footer-row #settings-btn{flex-shrink:0;width:40px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;
+  border-radius:var(--md-shape-full);background:none;border:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard)}
+.sb-footer-row #settings-btn:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}
 .mem-btn,.settings-btn{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;
   background:none;border:none;color:var(--md-sys-color-on-surface-variant);font-size:var(--md-typescale-body-m-size);cursor:pointer;
   border-radius:var(--md-shape-full);transition:color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard);font-family:inherit;font-weight:var(--md-typescale-weight-medium)}@media (hover:hover){
