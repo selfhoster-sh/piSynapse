@@ -853,6 +853,13 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .tp-dot.on{border-color:var(--md-sys-color-primary);background:var(--md-sys-color-primary)}
 .tp-thumb{position:absolute;top:50%;transform:translate(-50%,-50%);width:16px;height:16px;border-radius:50%;
   background:var(--md-sys-color-primary);box-shadow:0 1px 4px rgba(0,0,0,.35);transition:left var(--md-motion-fast) var(--md-motion-easing-standard);pointer-events:none}
+.tp-off-btn{margin-top:10px;width:100%;padding:8px 12px;border:none;border-radius:var(--md-shape-full);
+  background:color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  color:var(--md-sys-color-on-surface);font:inherit;font-size:var(--md-typescale-label-l-size);
+  font-weight:var(--md-typescale-weight-medium);cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard)}
+.tp-off-btn:hover{background:color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent)}
+.tp-off-btn.is-off{color:var(--md-sys-color-primary);background:color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent)}
 .tp-hint{margin-top:10px;font-size:var(--md-typescale-body-s-size);line-height:var(--md-typescale-body-s-lh);color:var(--md-sys-color-on-surface-variant);min-height:34px}
 /* Thinking reads as a quiet text line ("19s düşündü ›"), not a boxed card;
    expanding reveals the full reasoning text underneath. */

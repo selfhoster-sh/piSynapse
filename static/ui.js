@@ -54,7 +54,8 @@ const STRINGS = {
     obBadge:'Kurulum', obAddrHint:'Telefonda açmak için bu adresi kullan', obCopyAddr:'Adresi kopyala',
     obSetupT:'Bağlantılar (opsiyonel)', obSetupS:'İstersen şimdi bağla; istemezsen sonra Ayarlar’dan ekleyebilirsin.',
     obSetupCity:'Şehir (hava durumu)', obSetupMail:'E-posta', obSetupNc:'Nextcloud',
-    obSetupSkip:'Hepsini atla', obSetupSave:'Kaydet ve devam et', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
+    obSetupSkip:'Hepsini atla', obSetupSave:'Kaydet ve devam et',
+    thinkTurnOff:'Düşünmeyi kapat', thinkTurnOn:'Düşünmeyi aç', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
     obS3T:'Tanışalım', obS3S:'Asistan sana isminle hitap eder, şehrini hava durumu gibi işlerde kullanır. İkisi de sonradan Ayarlardan değişir.', obName:'Adın', obNamePh:'örn. Ada', obCity:'Şehir', obCityPh:'örn. Şehir', obAsync:'Asistan adı', obAsyncPh:'örn. Asistan', optional:'opsiyonel', obCityDetecting:'Konumdan şehir algılanıyor…',
     obS4T:'Model durumu', obS4S:'Yanıtlan üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. Ayarlar → Zeka üzerinden bir .litertlm dosyası seç veya ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model çok yıllık bir dosyadır (2.5GB+); ilk yükleme birkaç dakika sürebilir.',
@@ -158,7 +159,8 @@ const STRINGS = {
     obBadge:'Setup', obAddrHint:'Use this address to open it on your phone', obCopyAddr:'Copy address',
     obSetupT:'Connections (optional)', obSetupS:'Connect now if you like; you can add them later in Settings.',
     obSetupCity:'City (weather)', obSetupMail:'Email', obSetupNc:'Nextcloud',
-    obSetupSkip:'Skip all', obSetupSave:'Save and continue', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
+    obSetupSkip:'Skip all', obSetupSave:'Save and continue',
+    thinkTurnOff:'Turn thinking off', thinkTurnOn:'Turn thinking on', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
     obS3T:'Introduce yourself', obS3S:'The assistant addresses you by name and uses your city for things like weather. Both can change later in Settings.', obName:'Your name', obNamePh:'e.g. Ada', obCity:'City', obCityPh:'e.g. City', obAsync:'Assistant name', obAsyncPh:'e.g. Assistant', optional:'optional', obCityDetecting:'Detecting city from location…',
     obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Pick or add a .litertlm file under Settings → Intelligence.', obModelLoading:'Model is loading…', obModelHint:'The model is a large file (2.5GB+); first load may take a couple minutes.',
@@ -866,6 +868,14 @@ function _syncPopover(){
   if(fill) fill.style.width = (idx/4*100) + '%';
   const dots = document.getElementById('tp-dots');
   if(dots) dots.querySelectorAll('.tp-dot').forEach((d,i) => d.classList.toggle('on', i === idx));
+  // The slider only picks a level; this row is the explicit off/on switch
+  // (field report 2026-12-19: no way to disable think from the picker).
+  const off = document.getElementById('tp-off-btn');
+  if(off){
+    off.textContent = thinkMode ? t('thinkTurnOff') : t('thinkTurnOn');
+    off.setAttribute('aria-pressed', thinkMode ? 'true' : 'false');
+    off.classList.toggle('is-off', !thinkMode);
+  }
 }
 
 function toggleThinkPopover(e){
