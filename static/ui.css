@@ -658,11 +658,11 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .inline-think-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .think-wrap{position:relative;flex-shrink:0}
 .think-split{display:flex;align-items:center;gap:1px;padding:3px 5px 3px 3px;border:1px solid var(--md-sys-color-outline);
-  border-radius:var(--md-shape-md);background:var(--md-sys-color-surface-container-high);transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);height:40px}@media (hover:hover){
+  border-radius:var(--md-shape-full);background:var(--md-sys-color-surface-container-high);transition:border-color var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial);height:40px}@media (hover:hover){
 .think-split:hover{border-color:color-mix(in srgb,var(--md-sys-color-primary) 45%,var(--md-sys-color-outline))}}
 .think-split.active{border-color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
 .think-bolt,.think-caret{background:none;border:none;padding:4px;margin:0;display:flex;align-items:center;
-  justify-content:center;cursor:pointer;color:var(--md-sys-color-on-surface-variant);transition:color var(--md-motion-fast) var(--md-motion-easing-standard);border-radius:var(--md-shape-sm)}@media (hover:hover){
+  justify-content:center;cursor:pointer;color:var(--md-sys-color-on-surface-variant);transition:color var(--md-motion-fast) var(--md-motion-easing-standard);border-radius:var(--md-shape-full)}@media (hover:hover){
 .think-bolt:hover,.think-caret:hover{color:var(--md-sys-color-on-surface)}}
 .think-split.active .think-bolt,.think-split.active .think-caret{color:var(--md-sys-color-primary)}
 .think-divider{width:1px;height:14px;background:var(--md-sys-color-outline-variant);flex-shrink:0;margin:0 1px}
