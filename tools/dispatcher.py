@@ -317,18 +317,21 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
     expects: create/update/delete all produce their note id so the backend can
     re-read (or, for deletes, confirm absence of) the entity.
     """
-    from nextcloud_notes import (
+    # Local-first notes (Phase 1): our DB is the source of truth; the
+    # Nextcloud client remains for the later sync phases.
+    from local_notes import (
         create_note,
         delete_note,
         get_note,
         update_note,
     )
-    from nextcloud_notes import (
+    from local_notes import (
         list_notes as _list_notes_raw,
     )
-    from nextcloud_notes import (
+    from local_notes import (
         search_notes as _search_notes_raw,
     )
+    uid = user_id or "default"
 
     try:
         if name == "create_note":
@@ -351,9 +354,10 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
                 title=title,
                 content=content,
                 category=params.get("category", ""),
+                user_id=uid,
             )
         elif name == "list_notes":
-            raw, items = await _list_notes_raw()
+            raw, items = await _list_notes_raw(user_id=uid)
             if not raw.startswith("ERROR") and session_id:
                 from prompt import cache_notes_context
                 await cache_notes_context(session_id, items, user_id)
@@ -365,7 +369,7 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
             resolved = await _resolve_position(session_id, nid, _get_context_fn("notes"), id_field="id", user_id=user_id)
             if resolved is None:
                 return f"ERROR: Note '{nid}' not found. Run list_notes first to see available notes.", None
-            return await get_note(resolved), None
+            return await get_note(resolved, user_id=uid), None
         elif name == "update_note":
             nid = params.get("note_id")
             if not nid:
@@ -379,6 +383,7 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
                 content=params.get("content"),
                 category=params.get("category"),
                 tags=params.get("tags"),
+                user_id=uid,
             )
             return result, resolved
         elif name == "delete_note":
@@ -388,13 +393,13 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
             resolved = await _resolve_position(session_id, nid, _get_context_fn("notes"), id_field="id", user_id=user_id)
             if resolved is None:
                 return f"ERROR: Note '{nid}' not found. Run list_notes first to see available notes.", None
-            result = await delete_note(resolved)
+            result = await delete_note(resolved, user_id=uid)
             return result, resolved
         elif name == "search_notes":
             q = params.get("query", "").strip()
             if not q:
                 return "ERROR: query required.", None
-            raw, items = await _search_notes_raw(q)
+            raw, items = await _search_notes_raw(q, user_id=uid)
             if not raw.startswith("ERROR") and session_id:
                 from prompt import cache_notes_context
                 await cache_notes_context(session_id, items, user_id)

@@ -40,7 +40,7 @@ dev = [
 # textnorm/messages/tool_verification were missing → `pip install .` built an
 # incomplete package that ImportError'd). Kept in sync by
 # tests/test_packaging.py.
-py-modules = ["main", "config", "db", "embedding", "mail", "calendar_ops", "nextcloud_notes", "nextcloud_tasks", "weather", "prompt", "utils", "install", "auth", "credstore", "retrieval", "textnorm", "messages", "title", "tool_verification", "corpus_feeder", "provision_owner", "reembed_all"]
+py-modules = ["main", "config", "db", "embedding", "mail", "calendar_ops", "nextcloud_notes", "nextcloud_tasks", "local_notes", "weather", "prompt", "utils", "install", "auth", "credstore", "retrieval", "textnorm", "messages", "title", "tool_verification", "corpus_feeder", "provision_owner", "reembed_all"]
 packages = ["llm", "routers", "tools"]
 
 [tool.pytest.ini_options]

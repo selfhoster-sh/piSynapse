@@ -374,16 +374,16 @@ class TestNotesTools:
         assert result[0] == "ERROR: title required."
 
     async def test_create_note_calls_handler(self):
-        with patch("nextcloud_notes.create_note", new=AsyncMock(return_value=("created", 5))) as cn:
+        with patch("local_notes.create_note", new=AsyncMock(return_value=("created", 5))) as cn:
             result = await run_tool("create_note", {"title": "T", "content": "C", "category": "work"})
-        cn.assert_awaited_once_with(title="T", content="C", category="work")
+        cn.assert_awaited_once_with(title="T", content="C", category="work", user_id="default")
         assert result[0] == "created"
         assert result[1] == 5
 
     async def test_list_notes(self):
-        with patch("nextcloud_notes.list_notes", new=AsyncMock(return_value=("[]", []))) as ln:
+        with patch("local_notes.list_notes", new=AsyncMock(return_value=("[]", []))) as ln:
             result = await run_tool("list_notes", {})
-        ln.assert_awaited_once()
+        ln.assert_awaited_once_with(user_id="default")
         assert result[0] == "[]"
 
     async def test_list_notes_caches_structured_items_not_parsed_text(self):
@@ -391,7 +391,7 @@ class TestNotesTools:
         listing function — real IDs never appear in the displayed text.
         """
         items = [{"id": 42, "title": "T", "category": "", "preview": ""}]
-        with patch("nextcloud_notes.list_notes", new=AsyncMock(return_value=(" Notes:\n\n   1. T\n", items))), \
+        with patch("local_notes.list_notes", new=AsyncMock(return_value=(" Notes:\n\n   1. T\n", items))), \
              patch("prompt.cache_notes_context", new=AsyncMock()) as cache:
             result = await run_tool("list_notes", {}, context={"session_id": "s1", "user_id": "alice"})
         cache.assert_awaited_once_with("s1", items, "alice")
@@ -408,9 +408,9 @@ class TestNotesTools:
 
     async def test_read_note_calls_handler(self):
         with patch("prompt.get_notes_context", new=AsyncMock(return_value=[{"id": 42, "title": "T"}])):
-            with patch("nextcloud_notes.get_note", new=AsyncMock(return_value="note")) as gn:
+            with patch("local_notes.get_note", new=AsyncMock(return_value="note")) as gn:
                 result = await run_tool("read_note", {"note_id": "1"})
-        gn.assert_awaited_once_with(42)
+        gn.assert_awaited_once_with(42, user_id="default")
         assert result[0] == "note"
 
     async def test_read_note_unlisted_id(self):
@@ -428,16 +428,16 @@ class TestNotesTools:
     async def test_delete_note_resolves_list_number(self):
         cached = [{"id": 7, "title": "Old"}]
         with patch("prompt.get_notes_context", new=AsyncMock(return_value=cached)), \
-             patch("nextcloud_notes.delete_note", new=AsyncMock(return_value="OK Note deleted.")) as dn:
+             patch("local_notes.delete_note", new=AsyncMock(return_value="OK Note deleted.")) as dn:
             result = await run_tool("delete_note", {"note_id": 1}, context={"session_id": "s1"})
-        dn.assert_awaited_once_with(7)
+        dn.assert_awaited_once_with(7, user_id="default")
         assert result[0] == "OK Note deleted."
         assert result[1] == 7
 
     async def test_delete_note_out_of_range_refused(self):
         cached = [{"id": 7, "title": "Old"}]
         with patch("prompt.get_notes_context", new=AsyncMock(return_value=cached)), \
-             patch("nextcloud_notes.delete_note", new=AsyncMock()) as dn:
+             patch("local_notes.delete_note", new=AsyncMock()) as dn:
             result = await run_tool("delete_note", {"note_id": "3"}, context={"session_id": "s1"})
         assert "ERROR: Note '3' not found" in result[0]
         dn.assert_not_awaited()
@@ -451,13 +451,13 @@ class TestNotesTools:
         assert result[0] == "ERROR: query required."
 
     async def test_search_notes_calls_handler(self):
-        with patch("nextcloud_notes.search_notes", new=AsyncMock(return_value=("found", []))) as sn:
+        with patch("local_notes.search_notes", new=AsyncMock(return_value=("found", []))) as sn:
             result = await run_tool("search_notes", {"query": "  travel  "})
-        sn.assert_awaited_once_with("travel")
+        sn.assert_awaited_once_with("travel", user_id="default")
         assert result[0] == "found"
 
     async def test_notes_exception_is_sanitized(self):
-        with patch("nextcloud_notes.list_notes", new=AsyncMock(side_effect=RuntimeError("boom"))):
+        with patch("local_notes.list_notes", new=AsyncMock(side_effect=RuntimeError("boom"))):
             result = await run_tool("list_notes", {})
         assert result[0] == "ERROR: Notes operation failed. Check server logs."
 
@@ -574,19 +574,20 @@ class TestUpdateNoteRealPath:
         assert result == "NOOP: Note not found."
 
     async def test_dispatcher_end_to_end_passes_category_tags(self):
-        """Full chain: run_tool → positional resolution → wrapper → client."""
-        import nextcloud_notes as nn
-        client = self._fake_client()
+        """Full chain: run_tool → positional resolution → local store call."""
+        import local_notes as ln
         cached = [{"id": 42, "title": "Old"}]
-        with patch.object(nn, "_get_client", return_value=client), \
+        with patch.object(ln, "update_note", new=AsyncMock(return_value="OK Note updated.")) as un, \
              patch("prompt.get_notes_context", new=AsyncMock(return_value=cached)):
             result = await run_tool(
                 "update_note",
                 {"note_id": 1, "title": "Yeni", "category": "kişisel", "tags": ["a", "b"]},
                 context={"session_id": "s1"},
             )
+        un.assert_awaited_once_with(
+            42, title="Yeni", content=None, category="kişisel", tags=["a", "b"], user_id="default"
+        )
         assert result[0] == "OK Note updated."
-        client.update_note.assert_called_once_with(42, "Yeni", None, "kişisel", ["a", "b"])
 
 
 class TestAsPosition:
@@ -677,7 +678,7 @@ class TestChipOrigin:
         assert "CLARIFY_REQUIRED" in result[0]
 
     async def test_create_note_clarifies_even_with_content(self):
-        with patch("nextcloud_notes.create_note", new=AsyncMock(return_value="OK")) as cn:
+        with patch("local_notes.create_note", new=AsyncMock(return_value="OK")) as cn:
             result = await run_tool("create_note", {"title": "T", "content": "C"},
                                     context={"session_id": "s1", "_origin": "chip"})
         cn.assert_not_awaited()

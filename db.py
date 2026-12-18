@@ -309,6 +309,21 @@ async def init_db():
         )
     """)
 
+    # Local-first store for notes (the Nextcloud client stays as an optional
+    # sync remote in a later phase). Owner-scoped like every other table.
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS notes (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    TEXT NOT NULL DEFAULT 'default',
+            title      TEXT NOT NULL DEFAULT '',
+            content    TEXT NOT NULL DEFAULT '',
+            category   TEXT NOT NULL DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(user_id, updated_at DESC)")
+
     await db.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id         TEXT PRIMARY KEY,
@@ -3879,3 +3894,93 @@ async def get_all_memories(user_id: str | None = None) -> list[dict]:
     except Exception:
         logger.exception("Failed to retrieve all memories")
         return []
+
+
+# ── Local notes store ────────────────────────────────────────────────────────
+# Phase 1 of the local-first stores plan (docs/local-stores-caldav-sync.md):
+# notes live in our own DB, owner-scoped, behind the same tool-facing
+# interface the Nextcloud client had. A later phase syncs them to an
+# optional remote CalDAV/WebDAV endpoint.
+
+_NOTE_COLS = "id, user_id, title, content, category, created_at, updated_at"
+
+
+def _note_row(r) -> dict:
+    return {"id": r[0], "user_id": r[1], "title": r[2], "content": r[3],
+            "category": r[4], "created_at": r[5], "updated_at": r[6]}
+
+
+async def create_local_note(user_id: str, title: str, content: str = "", category: str = "") -> int:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(
+            "INSERT INTO notes (user_id, title, content, category) VALUES (?, ?, ?, ?)",
+            (user_id, (title or "")[:200], content or "", (category or "")[:100]),
+        )
+        await _commit_with_retry(db)
+        return int(cur.lastrowid)
+
+
+async def list_local_notes(user_id: str) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_NOTE_COLS} FROM notes WHERE user_id = ? ORDER BY updated_at DESC, id DESC",
+        (user_id,),
+    ) as cur:
+        return [_note_row(r) for r in await cur.fetchall()]
+
+
+async def get_local_note(note_id: int, user_id: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_NOTE_COLS} FROM notes WHERE id = ? AND user_id = ?",
+        (int(note_id), user_id),
+    ) as cur:
+        row = await cur.fetchone()
+    return _note_row(row) if row else None
+
+
+async def update_local_note(note_id: int, user_id: str, title: str | None = None,
+                            content: str | None = None, category: str | None = None) -> bool:
+    user_id = user_id or "default"
+    sets, vals = [], []
+    if title is not None:
+        sets.append("title = ?"); vals.append((title or "")[:200])
+    if content is not None:
+        sets.append("content = ?"); vals.append(content or "")
+    if category is not None:
+        sets.append("category = ?"); vals.append((category or "")[:100])
+    if not sets:
+        return await get_local_note(note_id, user_id) is not None
+    sets.append("updated_at = CURRENT_TIMESTAMP")
+    vals += [int(note_id), user_id]
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(f"UPDATE notes SET {', '.join(sets)} WHERE id = ? AND user_id = ?", vals)
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def delete_local_note(note_id: int, user_id: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("DELETE FROM notes WHERE id = ? AND user_id = ?", (int(note_id), user_id))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def search_local_notes(user_id: str, query: str, limit: int = 10) -> list[dict]:
+    user_id = user_id or "default"
+    q = (query or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_NOTE_COLS} FROM notes WHERE user_id = ? "
+        "AND (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') "
+        "ORDER BY updated_at DESC, id DESC LIMIT ?",
+        (user_id, f"%{q}%", f"%{q}%", int(limit)),
+    ) as cur:
+        return [_note_row(r) for r in await cur.fetchall()]

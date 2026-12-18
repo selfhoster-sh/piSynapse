@@ -105,16 +105,18 @@ def test_shared_nextcloud_allowed_for_admin(cdb, monkeypatch):
 
 
 def test_dispatcher_notes_never_serves_admin_data(cdb, monkeypatch):
+    """Notes are local now: one user's rows must never appear in another's tools."""
     import asyncio as _aio
 
-    import config
+    import db as dbmod
     from tools.dispatcher import run_tool
 
-    monkeypatch.setattr(config, "NEXTCLOUD_URL", "https://cloud.example")
-    monkeypatch.setattr(config, "NEXTCLOUD_PASSWORD", "secret")
+    admin, _ = _aio.run(cdb.create_user("admin-ish"))
     user, _ = _aio.run(cdb.create_user("pleb"))
+    _aio.run(dbmod.create_local_note(admin["id"], "Admin sırrı", "gizli içerik"))
     result, _ = _aio.run(run_tool("list_notes", {}, context={"user_id": user["id"]}))
-    assert "credentials missing" in result or "not configured" in result.lower()
+    assert "Admin sırrı" not in result
+    assert "No notes found." in result
 
 
 def test_nc_factories_prefer_context_creds():
