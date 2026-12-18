@@ -10,6 +10,9 @@ const STRINGS = {
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
     renameTitle:'Sohbeti yeniden adlandır',
+    ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
+    ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
+    ctxNoSummary:'Henüz özet yok', ctxFolded:'%s mesaj özetlendi', ctxShowSummary:'Özeti göster', ctxHideSummary:'Özeti gizle',
     renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
     authEnter:'Giriş yap',
@@ -106,6 +109,9 @@ const STRINGS = {
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
     renameTitle:'Rename chat',
+    ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
+    ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
+    ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
     authEnter:'Sign in',
@@ -846,6 +852,103 @@ document.addEventListener('keydown', ev => {
     if(pop && pop.classList.contains('open')) closeThinkPopover();
   }
 });
+
+// ── Context gauge: exact prompt usage from the last turn's done event ──────
+// Numbers come from the backend usage block (piServe tokenizer / ollama
+// prompt_eval_count) plus the context budget sent with it. Nothing is
+// estimated and no message content ever reaches these surfaces.
+const _ctxInfo = {};       // session_id -> {used, ctx, reserve}
+let _ctxSummaryOpen = false;
+function _fmtK(n){
+  if(n >= 1000) return (n/1000).toFixed(1).replace('.', lang==='tr' ? ',' : '.') + 'k';
+  return String(Math.max(0, Math.round(n)));
+}
+function _setCtxUsage(sid, usage, context){
+  if(!sid || !usage || usage.prompt_tokens == null) return;
+  const ctx = (context && context.ctx) || 8192;
+  const reserve = (context && context.reserve) || Math.min(2048, Math.floor(ctx/4));
+  _ctxInfo[sid] = { used: usage.prompt_tokens, ctx: ctx, reserve: reserve };
+  if(currentSid === sid) _renderCtxChip();
+}
+function _ctxLevel(pct){ return pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'; }
+function _renderCtxChip(){
+  const chip = document.getElementById('ctx-chip');
+  if(!chip) return;
+  const info = currentSid ? _ctxInfo[currentSid] : null;
+  if(!info){ chip.classList.add('hidden'); closeCtxPopover(); return; }
+  const usable = Math.max(1, info.ctx - info.reserve);
+  const pct = Math.min(100, Math.round(info.used / usable * 100));
+  chip.classList.remove('hidden');
+  chip.dataset.level = _ctxLevel(pct);
+  chip.setAttribute('aria-valuenow', pct);
+  chip.setAttribute('aria-valuetext', t('ctxChip').replace('%s', pct) + ', ' + _fmtK(info.used) + ' / ' + _fmtK(usable));
+  const lab = document.getElementById('ctx-label');
+  if(lab) lab.textContent = t('ctxChip').replace('%s', pct);
+  const fill = document.getElementById('ctx-fill');
+  if(fill) fill.setAttribute('stroke-dashoffset', String((50.27 * (1 - pct/100)).toFixed(2)));
+  if(_ctxPopoverOpen()) _fillCtxPopover(info, pct, usable);
+}
+function _ctxPopoverOpen(){ const p=document.getElementById('ctx-popover'); return !!p && !p.classList.contains('hidden'); }
+function _fillCtxPopover(info, pct, usable){
+  const used = Math.min(info.used, usable), free = Math.max(0, usable - used);
+  document.getElementById('ctxp-title').textContent = t('ctxTitle') + ' · %' + pct;
+  document.querySelector('#ctxp-bar .ctxp-used').style.width = pct + '%';
+  document.querySelector('#ctxp-bar .ctxp-free').style.width = (100 - pct) + '%';
+  document.getElementById('ctxp-rows').innerHTML =
+      `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxFree')}</span><b>${_fmtK(free)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxReserve')}</span><b>${_fmtK(info.reserve)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxTotal')}</span><b>${_fmtK(info.ctx)}</b></div>`;
+}
+function toggleCtxPopover(e){
+  if(e) e.stopPropagation();
+  const pop = document.getElementById('ctx-popover');
+  if(!pop) return;
+  if(!pop.classList.contains('hidden')){ closeCtxPopover(); return; }
+  const info = currentSid ? _ctxInfo[currentSid] : null;
+  if(!info) return;
+  const usable = Math.max(1, info.ctx - info.reserve);
+  const pct = Math.min(100, Math.round(info.used / usable * 100));
+  _fillCtxPopover(info, pct, usable);
+  pop.classList.remove('hidden');
+  _loadCtxSummary();
+}
+function closeCtxPopover(){
+  const pop = document.getElementById('ctx-popover');
+  if(pop) pop.classList.add('hidden');
+  // Privacy: summary text lives in the DOM only while the popover is open.
+  const sum = document.getElementById('ctxp-sum');
+  if(sum) sum.innerHTML = '';
+  _ctxSummaryOpen = false;
+}
+async function _loadCtxSummary(){
+  const sum = document.getElementById('ctxp-sum');
+  if(!sum || !currentSid) return;
+  try{
+    const d = await api('GET', '/chat/sessions/' + encodeURIComponent(currentSid) + '/summary');
+    if(!d.summary){ sum.innerHTML = `<span>${t('ctxNoSummary')}</span>`; return; }
+    sum.innerHTML = `<div class="ctxp-row"><span>${t('ctxSummary')}</span><b>${d.folded_msgs ? t('ctxFolded').replace('%s', d.folded_msgs) : ''}</b></div>`
+      + `<div class="ctxp-sumtext" id="ctxp-sumtext"></div>`
+      + `<button class="ctxp-toggle" id="ctxp-toggle" onclick="toggleCtxSummary()">${t('ctxShowSummary')}</button>`;
+    sum._text = d.summary;
+    _renderCtxSummary();
+  }catch(e){ sum.innerHTML = ''; }
+}
+function _renderCtxSummary(){
+  const sum = document.getElementById('ctxp-sum');
+  const el = document.getElementById('ctxp-sumtext');
+  if(!sum || !el || !sum._text) return;
+  const txt = sum._text;
+  el.textContent = _ctxSummaryOpen ? txt : (txt.length > 220 ? txt.slice(0, 220) + '…' : txt);
+  const b = document.getElementById('ctxp-toggle');
+  if(b){ b.textContent = _ctxSummaryOpen ? t('ctxHideSummary') : t('ctxShowSummary'); b.classList.toggle('hidden', txt.length <= 220); }
+}
+function toggleCtxSummary(){ _ctxSummaryOpen = !_ctxSummaryOpen; _renderCtxSummary(); }
+document.addEventListener('click', e => {
+  if(e.target.closest && (e.target.closest('#ctx-popover') || e.target.closest('#ctx-chip'))) return;
+  if(_ctxPopoverOpen()) closeCtxPopover();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && _ctxPopoverOpen()) closeCtxPopover(); });
 
 // ── Image Upload ─────────────────────────────────────────────────────────────
 let pendingImages = []; // [{name, base64, preview}]
@@ -2026,7 +2129,7 @@ function openCurrentSessionMenu(e){
   openSessMenu(currentSid, document.getElementById('sess-title-caret'));
 }
 function newChat(){
-  currentSid=null; _syncSessionChrome(); document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
+  currentSid=null; _syncSessionChrome(); _renderCtxChip(); document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
   document.getElementById('sess-title').textContent='';
   clearMsgs(); closeSidebar();
   document.getElementById('msg-input').focus();
@@ -2042,6 +2145,7 @@ async function loadSession(sid){
   try{
     const d=await api('GET','/chat/history?session_id='+encodeURIComponent(sid));
     const msgs=d.messages||[];
+    _renderCtxChip();
     if(msgs.length){ msgs.forEach(m=>addMsg(m.role,m.content,false,m.timestamp,m.images||null,m.reasoning||null,m.audits||null,m.id||null,m.feedback||null,m.feedback_note||null)); scrollEnd(true); refreshLastState(); } else showWelcomeMsg();
   } catch { showWelcomeMsg(); }
 }
@@ -2263,6 +2367,7 @@ async function sendMsg(opts){
           }
           fullText+=data.token; bubble.innerHTML=withStreamCaret(renderMd(fullText)); scrollEnd(false);
         } else if(data.done){
+          _setCtxUsage(sid, data.usage, data.context);
           if(thinkBox && fullReasoning){
             const body = thinkBox.querySelector('.think-body');
             renderThink(body, renderMd(fullReasoning));

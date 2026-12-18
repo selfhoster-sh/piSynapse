@@ -1,0 +1,82 @@
+"""Context gauge (2026-12-18).
+
+The chip consumes the exact prompt usage from the last turn's done event
+(piServe tokenizer / ollama prompt_eval_count) plus the context budget the
+backend sends with it. The summary endpoint feeds the popover on demand;
+summary text never rides in SSE events. Static/unit guards.
+"""
+import asyncio
+import types
+
+import pytest
+
+import db as dbmod
+import routers.chat as rc
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+UI_CSS = ROOT / "static" / "ui.css"
+UI_JS = ROOT / "static" / "ui.js"
+
+
+def test_gauge_markup_and_logic():
+    for shell in ("web.html", "app.html"):
+        html = (ROOT / "static" / shell).read_text(encoding="utf-8")
+        assert 'id="ctx-chip"' in html and 'id="ctx-popover"' in html
+        assert 'role="meter"' in html
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _setCtxUsage" in js
+    assert "_setCtxUsage(sid, data.usage, data.context)" in js
+    # Threshold ladder: info >=50, warn >=70, crit >=75, over >=100.
+    assert "pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'" in js
+    # Privacy: summary text cleared when the popover closes.
+    assert "sum.innerHTML = ''" in js
+
+
+def test_ring_and_levels_styled():
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert "#ctx-chip[data-level=\"crit\"],#ctx-chip[data-level=\"over\"]{color:var(--md-sys-color-error)}" in css
+    assert "#ctx-popover{" in css
+
+
+@pytest.fixture
+def own_db(tmp_path, monkeypatch):
+    monkeypatch.setattr(dbmod, "DB_PATH", str(tmp_path / "ctx.db"))
+    asyncio.run(dbmod.close_db())
+    asyncio.run(dbmod.init_db())
+    yield dbmod
+    asyncio.run(dbmod.close_db())
+
+
+def _req(uid="u1"):
+    return types.SimpleNamespace(state=types.SimpleNamespace(user_id=uid, is_admin=False))
+
+
+def test_summary_endpoint_reports_folded_messages(own_db):
+    async def seed():
+        db = await own_db.get_db()
+        await db.execute("INSERT INTO sessions (id, name, user_id) VALUES ('s1', 'x', 'u1')")
+        ids = []
+        for i, txt in enumerate(("a", "b", "c", "d")):
+            cur = await db.execute(
+                "INSERT INTO conversations (session_id, role, content, user_id) VALUES ('s1', ?, ?, 'u1')",
+                ("user" if i % 2 == 0 else "assistant", txt),
+            )
+            ids.append(cur.lastrowid)
+        await db.execute("UPDATE sessions SET summary = 'özet', summarized_until = ? WHERE id = 's1'", (ids[1],))
+        await db.commit()
+    asyncio.run(seed())
+    out = asyncio.run(rc.get_session_summary("s1", _req()))
+    assert out["summary"] == "özet"
+    assert out["folded_msgs"] == 2
+    assert out["summarized_until"] > 0
+
+
+def test_summary_endpoint_empty_when_no_summary(own_db):
+    async def seed():
+        db = await own_db.get_db()
+        await db.execute("INSERT INTO sessions (id, name, user_id) VALUES ('s2', 'y', 'u1')")
+        await db.commit()
+    asyncio.run(seed())
+    out = asyncio.run(rc.get_session_summary("s2", _req()))
+    assert out["summary"] == "" and out["folded_msgs"] == 0

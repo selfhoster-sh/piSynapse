@@ -474,8 +474,15 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                                     'retrieval_ms': round(ret_stats['latency_ms'])}
                     if event.get("usage"):
                         # Forward to the client too (additive key; the context
-                        # gauge UI will consume it post-redesign).
+                        # gauge UI consumes it).
                         done_payload['usage'] = event['usage']
+                    # Exact context budget for the gauge: usable = ctx - reserve
+                    # (same math as trim_messages_for_context).
+                    _ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
+                    done_payload['context'] = {
+                        'ctx': _ctx,
+                        'reserve': min(int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)), _ctx // 4),
+                    }
                     if full:
                         msg_id = await save_message(req.session_id, "assistant", full, reasoning=event.get("reasoning") or None, user_id=user_id)
                         await link_audits_to_message(msg_id, stream_audit_ids)
@@ -759,6 +766,33 @@ async def rename_session(session_id: str, req: RenameRequest, request: Request):
     if req.pinned is not None:
         await set_session_pinned(session_id, req.pinned, user_id=user_id)
     return {"ok": True}
+
+
+@router.get("/sessions/{session_id}/summary")
+async def get_session_summary(session_id: str, request: Request):
+    """Rolling-summary visibility: the summary text and what it folded in.
+
+    Numbers only on the gauge; the summary content is fetched on demand here
+    and never embedded in SSE events.
+    """
+    _validate_session_id(session_id)
+    user_id = _uid(request)
+    meta = await get_session_meta(session_id, user_id=user_id)
+    until = meta.get("summarized_until") or 0
+    folded = 0
+    if until:
+        db = await get_db()
+        async with db.execute(
+            "SELECT COUNT(*) FROM conversations WHERE session_id = ? AND user_id = ? AND id <= ?",
+            (session_id, user_id, until),
+        ) as cur:
+            folded = (await cur.fetchone())[0]
+    return {
+        "session_id": session_id,
+        "summary": meta.get("summary") or "",
+        "summarized_until": until,
+        "folded_msgs": folded,
+    }
 
 
 @router.delete("/sessions/{session_id}")
