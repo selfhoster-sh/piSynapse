@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — UI: + menu everywhere, responsive drawer at 1024, Liquid Glass L2
+
+- **+ menu on desktop** (`e047b21`): the paperclip is retired; phones keep the bottom sheet, desktop opens a compact ChatGPT-style popover above the + (repositioned as content changes, Escape/backdrop closes). The Düşünme view hosts the ONE effort popover (slider bar) instead of a level list; it is restored to the think control on close.
+- **Camera row gating + think split retirement** (`8d07b12`): the Camera action renders only on coarse-pointer web, where `input[capture]` really opens the camera (desktop browsers just opened a file explorer; the native WebView has no camera plugin in this repo). `.think-wrap` is hidden everywhere now that the + menu owns think.
+- **Responsive drawer at 1024** (`7ba891c`, Gemini-style): below 1025px the sidebar overlays the chat (scrim, full-width main) instead of squeezing it; desktop corner toggle applies at >=1025; toggleSidebar/swipe share the threshold. The phone composer layout stays at 768.
+- **Liquid Glass L2** (`7c99d65`): real refraction on the composer. A JS module builds a size-matched SDF displacement map (inward lens vector, band-limited, alpha 255) and installs an SVG filter (feImage + feDisplacementMap, R/G, scale 255); `backdrop-filter:url()` is applied via `.lg-on` only under an `@supports` gate (Chromium/Android WebView). Debounced ResizeObserver regenerates maps, never during scroll. Headless Chromium: url filter active, feImage populated, 323 rim pixels differ from L1. Safari/Firefox keep the L1 frost by construction.
+- Small polish in the same window: topbar widget pill radius, corner toggle 4px higher, user bubble tail corner removed (`b67b655`); context banner copy now says summarization is automatic (`ca733f1`).
+
 ## 2026-12-18 (later) — UI batch: think picker/box, row menu, rename modal, pencil-free welcome, context gauge
 
 - **Think effort picker restored** (`194d1a4`): 0.20.1 enforces the per-level budgets, so `THINK_EFFORT_PICKER=true` and the split bolt+caret markup is back in both shells. On e2b locally: reasoning 1358/2997/4540/4540 chars for low/medium/high/xhigh (high == xhigh because the model finishes below the 2048 cap; e4b's recorded run differs 4717 vs 6635, so xhigh stays). The effort→budget map is OURS (`REASONING_BUDGET` in piServe); litert only applies `ThinkingConfig(thinking_token_budget=...)`.
