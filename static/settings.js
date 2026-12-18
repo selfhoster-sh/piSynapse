@@ -155,11 +155,6 @@ const SETTING_HINTS = {
 // ── Local (client-only) descriptors: applied immediately, never "saved".
 //    Including them here is what makes search cover the whole screen.
 const PS_LOCAL = [
-  { page:'appearance', section:'Appearance', id:'mode', control:'seg', labelKey:'modeLabel',
-    choices:[['dark','modeDark'],['light','modeLight'],['amoled','modeAmoled']],
-    keywords:'tema theme mode koyu açık light dark amoled siyah',
-    get:()=>mode, set:v=>applyMode(v) },                      // eslint-disable-line no-undef
-
   { page:'appearance', section:'Appearance', id:'accent', control:'swatches', labelKey:'accentLabel',
     keywords:'renk color accent vurgu tema theme',
     get:()=>theme, set:v=>applyTheme(v) },                     // eslint-disable-line no-undef
@@ -178,9 +173,6 @@ const PS_LOCAL = [
     descKey:'psGlassDesc', keywords:'cam glass blur bulanık şeffaf efekti',
     get:()=>glass, set:v=>applyGlass(v) },                     // eslint-disable-line no-undef
 
-  { page:'appearance', section:'Effects', id:'minimal', control:'switch', labelKey:'minimalLabel',
-    descKey:'minimalDesc', keywords:'sade minimal chat sohbet',
-    get:()=>minimal, set:v=>applyMinimal(v) },                 // eslint-disable-line no-undef
 
   { page:'connection', section:'Connection', id:'server_origin', control:'readonly',
     labelKey:'psServerAddress', descKey:'psServerAddressDesc', keywords:'sunucu server adres origin url',

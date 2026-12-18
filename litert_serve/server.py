@@ -373,6 +373,38 @@ def _output_hit_cap(engine, text: str, max_output: int) -> bool:
         return False
 
 
+def _message_token_texts(m: dict) -> list:
+    """Every text fragment a message contributes to the prompt.
+
+    Content alone is NOT enough: assistant tool calls (name + JSON
+    arguments) and tool_response blocks carry most of a tool-heavy turn's
+    tokens, and they are not "text" blocks. Missing them made the gauge
+    under-report exactly when the context was most at risk (2026-12-18).
+    Binary blobs (image/audio) are model-specific and deliberately not
+    counted.
+    """
+    parts = []
+    text = _text_of(m)
+    if text:
+        parts.append(text)
+    for tc in m.get("tool_calls") or []:
+        fn = (tc or {}).get("function") or {}
+        if fn.get("name"):
+            parts.append(str(fn["name"]))
+        args = fn.get("arguments")
+        if args:
+            parts.append(args if isinstance(args, str) else json.dumps(args, ensure_ascii=False))
+    content = m.get("content")
+    if isinstance(content, list):
+        for blk in content:
+            if not isinstance(blk, dict):
+                continue
+            # text blocks are already covered by _text_of above
+            if blk.get("type") == "tool_response" and blk.get("response"):
+                parts.append(str(blk["response"]))
+    return parts
+
+
 def _prompt_tokens(engine, messages: list) -> int | None:
     """Content-exact prompt token count for the request's message list.
 
@@ -388,9 +420,8 @@ def _prompt_tokens(engine, messages: list) -> int | None:
     try:
         total = 0
         for m in messages:
-            text = _text_of(m)
-            if text:
-                total += len(engine.tokenize(text))
+            for frag in _message_token_texts(m):
+                total += len(engine.tokenize(frag))
             total += 4  # role/turn template overhead per message
         return total
     except Exception:

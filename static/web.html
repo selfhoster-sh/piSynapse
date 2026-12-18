@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#0a0a0f">
+<meta name="theme-color" content="#101014">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="piSynapse">
@@ -26,9 +26,6 @@
     <div class="sb-top-controls">
       <span class="sb-brand-text">PISYNAPSE</span>
       <div class="logo-controls">
-        <button class="icon-btn" id="settings-btn" onclick="openSettings()" aria-label="" data-i18n-aria="settings">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        </button>
         <div class="status-dot" id="status-dot"></div>
       </div>
     </div>
@@ -66,10 +63,15 @@
   </div>
 
   <div class="sb-footer">
+    <div class="sb-footer-row">
     <button class="mem-btn" id="mem-toggle-btn" onclick="toggleMem()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="15" x2="23" y2="15"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="15" x2="4" y2="15"></line></svg>
       <span id="lbl-mem"></span>
     </button>
+      <button class="icon-btn" id="settings-btn" onclick="openSettings()" aria-label="Settings">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      </button>
+    </div>
     <div id="ticker">
       <div class="marquee-container" id="ticker-text-inner"></div>
     </div>
@@ -80,10 +82,15 @@
   <div id="topbar">
     <button id="logo-btn" onclick="toggleSidebar()" aria-label="" data-i18n-aria="psToggleMenu">
       <div class="logo-icon">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="6" r="3"></circle><line x1="8.5" y1="15.5" x2="15.5" y2="8.5"></line></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="6" r="3"></circle><line x1="8.5" y1="15.5" x2="15.5" y2="8.5"></line></svg>
       </div>
     </button>
-    <span id="sess-title">piSynapse</span>
+    <div class="topbar-title-wrap">
+      <span id="sess-title">piSynapse</span>
+      <button class="title-caret" id="sess-title-caret" onclick="openCurrentSessionMenu(event)" aria-label="Sohbet seçenekleri" aria-haspopup="menu">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+      </button>
+    </div>
 
     <div id="topbar-right-widgets">
       <div id="top-ticker">
@@ -96,17 +103,50 @@
     </div>
   </div>
 
-  <div id="messages" role="log" aria-live="polite" aria-relevant="additions text"></div>
+  <div id="messages" role="log" aria-live="polite" aria-relevant="additions text" onscroll="_updateScrollBtn()"></div>
 
   <div id="input-area">
+    <button id="scroll-bottom-btn" class="hidden" onclick="scrollToBottom()" aria-label="En son mesaja in">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+  <div id="ctx-banner" class="hidden" role="status" aria-live="polite">
+    <span id="ctx-banner-text"></span>
+    <button class="ctx-banner-close" onclick="dismissCtxBanner()" aria-label="Kapat">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+  <div id="ctx-row">
+    <button id="ctx-chip" class="hidden" onclick="toggleCtxPopover(event)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <circle class="ctx-track" cx="10" cy="10" r="8" fill="none" stroke-width="2.4"></circle>
+        <circle class="ctx-fill" id="ctx-fill" cx="10" cy="10" r="8" fill="none" stroke-width="2.4" stroke-linecap="round" transform="rotate(-90 10 10)" stroke-dasharray="50.27" stroke-dashoffset="50.27"></circle>
+      </svg>
+      <span id="ctx-label"></span>
+    </button>
+    <div id="ctx-popover" class="hidden" role="dialog" aria-label="Context usage">
+      <div class="ctxp-title" id="ctxp-title"></div>
+      <div class="ctxp-bar" id="ctxp-bar"><span class="ctxp-used"></span><span class="ctxp-free"></span></div>
+      <div class="ctxp-rows" id="ctxp-rows"></div>
+      <div class="ctxp-sum" id="ctxp-sum"></div>
+    </div>
+  </div>
     <div id="image-preview" class="hidden"></div>
     <div id="input-container">
       <div class="input-left">
+      <button class="inline-think-btn" id="mob-plus-btn" onclick="openMobSheet()" aria-label="Ekle">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </button>
       <div class="think-wrap" id="think-wrap">
-        <button class="inline-think-btn" id="inline-think-btn" onclick="toggleThink()" aria-label="" data-i18n-aria="thinkTitle">
-          <svg id="think-bolt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-        </button>
-        <div class="think-popover hidden" id="think-popover" role="dialog" aria-label="" data-i18n-aria="thinkEffortTitle">
+        <div class="think-split" id="think-split">
+          <button class="think-bolt" id="inline-think-btn" onclick="toggleThink()" aria-label="Think mode">
+            <svg id="think-bolt-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          </button>
+          <span class="think-divider"></span>
+          <button class="think-caret" id="think-chev" onclick="toggleThinkPopover(event)" aria-label="Think effort" title="Think effort">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <div class="think-popover hidden" id="think-popover" role="dialog" aria-label="Think effort">
           <div class="tp-arrow"></div>
           <div class="tp-head">
             <span class="tp-title" id="tp-title"></span>
@@ -120,10 +160,12 @@
             </div>
           </div>
           <div class="tp-hint" id="tp-hint"></div>
+          <button class="tp-off-btn" id="tp-off-btn" onclick="toggleThink()" aria-pressed="false"></button>
         </div>
       </div>
       <input type="file" id="file-input" accept="image/*" multiple class="hidden" onchange="handleFiles(this.files)">
-      <button class="inline-think-btn" id="attach-btn" onclick="document.getElementById('file-input').click()" aria-label="" data-i18n-aria="psUploadImage">
+      <input type="file" id="camera-input" accept="image/*" capture="environment" class="hidden" onchange="handleFiles(this.files); this.value=''">
+      <button class="inline-think-btn" id="attach-btn" onclick="document.getElementById('file-input').click()" aria-label="Upload image">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
       </button>
       </div>
@@ -134,9 +176,7 @@
         <span id="mic-timer" class="mic-timer"></span>
       </button>
       <button id="send-btn" onclick="sendMsg()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-        </svg>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
       </button>
       </div>
     </div>

@@ -22,6 +22,111 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — UI: + menu everywhere, responsive drawer at 1024, Liquid Glass L2
+
+- **+ menu on desktop** (`e047b21`): the paperclip is retired; phones keep the bottom sheet, desktop opens a compact ChatGPT-style popover above the + (repositioned as content changes, Escape/backdrop closes). The Düşünme view hosts the ONE effort popover (slider bar) instead of a level list; it is restored to the think control on close.
+- **Camera row gating + think split retirement** (`8d07b12`): the Camera action renders only on coarse-pointer web, where `input[capture]` really opens the camera (desktop browsers just opened a file explorer; the native WebView has no camera plugin in this repo). `.think-wrap` is hidden everywhere now that the + menu owns think.
+- **Responsive drawer at 1024** (`7ba891c`, Gemini-style): below 1025px the sidebar overlays the chat (scrim, full-width main) instead of squeezing it; desktop corner toggle applies at >=1025; toggleSidebar/swipe share the threshold. The phone composer layout stays at 768.
+- **Liquid Glass L2** (`7c99d65`): real refraction on the composer. A JS module builds a size-matched SDF displacement map (inward lens vector, band-limited, alpha 255) and installs an SVG filter (feImage + feDisplacementMap, R/G, scale 255); `backdrop-filter:url()` is applied via `.lg-on` only under an `@supports` gate (Chromium/Android WebView). Debounced ResizeObserver regenerates maps, never during scroll. Headless Chromium: url filter active, feImage populated, 323 rim pixels differ from L1. Safari/Firefox keep the L1 frost by construction.
+- Small polish in the same window: topbar widget pill radius, corner toggle 4px higher, user bubble tail corner removed (`b67b655`); context banner copy now says summarization is automatic (`ca733f1`).
+
+## 2026-12-18 (later) — UI batch: think picker/box, row menu, rename modal, pencil-free welcome, context gauge
+
+- **Think effort picker restored** (`194d1a4`): 0.20.1 enforces the per-level budgets, so `THINK_EFFORT_PICKER=true` and the split bolt+caret markup is back in both shells. On e2b locally: reasoning 1358/2997/4540/4540 chars for low/medium/high/xhigh (high == xhigh because the model finishes below the 2048 cap; e4b's recorded run differs 4717 vs 6635, so xhigh stays). The effort→budget map is OURS (`REASONING_BUDGET` in piServe); litert only applies `ThinkingConfig(thinking_token_budget=...)`.
+- **Think controls restyled** (`0e03f4f`, `98c614f`): pill corners, then no frame at all (6% fill, hover 12%, concentric radius `shape-2xl − 10px`, 2px padding, separate half hovers, divider 1px at 15% opacity). Glass halves no longer stack a second backdrop-filter (they looked permanently pressed, `7590dc2`).
+- **Session rows** (`b94c6cf`, `a77e0b0`, `d10fd9c`): pin + more-menu (Pin/Rename/Delete) with centered circular actions; `sessions.pinned` migration + owner-scoped PATCH; pinned-first ordering; menu-open keeps the row's actions visible. Rename now uses the styled modal, not the browser prompt (`2a190c2`).
+- **Welcome** (`c687ccf`, `63f34d9`): mono synapse glyph in the theme color (nested square dropped), one-line subtitle, no brand title; the lava lamp drifts at very low opacity on the welcome screen and returns to full strength while generating. Topbar no longer shows a piSynapse label when no chat is open.
+- **Layout** (`dc9e915`, `834f6bc`, `44398ce`, `446d082`, `a4b1506`): corner toggle fixed top-left on desktop (mobile unchanged), all separator hairlines removed, topbar title chip with a session-menu caret, jump-to-latest button. Two regressions from the corner toggle were fixed: the sidebar header padding squeezed New chat, and the glass topbar's own backdrop-filter re-anchored the fixed toggle (frost moved to `#topbar::before`).
+- **Bubbles** (`bd1268b`): only user messages are boxed; assistant replies are plain text.
+- **Context gauge** (`b3ef7be`, `338f994`, `3c41bcf`, `78676be`): chip with ring and threshold ladder, popover (used/free/reserve/model context + on-demand summary), heads-up banner at 70/75% with re-arm below 60%, transcript summary divider, sidebar summary badge; new `GET /chat/sessions/{id}/summary`; done payload carries `{ctx, reserve}`.
+- **Usage accounting bug fixed** (`1c4c35b`): `_prompt_tokens` ignored tool-call arguments and tool_response blocks. With the real engine a 1040-char tool result now adds 698 prompt tokens (was ~4). Binary blobs are still excluded and text is counted once.
+- **Mobile** (`1129c12`): `+` opens a bottom sheet (Camera / Photos / Thinking); the Thinking row swaps to the effort picker; desktop keeps the inline split.
+- Verification: every step ran the full suite (final 1132 passed) plus Chromium checks at 1440x900 and 390x844, glass on/off.
+
+## 2026-12-18 — Pi reconcile + litert-lm 0.20.1 upgrade + UI polish batch
+
+- **Pi/GitHub reconcile:** the Pi checkout was 19 commits ahead (unpushed backend-stability pass, settings registry UI, e2e closure, Aşama 2 docs) while GitHub held 24 newer commits. Merged locally (conflicts in NOTES, llm/chat.py, litert_serve/server.py, tests/test_litert_serve.py, docs/asama2-*): kept the usage-capture/overflow retry AND the Pi parse-recovery in the same error path; kept both server-side helpers; `_evict_conversation` now drops every key for a session (`session|fingerprint` prefix) after the fingerprint change; weather kept the shared summary format. Result pushed as `5c0e547`; the Pi was reset to `origin/main` (backup ref `backup/pre-reconcile-20261218` + DB copy outside the repo) and passes 1103 tests there too.
+- **litert-lm 0.19.2 → 0.20.1 on the Pi** via `uv tool upgrade`; piserve/pisynapse restarted, warm-up ~5s, `/v1/models` 200. The 0.20 tool_response fix was already in the merged tree (pre-upgrade requirement).
+- **Think-effort picker restored** (`194d1a4`): per-level budgets are enforced on 0.20.1; split bolt+caret markup back in both shells, 5-level slider verified in Chromium (high → `ps_think_effort=high`, lv4).
+- **Think split restyle** (`98c614f`): no frame of its own (faint fill 6% → 12% hover), radius concentric with the composer (`shape-2xl − 10px`), 2px even padding, separate soft hover per half, 1px divider at 15% opacity ~half height, glass tint-only.
+- **Session actions:** pin/more cluster centered on the row (`b94c6cf`); the trigger row keeps its `menu-open` state while the floating menu is open so the time label cannot reappear under the icons (`a77e0b0`).
+- **Rename in-app modal** (`2a190c2`): browser `prompt()` replaced by the styled confirm modal (prefilled, auto-selected, n/100 counter, Enter/Escape, disabled on empty).
+- A custom tooltip system was built and then REMOVED at the user's request (the native titles are enough for this UI).
+
+## 2026-12-18 — UI branch (ui-material): session row pin + more-menu redesign
+
+- Field request: the hover trash icon sat off-center and was drawn as a rounded square. Redesigned the chat row ChatGPT-style: title + trailing pin toggle + ellipsis (commit d10fd9c). The ellipsis opens one floating menu (Pin/Unpin, Rename, Delete); actions are centered 24px circles (shape-full) with a state-layer hover, and the time label hides while they are visible.
+- Pin is persisted: `sessions.pinned` column via an append-only MIGRATIONS entry; `PATCH /chat/sessions/{id}` now takes `{name?, pinned?}` owner-scoped; the list orders pinned first, then last_active.
+- Verification: Playwright at 1440x900 + 390x844, glass on/off, zero console errors (menu items, pin reorder, rename dialog, delete confirm). `tests/test_session_pin.py` (backend) + `tests/test_ui_session_actions.py` (markup/CSS) added; suite 1096 passed.
+
+## 2026-12-18 — UI branch (ui-material): Liquid Glass L1, auth flow fixes, single true-black scheme
+
+- Liquid Glass L1 (commit e6f31d4): glass-mode only — `--glass-rim` / `--glass-rim-soft` / `--glass-sheen` tokens, layered sheen + `blur(10px) saturate(180%) brightness(1.04)`, static inset specular rims on sidebar/topbar/composer/modals/bubbles/cards/toast. No new animations or blur passes; reduced-motion/contrast/effects-lite/mobile rules untouched.
+- Auth flow fixes (commit 92b7abb): onboarding register unexpected failures now toast `connErr` instead of `loginInvalidKey` (the misleading "Invalid key" came from a static file server returning 501 to POST /users/register); login overlay "Kaydol" now routes through the full onboarding register flow (password + one-time key ceremony) instead of a passwordless quick-register; password logins clear any stale stored `ps_api_key`. Pinned in `tests/test_ui_auth_flow.py`.
+- Light mode removed (commit 632dd39, user request): `body.theme-light` tokens, light glass overrides, theme-black light pins, the light mode button and `modeLight` strings are gone; stored `ps_mode=light` migrates to dark.
+- Single true-black scheme (commit 9cc5300, user request): dark and AMOLED were near-identical under glass mode (same translucent sidebar/topbar/bubbles; only body/composer differed), so the AMOLED true-black ramp became the only dark scheme and default. `body.amoled`, the mobile ramp lift, the mode segmented control and `modeLabel`/`modeDark`/`modeAmoled` strings are removed. `applyMode`/`applyAmoled` remain as no-op shims that strip legacy `theme-light`/`amoled` classes and `ps_mode`/`ps_amoled` keys. Pinned in `tests/test_ui_theme_schemes.py`.
+- Glass send-button contrast fix (commit 2c89157): on true black the glass send icon inherited `on-primary` (dark brown) over a dark translucent gradient — measured 1.64:1. Glass send button now uses `on-surface` ink; glass `.stop` keeps `on-error`. Contrast measured in Chromium for assistant text 16.0, user bubble 6.7, composer input 13.7, placeholder 9.1, send icon 6.9 (non-glass).
+- Verification: desktop 1440x900 + mobile 390x844, glass on/off screenshots in `~/ui-shots/scheme-*.png`; suite 1084 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): motion + a11y closing pass (Step 6)
+
+- Motion audit: ZERO literal durations/easings remain in the non-glass CSS — every transition/animation consumes the tiered motion tokens (glass section exempt by design decision, identity preserved).
+- Markup fix (both shells): the menu-toggle logo SVG had a hardcoded `stroke="#000"` — invisible on the new primary-container plate; switched to `currentColor` (inherits on-primary-container). Only hardcoded color left in markup.
+- Focus rings (buttons/inputs) bound to the primary role; M3 primary-tinted `::selection` added; the theme-black send-button shadow rewritten as a primary color-mix (last hardcoded rgba in a non-glass component rule).
+- Visual evidence: Playwright chromium download started on the flaky link and was still running when this step committed — screenshots (desktop + 390px, light + dark) are PENDING until the browser lands; no "done" claim without them.
+- Suite after step: 1056 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): modals + onboarding + toast restyle (Step 5)
+
+- Dialogs (confirm/settings/onboarding) = M3: surface-container-high on a plain dark scrim (backdrop blur dropped in base mode — glass keeps its own), no borders, 28px (2xl) shape, spatial-eased modalIn. Confirm header icon = primary-container plate; warn block = error-container/on-error-container.
+- Buttons: text-button Cancel (state-layer hover), filled Confirm/Save/Next (primary + on-primary, full-round rest → 2xl press morph); danger variant = error role. All remaining hardcoded inks (#141419/#fff pairs) replaced by on-* roles.
+- Settings internals (JS-generated DOM styled CSS-only): items on surface-container-highest, inputs surface-container-high + outline-variant borders (focus = primary), nav rail + segmented rows = secondary-container active pills, tabs = primary underline indicators, filter chips = full-round outline chips with secondary-container active state, M3 switch (outline handle off / primary track + on-primary handle on), type/label tokens throughout, range thumbs/progress bar/val-display chips on primary.
+- Custom select menu: opaque surface-container-highest (the old dual-gradient + blur compositional trick retired); toast = highest container pill (err = error-container); overlay scrim plain.
+- Post-step audit: no component-level hardcoded colors remain outside the (exempt) glass section and the closed legacy-alias/token blocks. Suite: 1056 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): sidebar/drawer restyle (Step 4)
+
+- Drawer = surface-container-low pane; brand/labels on the type tokens; status-dot states → success/primary/warning/error roles (was hardcoded).
+- Sidebar New chat = M3 filled button (primary + on-primary ink, full-round rest → 2xl shape on press); desktop hover scale kept — `cta-tap.spec.cjs` pins `#btn-new` hover matrix(1.02).
+- Session rows = M3 nav-drawer pills: state-layer hover/press (currentColor 8%/10%), press shape morph full→16px, ACTIVE row = secondary-container pill with on-secondary-container ink (the old accent inset-rail + hardcoded rgba borders/glow removed); long-press/delete flows → error role.
+- Memory cards: surface-container-high + 12px shape; importance rail = outline/success/warning/error roles; category chips keep their custom chip hues (custom roles). Footer buttons/ticker/search/compact-toggle converted; the hardcoded white footer hairline became an on-surface 9% wash. Mobile drawer mechanics unchanged; glass sidebar rules untouched.
+- Suite: 1056 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): topbar restyle (Step 3)
+
+- Top app bar = tonal surface-container-low (92% over background, no blur, no elevation); title uses the title-s type token on on-surface-variant; ticker = surface-container chip.
+- Menu-toggle logo plate: flat primary-container (two-dots mark in on-primary-container ink) — gradient and accent glow removed; the playful spring hover/press rotation now uses the spatial easing token.
+- Server status dot: online/local/offline = success/primary/error roles (was hardcoded iOS greens/reds); hover = state layer.
+- Top-bar New chat = Expressive FAB treatment: bare primary glyph, hover state layer, press/tap-flash tints with the primary state layer and shape-morphs full-round→16px (border-radius only; resting transform stays none — cta-tap.spec.cjs contract). Glass-mode topbar/top-new rules untouched (identity).
+- Suite: 1056 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): composer restyle (Step 2)
+
+- Composer bar = surface-container-high + 28px (2xl) shape; focus = M3 field treatment (primary border + soft 12% primary ring, no elevation change). Textarea, inline think/attach/mic buttons, think-split and the think-effort popover (highest container, 16px shape, tokenized slider track/fill/thumb) consume roles directly; press states morph full-round→16px via border-radius (resting transforms untouched — e2e contract).
+- Send button rebuilt as a flat primary icon button (on-primary ink, full-round rest, 16px shape on press); stop/interrupt state = error role; disabled = highest container. The non-glass "generating" breath (subtleGlow) no longer animates box-shadow: it is now an opacity-animated `::after` halo (transform/opacity-only rule); effects-lite kills it explicitly. Legacy hardcoded ink overrides (`#141419`) replaced with on-primary; mic recording/timer/hold states moved to the error role.
+- Suite: 1056 passed.
+
+## 2026-12-15 — UI redesign branch (ui-material): chat screen restyle (Step 1)
+
+- **Chat area converted to M3 Expressive roles (CSS-only, JS frozen):** user bubbles = primary-container fill + on-primary-container text, assistant bubbles = surface-container-low; both use the 28px shape scale with an 8px "tail" corner pointing to the sender side; borders and bubble shadows removed (tonal emphasis).
+- Message meta/labels moved to the type-scale tokens (label/title roles, emphasized weights); code blocks, tables (zebra via seed-tinted color-mix, sticky header on surface-container-high), think-box (surface-container-high + 12px shape), tool-status bar, thumbs (primary state layer), note editor and group-picker (highest container, full-round Save/Cancel) all consume roles directly now.
+- Empty state (welcome): 72px primary-container icon plate (32px shape), headline-scale title, assist chips with full-round→16px press shape morph; the box-shadow `rippleRing` welcome animation was replaced by a transform+opacity `::after` ring (low-hardware rule: only transform/opacity animate).
+- Chips and CTA get Expressive shape morph on press via border-radius transitions (`.w-chip`, `.w-start`, `.fb-tab`) — resting transforms stay `none`, keeping the `cta-tap.spec.cjs` e2e contract intact (class names, SVGs and DOM untouched).
+- Motion: message entrance uses the spatial-spring token (overshoot, interruptible); color/opacity effects use the standard no-overshoot easing.
+- A11y upgraded: `prefers-reduced-motion` now collapses movement to near-instant and allows ONLY opacity/visibility/color transitions (entrances become fades) instead of killing every transition; NEW `prefers-contrast: more` block steps outline-variant up to outline strength and outlines bubbles/containers with real borders.
+- Suite: 1056 passed after the step.
+
+## 2026-12-15 — UI redesign branch (ui-material): Material 3 Expressive token foundation (Step 0)
+
+- **Scope (user-approved plan):** CSS+markup-only Material 3 Expressive restyle of the vanilla frontend (`static/web.html` + `static/app.html` share `ui.css`/`ui.js`). JS logic is FROZEN: SSE streaming, tool feedback, theming classes (`theme-*`, `theme-light`, `amoled`, `glass-mode`, `minimal-chat`) all keep working through the existing `applyTheme/applyMode/...` contract; e2e selectors (`.top-new-btn` + `.tap-flash` + resting `transform:none`, `.tool-status`, `.group-picker`, `.fb-tab` etc. in `tests/e2e/*.cjs`) are treated as a hard contract.
+- **Token foundation:** `:root` now defines `--md-sys-color-*` roles (primary/secondary/tertiary + containers, error, surface, surface-container-lowest..highest, on-surface(-variant), outline(-variant), success/warning), a shape scale (`--md-shape-xs..4xl/full`), an M3 type scale (sizes/lh/weights incl. emphasized 700; DM Sans stays the default family — already vendored offline; `font-system` toggle untouched), motion tokens (fast/default/slow + spatial-spring/standard/emphasized easings) and pure-CSS state-layer helpers (hover 8%, focus 10%, pressed 10%).
+- **Palettes are hand-derived and STATIC:** every role is a deterministic `color-mix()` ramp over two seeds (`--m3-seed`, `--m3-tertiary-src`), so each accent block (blue/green/purple/red/black) overrides only two values and all roles re-derive. No HCT/dynamic-color library, no CDN. Dark scheme = `:root` default; light = `body.theme-light`; AMOLED = floor-shifted surface ramp; the ≤768px mobile density boost was rewritten onto the roles too.
+- **WCAG AA verified programmatically** (contrast script over all 6 accents × 2 schemes): dark 5.2–15.3:1 across text pairs; light 4.7–7.6:1. Special case: `body.theme-light.theme-black` pins 4 chromatic roles (`#49454f` primary etc.) because a near-white seed cannot yield an AA light primary via the shared ramp.
+- **Legacy aliases kept (deliberate):** `--bg/--surface/--text*/--accent*/--r*` etc. now alias the roles so the frozen-JS inline styles (`var(--accent)`), glass identity and untouched component rules keep rendering. New rules must consume `--md-*` directly; the alias block is closed for extension.
+- **DESIGN NOTE (user, for future work):** Apple-style and GNOME-style design variants are planned later on SEPARATE experimental branches; the user will pick a favorite as default and keep the others selectable. That is why this foundation is strictly SEMANTIC — a variant must be able to re-skin the whole UI by overriding only role VALUES (never structural repetition, never component rules).
+- Boot screen (`index.html`) and `theme-color` metas aligned to the new dark-scheme literals (`#101014`).
+- Plan order (each = one commit + pytest): 0 tokens (this) → 1 chat screen → 2 composer → 3 topbar → 4 sidebar/drawer → 5 modals/onboarding/toast → 6 motion+a11y pass with screenshot evidence.
+
 ## 2026-12-15 — litert truncation detection was BROKEN end-to-end: piServe cap-counting fix + empty-partial fallback + real-stack validation
 
 - **Found via the forced-length smoke (e4b + piServe, laptop):** litert-lm (<= 0.20.1, latest PyPI) exposes NO stop reason — a generation cut by `max_output_tokens` returns no stop_reason key anywhere (probed the response dict, the stream chunks, the FFI exports: nothing). piServe therefore reported `finish_reason: "stop"` on capped runs, so the app's `done_reason == "length"` detection could NEVER fire on the litert backend — Madde 2's retry was dead code there in practice.

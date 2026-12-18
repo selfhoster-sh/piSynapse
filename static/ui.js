@@ -7,8 +7,15 @@ const STRINGS = {
   tr:{
     newChat:'Yeni sohbet', chats:'Sohbetler', mem:'Hafıza', memTitle:'Hafıza',
     ph:'Bir şey sor…',
-    welcomeTitle:'piSynapse', welcomeSub:'Özel. Yerel. Senin.\nTüm veriler Pi\'nde kalır.',
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
+    pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
+    renameTitle:'Sohbeti yeniden adlandır',
+    mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
+    ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
+    ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
+    ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajlar bir sonraki yanıtta otomatik özetlenecek.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Özetleme otomatik devreye girecek, uzun yanıtlarda yeni sohbet daha güvenli.',
+    ctxNoSummary:'Henüz özet yok', ctxFolded:'%s mesaj özetlendi', ctxShowSummary:'Özeti göster', ctxHideSummary:'Özeti gizle',
+    renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
     authEnter:'Giriş yap',
     serverMisconf:'Sunucu API_KEY olmadan çalışıyor — .env dosyasında API_KEY ayarlayın.',
@@ -41,7 +48,7 @@ const STRINGS = {
     psRetry:'Tekrar dene', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
     psUploadImage:'Görsel yükle', psVoiceInput:'Sesli giriş', psToggleMenu:'Menüyü aç/kapat', psServerStatus:'Sunucu bağlantısı',
     readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
-    modeLabel:'Tema', modeDark:'Koyu', modeLight:'Açık', modeAmoled:'AMOLED', accentLabel:'Vurgu rengi',
+    accentLabel:'Vurgu rengi',
     adminReview:'İnceleme Kuyruğu', adminReviewDesc:'Kullanıcı geri bildirimlerinden gelen çelişkili yönlendirme önerileri. Onaylanan corpus’a girer, reddedilen bir daha otomatik eklenmez.',
     adminReviewEmpty:'Bekleyen öneri yok.', adminApprove:'Onayla', adminReject:'Reddet',
     adminAudit:'Araç Kayıtları', adminAuditDesc:'Günlük araç çağrısı özeti — çağrı, hata oranı ve gecikme. Günlük özet + gün bazlı CSV arşivi.',
@@ -52,10 +59,12 @@ const STRINGS = {
     adminUsers:'Kullanıcılar', adminApproved:'Onaylı', adminPending:'Onay bekliyor', adminRole:'Yönetici', adminDelete:'Sil', adminDeleteConfirm:'Bu hesabı ve tüm verilerini silmek istediğine emin misin?',
     themeLabel:'Tema Rengi', langLabel:'Dil',
     glassLabel:'Cam Efekti',
-    minimalLabel:'Sade Görünüm', minimalDesc:'Mesaj başlarındaki gönderen adı ve zaman etiketi gizlenir.',
-    amoledLabel:'AMOLED (saf siyah)', amoledDesc:'OLED panellerde tam siyah arkaplan — pil dostu, daha derin kontrast.',
     fontLabel:'Yazı Tipi',
-    obBadge:'Kurulum', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
+    obBadge:'Kurulum', obAddrHint:'Telefonda açmak için bu adresi kullan', obCopyAddr:'Adresi kopyala',
+    obSetupT:'Bağlantılar (opsiyonel)', obSetupS:'İstersen şimdi bağla; istemezsen sonra Ayarlar’dan ekleyebilirsin.',
+    obSetupCity:'Şehir (hava durumu)', obSetupMail:'E-posta', obSetupNc:'Nextcloud',
+    obSetupSkip:'Hepsini atla', obSetupSave:'Kaydet ve devam et',
+    thinkTurnOff:'Düşünmeyi kapat', thinkTurnOn:'Düşünmeyi aç', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
     obS3T:'Tanışalım', obS3S:'Asistan sana isminle hitap eder, şehrini hava durumu gibi işlerde kullanır. İkisi de sonradan Ayarlardan değişir.', obName:'Adın', obNamePh:'örn. Ada', obCity:'Şehir', obCityPh:'örn. Şehir', obAsync:'Asistan adı', obAsyncPh:'örn. Asistan', optional:'opsiyonel', obCityDetecting:'Konumdan şehir algılanıyor…',
     obS4T:'Model durumu', obS4S:'Yanıtlan üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. Ayarlar → Zeka üzerinden bir .litertlm dosyası seç veya ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model çok yıllık bir dosyadır (2.5GB+); ilk yükleme birkaç dakika sürebilir.',
@@ -112,8 +121,15 @@ const STRINGS = {
   en:{
     newChat:'New chat', chats:'Chats', mem:'Memory', memTitle:'Memory',
     ph:'Ask something…',
-    welcomeTitle:'piSynapse', welcomeSub:'Private. Local. Yours.\nAll data stays on your Pi.',
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
+    pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
+    renameTitle:'Rename chat',
+    mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
+    ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
+    ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
+    ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
+    ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
+    renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
     authEnter:'Sign in',
     serverMisconf:'The server is running without an API key — set API_KEY in .env.',
@@ -146,7 +162,7 @@ const STRINGS = {
     psRetry:'Retry', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
     psUploadImage:'Upload image', psVoiceInput:'Voice input', psToggleMenu:'Toggle menu', psServerStatus:'Server connection',
     readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
-    modeLabel:'Theme', modeDark:'Dark', modeLight:'Light', modeAmoled:'AMOLED', accentLabel:'Accent color',
+    accentLabel:'Accent color',
     adminReview:'Review Queue', adminReviewDesc:'Contested routing suggestions from user feedback. Approved ones enter the corpus, rejected ones are never auto-added.',
     adminReviewEmpty:'No pending suggestions.', adminApprove:'Approve', adminReject:'Reject',
     adminAudit:'Tool Audit', adminAuditDesc:'Daily tool-call summary — volume, error rate and latency. Rolled-up days plus a per-day CSV archive.',
@@ -157,10 +173,12 @@ const STRINGS = {
     adminUsers:'Users', adminApproved:'Approved', adminPending:'Pending approval', adminRole:'Admin', adminDelete:'Delete', adminDeleteConfirm:'Delete this account and all its data?',
     themeLabel:'Theme Color', langLabel:'Language',
     glassLabel:'Glass Effect',
-    minimalLabel:'Minimal View', minimalDesc:'Hides sender names and timestamps above messages.',
-    amoledLabel:'AMOLED (true black)', amoledDesc:'Pure-black background on OLED panels — battery friendly, deeper contrast.',
     fontLabel:'Font',
-    obBadge:'Setup', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
+    obBadge:'Setup', obAddrHint:'Use this address to open it on your phone', obCopyAddr:'Copy address',
+    obSetupT:'Connections (optional)', obSetupS:'Connect now if you like; you can add them later in Settings.',
+    obSetupCity:'City (weather)', obSetupMail:'Email', obSetupNc:'Nextcloud',
+    obSetupSkip:'Skip all', obSetupSave:'Save and continue',
+    thinkTurnOff:'Turn thinking off', thinkTurnOn:'Turn thinking on', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
     obS3T:'Introduce yourself', obS3S:'The assistant addresses you by name and uses your city for things like weather. Both can change later in Settings.', obName:'Your name', obNamePh:'e.g. Ada', obCity:'City', obCityPh:'e.g. City', obAsync:'Assistant name', obAsyncPh:'e.g. Assistant', optional:'optional', obCityDetecting:'Detecting city from location…',
     obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Pick or add a .litertlm file under Settings → Intelligence.', obModelLoading:'Model is loading…', obModelHint:'The model is a large file (2.5GB+); first load may take a couple minutes.',
@@ -218,14 +236,10 @@ const STRINGS = {
 
 let lang  = localStorage.getItem('ps_lang') || ((navigator.language||'').toLowerCase().startsWith('tr') ? 'tr' : 'en');
 let theme = localStorage.getItem('ps_theme') || 'orange';
-// Display mode: dark (default), light, or amoled. Migrates the legacy
-// ps_amoled toggle once; afterwards ps_mode is the single source.
-let mode = localStorage.getItem('ps_mode') ||
-  (localStorage.getItem('ps_amoled') === '1' ? 'amoled' : 'dark');
-if(mode !== 'dark' && mode !== 'light' && mode !== 'amoled') mode = 'dark';
+// Single dark scheme (true-black AMOLED base) since 2026-12-18; legacy
+// ps_mode/ps_amoled prefs are cleaned up by applyMode().
 let glass = localStorage.getItem('ps_glass') === '1';
-let minimal = localStorage.getItem('ps_minimal') === '1';
-let amoled = localStorage.getItem('ps_amoled') === '1';
+let minimal = true;
 let fontMode = localStorage.getItem('ps_font') || 'dmsans';
 function enhanceSelect(sel){
   if(!sel || sel.dataset.enhanced) return;
@@ -381,7 +395,7 @@ const GROUP_LABELS={
 function groupLabel(g){ return (GROUP_LABELS[lang] && GROUP_LABELS[lang][g]) || g; }
 
 let currentSid = null; let sessionList = []; let loading = false; let memOpen = false;
-const SEND_ICON='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+const SEND_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
 const STOP_ICON='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>';
 let userAborted=false;
 let pendingAction = null; let tickerItems = []; let tickerIdx = 0; let typingEl = null;
@@ -392,13 +406,11 @@ const THINK_LEVELS = [
   {effort:'high',    hint:{tr:'Daha derin analiz, daha yavaş yanıt.', en:'Deeper analysis, slower responses.'}},
   {effort:'xhigh',   hint:{tr:'En derin analiz, en yavaş yanıt.', en:'Deepest analysis, slowest responses.'}},
 ];
-// litert 0.15 maps all enabled levels to the same token budget; the effort
-// picker is hidden until per-level budgets land (litert b/514760339).
-// Flip to true to re-enable the 5-level slider — backend chain already works.
-// Note: the think button is currently a plain icon button (same as mic/attach);
-// re-enabling the picker also requires restoring the split/caret markup + lv
-// fill classes in #think-wrap (see git history).
-const THINK_EFFORT_PICKER = false;
+// litert-lm >= 0.20 enforces the per-level thinking budgets (verified on
+// e4b/0.20.1: reasoning 1286/2433/4717/6635 chars for low..xhigh, exact
+// 512/1024/2048/4096-token caps). The Pi runs 0.20.1, so the 5-level picker is
+// live again: bolt toggles think, caret opens the effort slider.
+const THINK_EFFORT_PICKER = true;
 const THINK_EFFORTS = THINK_LEVELS.map(l => l.effort);
 let thinkEffort = localStorage.getItem('ps_think_effort') || 'none';
 if(thinkEffort !== 'none' && !THINK_EFFORTS.includes(thinkEffort)) thinkEffort = 'none';
@@ -578,6 +590,12 @@ function renderMd(raw){
     r=r.split(T('MB',i)).join(c);
     r=r.split(T('MI',i)).join(c);
   });
+  // Wrap tables so wide ones scroll INSIDE the bubble instead of
+  // overflowing it (the .table-wrapper CSS existed but nothing ever
+  // wrapped — field screenshot 2026-12-15: table clipped at the viewport
+  // edge, last column unreachable). Runs after sanitization, like the
+  // CB/IC/MATH reinsertions above.
+  r = r.replace(/<table([\s>])([\s\S]*?)<\/table>/g, '<div class="table-wrapper"><table$1$2</table></div>');
   return r;
 }
 
@@ -607,29 +625,125 @@ function applyGlass(on){
   glass = on;
   document.body.classList.toggle('glass-mode', on);
   localStorage.setItem('ps_glass', on ? '1' : '0');
+  try{ _lgSync(); }catch(e){}
 }
 
-function applyMinimal(on){
-  minimal = on;
-  document.body.classList.toggle('minimal-chat', on);
-  localStorage.setItem('ps_minimal', on ? '1' : '0');
-  try{ layoutTimestamps(); }catch(e){}
+// ── Liquid Glass L2: size-matched refraction (Chromium only) ─────────────
+// Real lensing needs an SVG displacement map fed to backdrop-filter:url().
+// Safari/Firefox drop that declaration, so the L1 frost simply stays; the
+// filter is only attached when the engine supports it. Maps are SDF edge
+// profiles regenerated on resize (debounced) — never during scrolling.
+const _LG_TARGETS = [
+  // Composer only: it is the one large translucent surface. Opaque-ish
+  // controls (send, chips) would hide the refraction behind their fills.
+  {sel: '#input-container', id: 'lg-composer', depth: 8, radius: 28},
+];
+const _lgTimers = new Map();
+function _lgSupported(){
+  if(!document.body.classList.contains('glass-mode')) return false;
+  if(!(window.CSS && CSS.supports)) return false;
+  return CSS.supports('backdrop-filter', 'url(#lg-probe)') || CSS.supports('-webkit-backdrop-filter', 'url(#lg-probe)');
+}
+function _lgSvg(){
+  let svg = document.getElementById('lg-defs');
+  if(svg) return svg;
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.id = 'lg-defs'; svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  svg.innerHTML = '<defs></defs>';
+  document.body.appendChild(svg);
+  return svg;
+}
+// Signed distance to a rounded rect (center-origin), then an inward
+// displacement that grows toward the rim: the edge samples the backdrop
+// squeezed inward, which is what reads as a lens.
+function _lgMap(w, h, radius, depth){
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(c.width, c.height);
+  const hw = c.width / 2, hh = c.height / 2, r = Math.min(radius, hw, hh);
+  const band = Math.max(8, Math.min(18, Math.min(hw, hh) * 0.6));
+  const sdf = (x, y) => {
+    const qx = Math.abs(x - hw) - (hw - r), qy = Math.abs(y - hh) - (hh - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+  for(let y = 0; y < c.height; y++){
+    for(let x = 0; x < c.width; x++){
+      const d = sdf(x + 0.5, y + 0.5);
+      let dx = 0, dy = 0;
+      if(d < 0 && d > -band){
+        const gx = sdf(x + 1.5, y + 0.5) - sdf(x - 0.5, y + 0.5);
+        const gy = sdf(x + 0.5, y + 1.5) - sdf(x + 0.5, y - 0.5);
+        const gl = Math.hypot(gx, gy) || 1;
+        const k = depth * (1 - (-d) / band); // 0 at the inner edge of the band
+        dx = -(gx / gl) * k; dy = -(gy / gl) * k;
+      }
+      const o = (y * c.width + x) * 4;
+      img.data[o] = Math.max(0, Math.min(255, 128 + dx));
+      img.data[o + 1] = Math.max(0, Math.min(255, 128 + dy));
+      img.data[o + 2] = 128;
+      img.data[o + 3] = 255; // alpha trap: must stay opaque or R/G are premultiplied away
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+function _lgRender(cfg, el){
+  const rect = el.getBoundingClientRect();
+  if(rect.width < 4 || rect.height < 4) return;
+  const svg = _lgSvg();
+  const defs = svg.querySelector('defs');
+  let f = document.getElementById(cfg.id);
+  if(!f){
+    f = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+    f.id = cfg.id;
+    f.setAttribute('x', '0'); f.setAttribute('y', '0');
+    f.setAttribute('width', '100%'); f.setAttribute('height', '100%');
+    f.setAttribute('color-interpolation-filters', 'sRGB');
+    defs.appendChild(f);
+  }
+  const w = Math.round(rect.width), h = Math.round(rect.height);
+  const map = _lgMap(w, h, cfg.radius, cfg.depth);
+  f.innerHTML = `<feImage href="${map}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"></feImage>`
+    + `<feDisplacementMap in="SourceGraphic" in2="map" scale="255" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>`;
+  el.classList.add('lg-on');
+  el.dataset.lgFilter = cfg.id;
+}
+function _lgSync(){
+  const ok = _lgSupported();
+  for(const cfg of _LG_TARGETS){
+    const el = document.querySelector(cfg.sel);
+    if(!el) continue;
+    if(!ok){ el.classList.remove('lg-on'); continue; }
+    clearTimeout(_lgTimers.get(cfg.id));
+    _lgTimers.set(cfg.id, setTimeout(() => { try{ _lgRender(cfg, el); }catch(e){} }, 150));
+    if(!el._lgObs){
+      el._lgObs = new ResizeObserver(() => {
+        clearTimeout(_lgTimers.get(cfg.id));
+        _lgTimers.set(cfg.id, setTimeout(() => { try{ _lgRender(cfg, el); }catch(e){} }, 200));
+      });
+      el._lgObs.observe(el);
+    }
+  }
 }
 
-function applyAmoled(on){
-  // Legacy alias: the segmented mode control owns this now.
-  applyMode(on ? 'amoled' : 'dark');
+function applyMinimal(){
+  // Minimal view is the only view now (user request 2026-12-18).
+  minimal = true;
+  document.body.classList.add('minimal-chat');
 }
 
-function applyMode(m){
-  mode = (m === 'light' || m === 'amoled') ? m : 'dark';
-  document.body.classList.toggle('theme-light', mode === 'light');
-  document.body.classList.toggle('amoled', mode === 'amoled');
-  amoled = mode === 'amoled';
-  localStorage.setItem('ps_mode', mode);
-  localStorage.setItem('ps_amoled', amoled ? '1' : '0');
-  // Segmented control state is re-synced by settings.js after every change.
+// Single dark scheme (true-black AMOLED base). applyMode/applyAmoled remain
+// as no-op shims for cached callers/older native shells; legacy scheme
+// classes and stored prefs are stripped so a stale 'light'/'amoled' value
+// cannot bring back a second scheme.
+function applyMode(){
+  document.body.classList.remove('theme-light', 'amoled');
+  try{ localStorage.removeItem('ps_mode'); localStorage.removeItem('ps_amoled'); }catch(e){}
 }
+function applyAmoled(){ applyMode(); }
 
 function applyFont(f){
   fontMode = f;
@@ -702,7 +816,7 @@ function applyLang(l){
   if(!currentSid && document.querySelector('.welcome')) showWelcome();
 
   document.querySelectorAll('.copy-label').forEach(el => { el.textContent = t('copy'); });
-  if(!currentSid){ document.getElementById('sess-title').textContent = 'piSynapse'; setDocTitle(''); }
+  if(!currentSid){ document.getElementById('sess-title').textContent = ''; setDocTitle(''); }
 
   // Re-render cached widget items (weather condition label + icon) in the new language
   if(_cachedWeatherRaw !== null) rebuildTickerFromCache();
@@ -772,6 +886,14 @@ function _syncPopover(){
   if(fill) fill.style.width = (idx/4*100) + '%';
   const dots = document.getElementById('tp-dots');
   if(dots) dots.querySelectorAll('.tp-dot').forEach((d,i) => d.classList.toggle('on', i === idx));
+  // The slider only picks a level; this row is the explicit off/on switch
+  // (field report 2026-12-19: no way to disable think from the picker).
+  const off = document.getElementById('tp-off-btn');
+  if(off){
+    off.textContent = thinkMode ? t('thinkTurnOff') : t('thinkTurnOn');
+    off.setAttribute('aria-pressed', thinkMode ? 'true' : 'false');
+    off.classList.toggle('is-off', !thinkMode);
+  }
 }
 
 function toggleThinkPopover(e){
@@ -860,7 +982,7 @@ function _initThinkPopover(){
 
 document.addEventListener('click', ev => {
   const pop = document.getElementById('think-popover');
-  if(pop && pop.classList.contains('open') && !pop.contains(ev.target) && ev.target.id !== 'think-caret'){
+  if(pop && pop.classList.contains('open') && !pop.classList.contains('in-sheet') && !pop.contains(ev.target) && ev.target.id !== 'think-caret'){
     closeThinkPopover();
   }
 });
@@ -870,6 +992,224 @@ document.addEventListener('keydown', ev => {
     if(pop && pop.classList.contains('open')) closeThinkPopover();
   }
 });
+
+// ── Context gauge: exact prompt usage from the last turn's done event ──────
+// Numbers come from the backend usage block (piServe tokenizer / ollama
+// prompt_eval_count) plus the context budget sent with it. Nothing is
+// estimated and no message content ever reaches these surfaces.
+const _ctxInfo = {};       // session_id -> {used, ctx, reserve}
+const _ctxBannerDismissed = {}; // session_id -> 1 once the heads-up was closed
+let _ctxSummaryOpen = false;
+function _fmtK(n){
+  if(n >= 1000) return (n/1000).toFixed(1).replace('.', lang==='tr' ? ',' : '.') + 'k';
+  return String(Math.max(0, Math.round(n)));
+}
+function _setCtxUsage(sid, usage, context){
+  if(!sid || !usage || usage.prompt_tokens == null) return;
+  const ctx = (context && context.ctx) || 8192;
+  const reserve = (context && context.reserve) || Math.min(2048, Math.floor(ctx/4));
+  _ctxInfo[sid] = { used: usage.prompt_tokens, ctx: ctx, reserve: reserve };
+  if(currentSid === sid) _renderCtxChip();
+}
+function _ctxLevel(pct){ return pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'; }
+function _renderCtxChip(){
+  const chip = document.getElementById('ctx-chip');
+  if(!chip) return;
+  const info = currentSid ? _ctxInfo[currentSid] : null;
+  if(!info){ chip.classList.add('hidden'); closeCtxPopover(); return; }
+  const usable = Math.max(1, info.ctx - info.reserve);
+  const pct = Math.min(100, Math.round(info.used / usable * 100));
+  chip.classList.remove('hidden');
+  chip.dataset.level = _ctxLevel(pct);
+  chip.setAttribute('aria-valuenow', pct);
+  chip.setAttribute('aria-valuetext', t('ctxChip').replace('%s', pct) + ', ' + _fmtK(info.used) + ' / ' + _fmtK(usable));
+  const lab = document.getElementById('ctx-label');
+  if(lab) lab.textContent = t('ctxChip').replace('%s', pct);
+  const fill = document.getElementById('ctx-fill');
+  if(fill) fill.setAttribute('stroke-dashoffset', String((50.27 * (1 - pct/100)).toFixed(2)));
+  _renderCtxBanner(pct);
+  if(_ctxPopoverOpen()) _fillCtxPopover(info, pct, usable);
+}
+// Heads-up banner: one per threshold crossing; a drop below 60% re-arms it.
+function _renderCtxBanner(pct){
+  const banner = document.getElementById('ctx-banner');
+  if(!banner) return;
+  if(pct < 60) delete _ctxBannerDismissed[currentSid];
+  const show = pct >= 70 && !_ctxBannerDismissed[currentSid];
+  banner.classList.toggle('hidden', !show);
+  if(!show) return;
+  banner.dataset.level = _ctxLevel(pct);
+  const txt = document.getElementById('ctx-banner-text');
+  if(txt) txt.textContent = (pct >= 75 ? t('ctxCritMsg') : t('ctxWarnMsg')).replace('%s', '%' + pct);
+}
+function dismissCtxBanner(){
+  if(currentSid) _ctxBannerDismissed[currentSid] = 1;
+  document.getElementById('ctx-banner')?.classList.add('hidden');
+}
+function _ctxPopoverOpen(){ const p=document.getElementById('ctx-popover'); return !!p && !p.classList.contains('hidden'); }
+function _fillCtxPopover(info, pct, usable){
+  const used = Math.min(info.used, usable), free = Math.max(0, usable - used);
+  document.getElementById('ctxp-title').textContent = t('ctxTitle') + ' · %' + pct;
+  document.querySelector('#ctxp-bar .ctxp-used').style.width = pct + '%';
+  document.querySelector('#ctxp-bar .ctxp-free').style.width = (100 - pct) + '%';
+  document.getElementById('ctxp-rows').innerHTML =
+      `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxFree')}</span><b>${_fmtK(free)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxReserve')}</span><b>${_fmtK(info.reserve)}</b></div>`
+    + `<div class="ctxp-row"><span>${t('ctxTotal')}</span><b>${_fmtK(info.ctx)}</b></div>`;
+}
+function toggleCtxPopover(e){
+  if(e) e.stopPropagation();
+  const pop = document.getElementById('ctx-popover');
+  if(!pop) return;
+  if(!pop.classList.contains('hidden')){ closeCtxPopover(); return; }
+  const info = currentSid ? _ctxInfo[currentSid] : null;
+  if(!info) return;
+  const usable = Math.max(1, info.ctx - info.reserve);
+  const pct = Math.min(100, Math.round(info.used / usable * 100));
+  _fillCtxPopover(info, pct, usable);
+  pop.classList.remove('hidden');
+  _loadCtxSummary();
+}
+function closeCtxPopover(){
+  const pop = document.getElementById('ctx-popover');
+  if(pop) pop.classList.add('hidden');
+  // Privacy: summary text lives in the DOM only while the popover is open.
+  const sum = document.getElementById('ctxp-sum');
+  if(sum) sum.innerHTML = '';
+  _ctxSummaryOpen = false;
+}
+async function _loadCtxSummary(){
+  const sum = document.getElementById('ctxp-sum');
+  if(!sum || !currentSid) return;
+  try{
+    const d = await api('GET', '/chat/sessions/' + encodeURIComponent(currentSid) + '/summary');
+    if(!d.summary){ sum.innerHTML = `<span>${t('ctxNoSummary')}</span>`; return; }
+    sum.innerHTML = `<div class="ctxp-row"><span>${t('ctxSummary')}</span><b>${d.folded_msgs ? t('ctxFolded').replace('%s', d.folded_msgs) : ''}</b></div>`
+      + `<div class="ctxp-sumtext" id="ctxp-sumtext"></div>`
+      + `<button class="ctxp-toggle" id="ctxp-toggle" onclick="toggleCtxSummary()">${t('ctxShowSummary')}</button>`;
+    sum._text = d.summary;
+    _renderCtxSummary();
+  }catch(e){ sum.innerHTML = ''; }
+}
+function _renderCtxSummary(){
+  const sum = document.getElementById('ctxp-sum');
+  const el = document.getElementById('ctxp-sumtext');
+  if(!sum || !el || !sum._text) return;
+  const txt = sum._text;
+  el.textContent = _ctxSummaryOpen ? txt : (txt.length > 220 ? txt.slice(0, 220) + '…' : txt);
+  const b = document.getElementById('ctxp-toggle');
+  if(b){ b.textContent = _ctxSummaryOpen ? t('ctxHideSummary') : t('ctxShowSummary'); b.classList.toggle('hidden', txt.length <= 220); }
+}
+function toggleCtxSummary(){ _ctxSummaryOpen = !_ctxSummaryOpen; _renderCtxSummary(); }
+document.addEventListener('click', e => {
+  if(e.target.closest && (e.target.closest('#ctx-popover') || e.target.closest('#ctx-chip'))) return;
+  if(_ctxPopoverOpen()) closeCtxPopover();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && _ctxPopoverOpen()) closeCtxPopover(); });
+
+// ── Mobile composer sheet (ChatGPT-style + button) ─────────────────────────
+// One bottom sheet: Kamera / Fotoğraflar / Düşünme. The Düşünme row swaps the
+// sheet into the think-effort picker. Desktop keeps the inline split control.
+let _mobSheetEl = null;
+const _MOB_CAM_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>';
+const _MOB_IMG_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+const _MOB_BRAIN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
+const _MOB_BACK_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+const _MOB_CHECK_SVG = '<svg class="mob-check" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+function openMobSheet(){
+  closeMobSheet(true);
+  // Phones get the bottom sheet; desktop gets a compact popover anchored
+  // above the + button (ChatGPT-style, user request 2026-12-18).
+  const isPhone = window.matchMedia('(max-width:720px)').matches;
+  const el = document.createElement('div');
+  el.id = 'mob-sheet';
+  el.className = isPhone ? 'is-sheet' : 'is-pop';
+  el.innerHTML = isPhone
+    ? `<div class="mob-sheet-backdrop" onclick="closeMobSheet()"></div>
+       <div class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="${t('mobAdd')}">
+         <div class="mob-sheet-handle"></div>
+         <div id="mob-sheet-body"></div>
+       </div>`
+    : `<div class="mob-pop-backdrop" onclick="closeMobSheet()"></div>
+       <div class="mob-pop-panel" role="dialog" aria-label="${t('mobAdd')}">
+         <div id="mob-sheet-body"></div>
+       </div>`;
+  document.body.appendChild(el);
+  _mobSheetEl = el;
+  document.addEventListener('keydown', _mobEsc);
+  _renderMobActions();
+  requestAnimationFrame(() => el.classList.add('open'));
+}
+function _mobEsc(e){ if(e.key === 'Escape') closeMobSheet(); }
+// Keep the desktop popover glued above the + button as its content changes.
+function _positionMobPop(){
+  if(!_mobSheetEl || !_mobSheetEl.classList.contains('is-pop')) return;
+  const anchor = document.getElementById('mob-plus-btn');
+  const panel = _mobSheetEl.querySelector('.mob-pop-panel');
+  if(!anchor || !panel) return;
+  const r = anchor.getBoundingClientRect(), h = panel.offsetHeight || 220;
+  panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + 'px';
+  panel.style.top = Math.max(8, r.top - h - 10) + 'px';
+}
+function closeMobSheet(instant){
+  const el = _mobSheetEl; _mobSheetEl = null;
+  document.removeEventListener('keydown', _mobEsc);
+  _restoreThinkPopover();
+  if(!el) return;
+  if(instant){ el.remove(); return; }
+  el.classList.remove('open');
+  setTimeout(() => el.remove(), 200);
+}
+// The sheet's think view reuses the ONE popover (slider + dots + hint) by
+// moving it in; it goes back to the think control when the sheet closes.
+function _restoreThinkPopover(){
+  const pop = document.getElementById('think-popover'), wrap = document.getElementById('think-wrap');
+  if(pop && wrap && pop.parentElement !== wrap){
+    pop.classList.remove('in-sheet', 'open');
+    pop.classList.add('hidden');
+    wrap.appendChild(pop);
+  }
+}
+function _renderMobActions(){
+  const body = document.querySelector('#mob-sheet-body'); if(!body) return;
+  const cur = thinkMode ? _levelName(thinkEffort) : t('thinkNone');
+  // Camera capture only works where input[capture] actually opens a camera:
+  // touch devices on the web. Desktop browsers ignore capture (they opened a
+  // file explorer), and the native WebView has no camera plugin in this repo,
+  // so the row is not offered there.
+  const canCapture = !_NATIVE && window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+  const camRow = canCapture ? `<button class="mob-row" onclick="mobPick('camera')"><span class="mob-row-ic">${_MOB_CAM_SVG}</span><span class="mob-row-txt">${t('mobCamera')}</span></button>` : '';
+  body.innerHTML = `${camRow}
+    <button class="mob-row" onclick="mobPick('photos')"><span class="mob-row-ic">${_MOB_IMG_SVG}</span><span class="mob-row-txt">${t('mobPhotos')}</span></button>
+    <button class="mob-row" onclick="mobPick('think')"><span class="mob-row-ic">${_MOB_BRAIN_SVG}</span><span class="mob-row-txt">${t('mobThinking')}<small class="mob-row-sub">${esc(cur)}</small></span><span class="mob-row-val">${esc(cur)}</span></button>`;
+  _positionMobPop();
+}
+function mobPick(kind){
+  if(kind === 'think'){ _renderMobPicker(); return; }
+  closeMobSheet();
+  if(kind === 'camera') document.getElementById('camera-input')?.click();
+  else if(kind === 'photos') document.getElementById('file-input')?.click();
+}
+function _renderMobPicker(){
+  const body = document.querySelector('#mob-sheet-body'); if(!body) return;
+  body.innerHTML = `<div class="mob-picker-head"><button class="mob-back" onclick="mobPickerBack()" aria-label="${t('cancel')}">${_MOB_BACK_SVG}</button><span>${t('thinkEffortTitle')}</span></div>
+    <div id="mob-picker-host"></div>`;
+  const pop = document.getElementById('think-popover');
+  const host = document.getElementById('mob-picker-host');
+  if(pop && host){
+    pop.classList.add('in-sheet');
+    pop.classList.remove('hidden');
+    host.appendChild(pop);
+    _syncPopover();
+    _positionMobPop();
+  }
+}
+function mobPickerBack(){
+  _restoreThinkPopover();
+  _renderMobActions();
+}
 
 // ── Image Upload ─────────────────────────────────────────────────────────────
 let pendingImages = []; // [{name, base64, preview}]
@@ -1341,10 +1681,8 @@ const _NATIVE = (()=>{ try{ if('PiSynapse' in window) return window.PiSynapse; i
 // Browser (MASTER) view overrides: the web root is the server console, so the
 // onboarding/welcome copy must describe the server, not the phone.
 if(!_NATIVE){
-  STRINGS.tr.welcomeSub = 'Kendi sunucun. Senin verilerin.\nTüm veriler Pi\'nde kalır.';
   STRINGS.tr.obS1S = 'piSynapse kendi sunucunda çalışır — sohbetlerin, hafızan ve takvimin Pi\'nde kalır.';
   STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullan — geri bildirimin asistanı herkes için iyileştirir.';
-  STRINGS.en.welcomeSub = 'Own server. Your data.\nEverything stays on your Pi.';
   STRINGS.en.obS1S = 'piSynapse runs on your own server — chats, memory and calendar stay on your Pi.';
   STRINGS.en.obTip4 = 'Use 👍/👎 on wrong answers — your feedback improves the assistant for everyone.';
   const _s6 = STRINGS.tr.obS6S;
@@ -1730,7 +2068,7 @@ let lastInputWasVoice = false;
 
 document.addEventListener('DOMContentLoaded', async ()=>{
   if(window._beacon) window._beacon({t:'init', step:'start'});
-  applyTheme(theme); applyMode(mode); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
+  applyTheme(theme); applyMode(); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
   if(window._beacon) window._beacon({t:'init', step:'prep-done'});
   // Check if API key is needed
   try {
@@ -1911,6 +2249,22 @@ function setDocTitle(name){
 }
 
 function sessName(s){ return s.name || (t('chatPrefix')+' '+s.session_id.slice(-6)); }
+// Row action icons (ChatGPT-inspired sidebar redesign, 2026-12-18).
+const _SESS_PIN_SVG='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+const _SESS_DOTS_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>';
+const _SESS_RENAME_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+const _SESS_TRASH_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+const _SESS_BADGE_SVG='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>';
+function _sessBadgeHtml(has){
+  return has ? `<span class="sess-badge" title="${t('ctxSummary')}" aria-label="${t('ctxSummary')}">${_SESS_BADGE_SVG}</span>` : '';
+}
+function _sessActionsHtml(sid, pinned){
+  const lbl = pinned ? t('unpin') : t('pin');
+  return `<div class="sess-actions">`
+    + `<button class="sess-pin-btn${pinned?' on':''}" data-sid="${sid}" aria-pressed="${pinned?'true':'false'}" aria-label="${lbl}" title="${lbl}">${_SESS_PIN_SVG}</button>`
+    + `<button class="sess-menu-btn" data-sid="${sid}" aria-label="${t('sessMenu')}" title="${t('sessMenu')}" aria-haspopup="menu">${_SESS_DOTS_SVG}</button>`
+    + `</div>`;
+}
 function generateRakeTitleJS(text){
   const clean=text.trim();
   if(!clean) return "Yeni Sohbet";
@@ -1932,21 +2286,22 @@ function renderSessions(list, animate=true){
     const name=sessName(s), tm=relTime(s.last_active), act=s.session_id===currentSid?' active':'', sid=esc(s.session_id);
     const rawSnippet=s._snippet||s.snippet||"";
     const snippetHtml=rawSnippet?`<div class="sess-snippet">${esc(rawSnippet).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
-    return `<div class="sess-item${act}" data-sid="${sid}">
+    return `<div class="sess-item${act}${s.pinned?' pinned':''}" data-sid="${sid}">
       <div class="sess-name" aria-label="${esc(name)}">${esc(name)}</div>
+      ${_sessBadgeHtml(s.has_summary)}
       <div class="sess-time">${tm}</div>
       ${snippetHtml}
-      <button class="sess-del" data-sid="${sid}" aria-label="${t('del')}">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-      </button></div>`;
+      ${_sessActionsHtml(sid, !!s.pinned)}</div>`;
   }).join('');
   // Preserve the user's scroll offset across a rebuild so the list doesn't look like it vanished
   el.scrollTop=sc;
   // Event delegation: single listener for all session items (400→1)
   if(!el._hasDelegation){
     el.addEventListener('click', (e)=>{
-      const delBtn=e.target.closest('.sess-del');
-      if(delBtn){ e.stopPropagation(); delBtn.closest('.sess-item')?.classList.remove('long-press'); triggerDelSession(delBtn.dataset.sid); return; }
+      const pinBtn=e.target.closest('.sess-pin-btn');
+      if(pinBtn){ e.stopPropagation(); pinBtn.closest('.sess-item')?.classList.remove('long-press'); toggleSessionPin(pinBtn.dataset.sid); return; }
+      const menuBtn=e.target.closest('.sess-menu-btn');
+      if(menuBtn){ e.stopPropagation(); menuBtn.closest('.sess-item')?.classList.remove('long-press'); openSessMenu(menuBtn.dataset.sid, menuBtn); return; }
       const item=e.target.closest('.sess-item');
       if(!item) return;
       if(item.classList.contains('long-press')){ item.classList.remove('long-press'); return; }
@@ -1985,11 +2340,25 @@ function patchRow(n, s){
   const name=sessName(s), tm=relTime(s.last_active), nameHtml=esc(name);
   let touched=false;
   n.classList.toggle('active', !!currentSid && sid===esc(currentSid));
+  n.classList.toggle('pinned', !!s.pinned);
+  const pinEl=n.querySelector('.sess-pin-btn');
+  if(pinEl){
+    const lbl = s.pinned ? t('unpin') : t('pin');
+    pinEl.classList.toggle('on', !!s.pinned);
+    pinEl.setAttribute('aria-pressed', s.pinned?'true':'false');
+    pinEl.setAttribute('aria-label', lbl); pinEl.title=lbl;
+  }
   const nameEl=n.querySelector('.sess-name'), tmEl=n.querySelector('.sess-time');
+  const badgeEl=n.querySelector('.sess-badge');
+  if(!!s.has_summary !== !!badgeEl){
+    if(s.has_summary && nameEl) nameEl.insertAdjacentHTML('afterend', _sessBadgeHtml(1));
+    else if(badgeEl) badgeEl.remove();
+    touched=true;
+  }
   if(nameEl&&nameEl.textContent!==name){ nameEl.textContent=name; nameEl.title=nameHtml; touched=true; }
   if(tmEl&&tmEl.textContent!==tm){ tmEl.textContent=tm; touched=true; }
   const sn=n.querySelector('.sess-snippet');
-  if(raw&&!sn){ const d=document.createElement('div'); d.className='sess-snippet'; d.innerHTML=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); n.insertBefore(d, n.querySelector('.sess-del')); touched=true; }
+  if(raw&&!sn){ const d=document.createElement('div'); d.className='sess-snippet'; d.innerHTML=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); n.insertBefore(d, n.querySelector('.sess-actions')); touched=true; }
   else if(raw&&sn){ const html=esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>'); if(sn.innerHTML!==html){ sn.innerHTML=html; touched=true; } }
   else if(!raw&&sn){ sn.remove(); touched=true; }
   return touched;
@@ -1999,9 +2368,9 @@ function newSessItem(s, act){
   const name=sessName(s), tm=relTime(s.last_active), nameHtml=esc(name);
   const snippetHtml=raw?`<div class="sess-snippet">${esc(raw).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
   const n=document.createElement('div');
-  n.className='sess-item'+(act?' active':'');
+  n.className='sess-item'+(act?' active':'')+(s.pinned?' pinned':'');
   n.dataset.sid=sid;
-  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div><div class="sess-time">${tm}</div>${snippetHtml}<button class="sess-del" data-sid="${sid}" aria-label="${t('del')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg></button>`;
+  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div>${_sessBadgeHtml(s.has_summary)}<div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
   return n;
 }
 function patchSessionList(el, list){
@@ -2030,9 +2399,18 @@ function patchSessionList(el, list){
 }
 
 function newSid(){ return 'session_'+Date.now()+'_'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36); }
+// Topbar title chrome: the caret (session menu) only exists once a chat is open.
+function _syncSessionChrome(){
+  document.body.classList.toggle('has-session', !!currentSid);
+}
+function openCurrentSessionMenu(e){
+  if(e) e.stopPropagation();
+  if(!currentSid) return;
+  openSessMenu(currentSid, document.getElementById('sess-title-caret'));
+}
 function newChat(){
-  currentSid=null; document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
-  document.getElementById('sess-title').textContent='piSynapse'; setDocTitle('');
+  currentSid=null; _syncSessionChrome(); _renderCtxChip(); document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
+  document.getElementById('sess-title').textContent=''; setDocTitle('');
   clearMsgs(); closeSidebar();
   document.getElementById('msg-input').focus();
   document.getElementById('msg-input').style.height = 'auto';
@@ -2040,15 +2418,43 @@ function newChat(){
 }
 
 async function loadSession(sid){
-  currentSid=sid; clearMsgs(); closeSidebar();
+  currentSid=sid; _syncSessionChrome(); clearMsgs(); closeSidebar();
   document.querySelectorAll('.sess-item').forEach(el=> el.classList.toggle('active', el.getAttribute('data-sid') === sid));
   const sess=sessionList.find(s=>s.session_id===sid);
   document.getElementById('sess-title').textContent=sess ? sessName(sess) : sid; setDocTitle(sess ? sessName(sess) : '');
   try{
     const d=await api('GET','/chat/history?session_id='+encodeURIComponent(sid));
     const msgs=d.messages||[];
+    _renderCtxChip();
+    _insertSummaryDivider(sid);
     if(msgs.length){ msgs.forEach(m=>addMsg(m.role,m.content,false,m.timestamp,m.images||null,m.reasoning||null,m.audits||null,m.id||null,m.feedback||null,m.feedback_note||null)); scrollEnd(true); refreshLastState(); } else showWelcomeMsg();
   } catch { showWelcomeMsg(); }
+}
+
+// Rolling-summary divider: sits after the last folded message. The text is
+// fetched with the divider but only rendered into the DOM while expanded
+// (removed again on collapse) — summary content never rides in SSE events.
+async function _insertSummaryDivider(sid){
+  try{
+    const d = await api('GET', '/chat/sessions/' + encodeURIComponent(sid) + '/summary');
+    if(currentSid !== sid || !d.summary || !d.summarized_until) return;
+    const row = document.querySelector(`#messages .msg-group[data-mid="${d.summarized_until}"]`);
+    if(!row) return;
+    const sep = document.createElement('div');
+    sep.className = 'summary-sep'; sep.setAttribute('role', 'separator'); sep._text = d.summary;
+    sep.innerHTML = `<button class="summary-sep-btn" onclick="toggleSummarySep(this)" aria-expanded="false">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>
+      <span>${t('ctxFolded').replace('%s', d.folded_msgs)}</span></button>`;
+    row.after(sep);
+  }catch(e){}
+}
+function toggleSummarySep(btn){
+  const sep = btn.closest('.summary-sep'); if(!sep) return;
+  const cur = sep.querySelector('.summary-sep-text');
+  if(cur){ cur.remove(); btn.classList.remove('open'); btn.setAttribute('aria-expanded','false'); return; }
+  const d = document.createElement('div');
+  d.className = 'summary-sep-text'; d.textContent = sep._text || '';
+  sep.appendChild(d); btn.classList.add('open'); btn.setAttribute('aria-expanded','true');
 }
 
 function triggerDelSession(sid){
@@ -2056,11 +2462,73 @@ function triggerDelSession(sid){
   showConfirmModal({ tool: 'delete_session', params: { sid: sid, name: sess ? sessName(sess) : sid } });
 }
 
+// ── Session row actions: pin / rename / delete menu ────────────────────
+let _sessMenuEl = null;
+let _sessMenuRow = null;
+function closeSessMenu(){
+  if(_sessMenuRow){ _sessMenuRow.classList.remove('menu-open'); _sessMenuRow = null; }
+  if(_sessMenuEl){ _sessMenuEl.remove(); _sessMenuEl = null; }
+  document.removeEventListener('click', _sessMenuOutside);
+  document.removeEventListener('keydown', _sessMenuKey);
+}
+function _sessMenuOutside(e){
+  if(!e.target.closest('.sess-menu') && !e.target.closest('.sess-menu-btn')) closeSessMenu();
+}
+function _sessMenuKey(e){ if(e.key === 'Escape') closeSessMenu(); }
+
+function openSessMenu(sid, anchor){
+  closeSessMenu();
+  const s = sessionList.find(x=>x.session_id===sid) || {};
+  const pinned = !!s.pinned;
+  const m = document.createElement('div');
+  m.className = 'sess-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<button class="sess-menu-item" role="menuitem" data-act="pin">${_SESS_PIN_SVG}<span>${pinned ? t('unpin') : t('pin')}</span></button>`
+    + `<button class="sess-menu-item" role="menuitem" data-act="rename">${_SESS_RENAME_SVG}<span>${t('rename')}</span></button>`
+    + `<div class="sess-menu-sep"></div>`
+    + `<button class="sess-menu-item danger" role="menuitem" data-act="delete">${_SESS_TRASH_SVG}<span>${t('del')}</span></button>`;
+  document.body.appendChild(m);
+  // Anchor under the trigger, right-aligned, clamped to the viewport.
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + 'px';
+  m.style.top = (r.bottom + 6 + mh > window.innerHeight - 8 ? Math.max(8, r.top - mh - 6) : r.bottom + 6) + 'px';
+  m.addEventListener('click', (e)=>{
+    const b = e.target.closest('[data-act]'); if(!b) return;
+    e.stopPropagation();
+    const act = b.dataset.act; closeSessMenu();
+    if(act === 'pin') toggleSessionPin(sid);
+    else if(act === 'rename') renameSession(sid);
+    else if(act === 'delete') triggerDelSession(sid);
+  });
+  _sessMenuEl = m;
+  // Keep the trigger row in its hover state while the pointer is over the
+  // menu (which lives outside the row) so the time label cannot pop back
+  // under the action icons.
+  _sessMenuRow = anchor.closest('.sess-item');
+  if(_sessMenuRow) _sessMenuRow.classList.add('menu-open');
+  // Defer so the opening click does not immediately close the menu.
+  setTimeout(()=>{ document.addEventListener('click', _sessMenuOutside); document.addEventListener('keydown', _sessMenuKey); }, 0);
+}
+
+async function toggleSessionPin(sid){
+  const s = sessionList.find(x=>x.session_id===sid); if(!s) return;
+  const next = !s.pinned;
+  try{
+    await api('PATCH', '/chat/sessions/'+encodeURIComponent(sid), {pinned: next});
+    s.pinned = next ? 1 : 0;
+    await loadSessions(false); // server re-sorts pinned-first
+  }catch(e){ toast(t('pinErr'), true); }
+}
+
+function renameSession(sid){
+  const s = sessionList.find(x=>x.session_id===sid); if(!s) return;
+  showConfirmModal({ tool: 'rename_session', params: { sid: sid, name: sessName(s) } });
+}
+
 // ── Message Sending ─────────────────────────────────────────────────────────────
 function createStreamBubble(){
   hideTyping();
   const g=document.createElement('div'); g.className='msg-group assistant';
-  g.innerHTML=`<div class="msg-meta"><span class="who">piSynapse</span><span class="ts">${timeNow()}</span></div><div class="bubble"></div>`;
+  g.innerHTML=`<div class="msg-meta"><span class="who">piSynapse</span></div><div class="bubble"></div>`;
   document.getElementById('messages').appendChild(g); scrollEnd(true); _roundGroup=g; return g.querySelector('.bubble');
 }
 
@@ -2081,12 +2549,25 @@ function toggleThinkBox(box){
   }
 }
 
+// While thinking, the newest bold heading/item of the reasoning becomes the
+// live label (ChatGPT-style) instead of a generic "Thinking…".
+function _latestThinkHeading(text){
+  const lines = String(text||'').split(/\n+/).map(l => l.trim()).filter(Boolean);
+  for(let i = lines.length - 1; i >= 0; i--){
+    const m = lines[i].match(/^\*\*(.+?)\*\*/) || lines[i].match(/^#{1,6}\s+(.+)/);
+    if(m){ const v = m[1].replace(/\*\*/g,'').replace(/[::]\s*$/,'').trim(); if(v) return v.slice(0, 90); }
+  }
+  return '';
+}
+function _thoughtFor(secs){ return lang === 'tr' ? secs + 's düşündü' : 'Thought for ' + secs + 's'; }
+
 function ensureThinkBox(bubble){
   const g = bubble.closest('.msg-group');
   let box = g.querySelector('.think-box');
   if(box) return box;
   box = document.createElement('div');
   box.className = 'think-box live collapsed';
+  box._startTs = performance.now();
   box.innerHTML = '<div class="think-head"><span class="chev">\u25B8</span><span class="lab"></span></div><div class="think-body"></div>';
   box.querySelector('.lab').textContent = t('thinkingLive');
   box.querySelector('.think-head').onclick = (e) => { e.stopPropagation(); toggleThinkBox(box); };
@@ -2193,13 +2674,15 @@ async function sendMsg(opts){
           }
           fullText+=data.token; bubble.innerHTML=withStreamCaret(renderMd(fullText)); scrollEnd(false);
         } else if(data.done){
+          _setCtxUsage(sid, data.usage, data.context);
           if(thinkBox && fullReasoning){
             const body = thinkBox.querySelector('.think-body');
             renderThink(body, renderMd(fullReasoning));
             thinkBox.classList.remove('live');
             thinkBox.classList.add('collapsed');
             const head = thinkBox.querySelector('.think-head');
-            head.querySelector('.lab').textContent = t('thinkingTitle');
+            const secs = thinkBox._startTs ? Math.max(1, Math.round((performance.now() - thinkBox._startTs) / 1000)) : 0;
+            head.querySelector('.lab').textContent = secs ? _thoughtFor(secs) : t('thinkingTitle');
             head.onclick = e => { e.stopPropagation(); toggleThinkBox(thinkBox); };
           }
           if(!gotReply && !terminated){
@@ -2239,6 +2722,8 @@ async function sendMsg(opts){
           fullReasoning+=data.reasoning;
           renderThink(thinkBox.querySelector('.think-body'),
             withStreamCaret(renderMd(fullReasoning)));
+          const _lab = thinkBox.querySelector('.think-head .lab');
+          if(_lab) _lab.textContent = _latestThinkHeading(fullReasoning) || t('thinkingLive');
           scrollEnd(false);
         } else if(data.tool){
           if(currentSid !== sid) continue;
@@ -2439,25 +2924,33 @@ function refreshLastState(){
     const bar=g.querySelector('.msg-actions')||g.querySelector('.tool-status.done');
     if(bar) bar.classList.toggle('not-last', g!==assistants[assistants.length-1]);
   });
-  layoutTimestamps();
 }
 
-function layoutTimestamps(){
-  // Minimal mode: the timestamp leaves the meta row for the action bar
-  // (thin, right-aligned, next to the thumbs) and rides its dim/hover
-  // rhythm for free. Reversible so toggling the mode restores everything.
-  const minimal = document.body.classList.contains('minimal-chat');
-  document.querySelectorAll('#messages .msg-group.assistant').forEach(g=>{
-    const ts = g.querySelector('.msg-meta .ts, .msg-actions .ts, .tool-status .ts');
-    if(!ts) return;
-    if(minimal){
-      const bar = g.querySelector('.msg-actions') || g.querySelector('.tool-status.done');
-      if(bar && ts.parentElement !== bar){ ts.dataset.moved = '1'; bar.appendChild(ts); }
-    } else if(ts.dataset.moved){
-      const meta = g.querySelector('.msg-meta');
-      if(meta){ meta.appendChild(ts); delete ts.dataset.moved; }
-    }
-  });
+
+// Day divider: inserted above a message when the previous one is more than a
+// day older (ChatGPT-style 'Saturday 7:03 AM'). Timestamps stay in the data,
+// they just don't render per message anymore (user request 2026-12-18).
+let _lastMsgTs = null;
+function _tsMs(ts){
+  if(!ts) return Date.now();
+  if(typeof ts === 'number') return ts;
+  const iso = ts.endsWith('Z') ? ts : ts.replace(' ','T')+'Z';
+  const v = new Date(iso).getTime();
+  return isNaN(v) ? Date.now() : v;
+}
+function _fmtDateSep(ms){
+  const d = new Date(ms);
+  return d.toLocaleString(lang==='tr' ? 'tr-TR' : 'en-GB', {weekday:'long', hour:'2-digit', minute:'2-digit'});
+}
+function _maybeDateSeparator(ts){
+  const ms = _tsMs(ts);
+  const gap = _lastMsgTs === null ? 0 : ms - _lastMsgTs;
+  _lastMsgTs = ms;
+  if(gap <= 86400000) return;
+  const sep = document.createElement('div');
+  sep.className = 'msg-date-sep';
+  sep.innerHTML = `<span>${esc(_fmtDateSep(ms))}</span>`;
+  document.getElementById('messages').appendChild(sep);
 }
 
 function addMsg(role, content, forceScroll=true, ts=null, images=null, reasoning=null, audits=null, mid=null, feedback=null, fbNote=null){
@@ -2465,8 +2958,8 @@ function addMsg(role, content, forceScroll=true, ts=null, images=null, reasoning
   const g=document.createElement('div'); g.className='msg-group '+role;
   if(mid) g.dataset.mid=String(mid);
   const who=role==='user' ? (config.username||t('you')) : 'piSynapse';
-  const timeLabel = ts ? relTime(ts) : timeNow();
-  g.innerHTML=`<div class="msg-meta"><span class="who">${esc(who)}</span><span class="ts">${timeLabel}</span></div><div class="bubble"></div>`;
+  _maybeDateSeparator(ts);
+  g.innerHTML=`<div class="msg-meta"><span class="who">${esc(who)}</span></div><div class="bubble"></div>`;
   const b=g.querySelector('.bubble');
   if(images && images.length){
     const imgDiv=document.createElement('div'); imgDiv.className='bubble-images';
@@ -3008,7 +3501,7 @@ function showWelcome(){
   const [a,b] = shuffleChips(list);
   const row1 = mk(a) + mk(a);
   const row2 = mk(b) + mk(b);
-  document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">  <g class="outer-wrap"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect></g><g class="inner-wrap"><rect x="9" y="9" width="6" height="6"></rect></g></svg></div><div class="w-title">${t('welcomeTitle')}</div><div class="w-sub">${t('welcomeSub').replace(/\n/g,'<br>')}</div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
+  document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">  <g class="outer-wrap"><rect x="12.2" y="2.6" width="9.2" height="9.2" rx="2.7"></rect></g>  <path d="M11.6 12.4 L7.2 16.8" stroke-dasharray="1.7 2.8"></path>  <g class="inner-wrap"><circle cx="5.8" cy="18.2" r="3.1"></circle></g>  <circle cx="3.6" cy="6.8" r=".9" fill="currentColor" stroke="none"></circle>  <circle cx="18.6" cy="19.6" r=".9" fill="currentColor" stroke="none"></circle></svg></div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
   initWelcomeMarquee();
   const welcomeEl = document.querySelector('.welcome');
   if(welcomeEl) welcomeEl.classList.add('welcome-anim');
@@ -3084,7 +3577,7 @@ function initWelcomeMarquee(){
   });
 }
 function showWelcomeMsg(){ document.getElementById('messages').innerHTML=''; }
-function clearMsgs(){ document.getElementById('messages').innerHTML=''; }
+function clearMsgs(){ _lastMsgTs = null; document.getElementById('messages').innerHTML=''; }
 
 // ── Modals & Actions ────────────────────────────────────────────────────────────
 function showConfirmModal(action){
@@ -3092,6 +3585,7 @@ function showConfirmModal(action){
   const mailSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>`;
   const trashSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>`;
   const alertSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
+  const renameSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>`;
 
   if(action.tool==='send_email'){
     iconBox.innerHTML=mailSvg; document.getElementById('m-title').textContent=t('emailConfirm');
@@ -3133,12 +3627,34 @@ function showConfirmModal(action){
     iconBox.innerHTML=trashSvg; document.getElementById('m-title').textContent=t('taskDelConfirm');
     let previewHtml = action.preview ? `<div class="modal-field"><label>${t('taskName')}</label><div class="val" style="font-weight:600">${esc(action.preview)}</div></div>` : '';
     fields.innerHTML=previewHtml + mField(t('taskUid'), action.params.uid||''); warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmDel'); btn.className='modal-confirm danger';
+  } else if(action.tool==='rename_session'){
+    iconBox.innerHTML=renameSvg; document.getElementById('m-title').textContent=t('renameTitle');
+    fields.innerHTML=mInput(t('renamePrompt'), action.params.name||'', 'name')
+      + `<div class="modal-count" id="m-count"></div>`;
+    warn.style.display='none'; btn.textContent=t('rename'); btn.className='modal-confirm';
   } else {
     iconBox.innerHTML=alertSvg; document.getElementById('m-title').textContent=action.tool||'Confirm';
     fields.innerHTML=Object.entries(action.params||{}).map(([k,v])=>mField(k, String(v))).join('');
     warn.style.display='flex'; warn.innerHTML=`${alertSvg} <span>${t('warnDel')}</span>`; btn.textContent=t('confirmAction'); btn.className='modal-confirm';
   }
   document.getElementById('confirm-modal').classList.add('open');
+  if(action.tool==='rename_session'){
+    const inp=document.querySelector('#m-fields .val-input');
+    const cnt=document.getElementById('m-count'), okBtn=document.getElementById('m-confirm');
+    const sync=()=>{
+      if(cnt) cnt.textContent=(inp.value.length)+'/100';
+      if(okBtn) okBtn.disabled=!inp.value.trim();
+    };
+    if(inp){
+      inp.setAttribute('maxlength','100');
+      inp.addEventListener('input', sync);
+      inp.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter'){ e.preventDefault(); if(inp.value.trim()) confirmAction(); }
+        else if(e.key==='Escape'){ e.preventDefault(); cancelAction(); }
+      });
+      requestAnimationFrame(()=>{ inp.focus(); inp.select(); sync(); });
+    }
+  }
 }
 
 function mField(label, value){ return `<div class="modal-field"><label>${esc(label)}</label><div class="val">${esc(value)}</div></div>`; }
@@ -3156,8 +3672,17 @@ async function confirmAction(){
   if(tool === 'delete_session') {
     try { await api('DELETE','/chat/history?session_id='+encodeURIComponent(params.sid));
       sessionList=sessionList.filter(s=>s.session_id!==params.sid);
-      if(currentSid===params.sid){ currentSid=null; clearMsgs(); showWelcome(); } renderSessions(sessionList, false);
+      if(currentSid===params.sid){ currentSid=null; _syncSessionChrome(); clearMsgs(); showWelcome(); } renderSessions(sessionList, false);
     } catch { toast(t('delErr'),true); } return;
+  }
+  if(tool === 'rename_session') {
+    const sid=params.sid, name=(params.name||'').trim();
+    if(!name) return;
+    try { await api('PATCH','/chat/sessions/'+encodeURIComponent(sid), {name});
+      const sess=sessionList.find(x=>x.session_id===sid); if(sess) sess.name=name;
+      renderSessions(sessionList, false);
+      if(currentSid===sid) document.getElementById('sess-title').textContent=name;
+    } catch { toast(t('renameErr'), true); } return;
   }
   if(tool === 'delete_memory') {
     try { const uid=config.username||'default'; await api('DELETE', `/chat/memories?user_id=${encodeURIComponent(uid)}&id=${encodeURIComponent(params.id)}`); await loadMem(); } catch { toast(t('connErr'),true); } return;
@@ -3226,21 +3751,21 @@ function _settingHint(key){
 // ── Onboarding (first-run setup wizard) ─────────────────────────────────────────
 // Native: welcome → permissions → personal → server → model status → tour.
 // Browser: permissions (native-only) and model status (native-only) are skipped.
-const OB_STEPS = _NATIVE ? ['s1','s2','s3','s6','s4','s5'] : ['s1','gate'];
-// Web account paths (chosen on the gate step; rebuilt on every visit so
+// Web account paths (chosen by the tabs; rebuilt on every visit so
 // Back+re-pick never duplicates): register walks the full flow, login ends
 // right after authentication.
-const WEB_STEPS_REGISTER = ['s1','gate','regform','keyceremony','city','mail','nc','tour'];
-const WEB_STEPS_LOGIN = ['s1','gate','loginform'];
+const WEB_STEPS_REGISTER = ['start','keyceremony','setup','tour'];
+const WEB_STEPS_LOGIN = ['start'];
+const OB_STEPS = _NATIVE ? ['s1','s2','s3','s6','s4','s5'] : [...WEB_STEPS_REGISTER];
 function pickWebPath(path){
   if(_NATIVE) return;
   _ob.path = path;
   OB_STEPS.length = 0;
   OB_STEPS.push(...(path === 'login' ? WEB_STEPS_LOGIN : WEB_STEPS_REGISTER));
-  _ob.step = 2;
+  _ob.step = 0;
   renderOnboarding();
 }
-let _ob = { step: 0, perms: { calendar:false, microphone:false, location:false }, modelUrl: '' };
+let _ob = { step: 0, path: 'register', perms: { calendar:false, microphone:false, location:false }, modelUrl: '' };
 
 function obIcon(name){
   const I = {
@@ -3283,20 +3808,35 @@ async function obFetchUsers(method, path, body, key){
 }
 
 async function obLoginSubmit(){
-  const name = document.getElementById('ob-lname')?.value.trim();
-  const password = document.getElementById('ob-lpass')?.value || '';
-  if(!name){ toast(t('loginNamePh'), true); return; }
-  if(!password){ toast(t('loginBad'), true); return; }
+  const name = document.getElementById('ob-rname')?.value.trim();
+  const password = document.getElementById('ob-rpass')?.value || '';
+  if(!name){ _obErr(t('loginNamePh')); return; }
+  if(!password){ _obErr(t('loginBad')); return; }
   try{
     const r = await obFetchUsers('POST', '/users/session', {name, password});
-    if(!r.ok){ toast(t('loginBad'), true); return; } // wrong credentials: stay, never blank
+    if(!r.ok){ _obErr(t('loginBad')); return; } // wrong credentials: stay, never blank
     const d = await r.json();
     setUsername(d.user?.name || name);
     finishOnboarding();
+    setApiKey(''); // session cookie only — a stale key would override it
     loadSessions();
-  }catch(e){ toast(t('loginBad'), true); }
+  }catch(e){ _obErr(t('loginBad')); }
 }
 
+function _obErr(msg){
+  const el = document.getElementById('ob-err');
+  if(el) el.textContent = msg || '';
+  else if(msg) toast(msg, true);
+}
+function obCopyAddr(){
+  const v = location.origin;
+  const done = () => toast(t('copied'));
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(v).then(done).catch(() => obFallbackCopy(v, done));
+  } else {
+    obFallbackCopy(v, done);
+  }
+}
 function obSkipStep(){
   _ob.step++;
   if(_ob.step < OB_STEPS.length){ renderOnboarding(); } else { finishOnboarding(); }
@@ -3417,6 +3957,7 @@ async function loginWithPassword(){
     if(!r.ok){ toast(t('loginBad'), true); return; }
     const d = await r.json();
     setUsername(d.user?.name || name);
+    setApiKey(''); // session cookie only — a stale key would override it
     toast(t('loginWelcome').replace('%s', d.user?.name || name));
     hideLogin();
     try{ loadSessions(); }catch(e){}
@@ -3440,21 +3981,15 @@ function hideLogin(){
 }
 
 async function loginRegister(){
+  // Registration goes through the full onboarding register path
+  // (name + password + one-time key ceremony). The old quick-register here
+  // created a passwordless account and silently kept the key in storage —
+  // after logout the user could never sign back in.
   const name = (document.getElementById('lo-name')?.value || '').trim();
-  if(!name){ toast(t('loginNamePh'), true); return; }
-  try{
-    const r = await obFetchUsers('POST', '/users/register', {name});
-    if(r.status === 403){ toast(t('loginRegClosed'), true); return; }
-    if(r.status === 409){ toast(t('loginNameTaken'), true); return; }
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    setApiKey(d.api_key || '');
-    setUsername(d.user?.name || name);
-    try{ await api('PUT','/config/my-settings',{values:{ASSISTANT_USER: d.user?.name || name}}); }catch(e){}
-    toast(t('loginWelcome').replace('%s', d.user?.name || name));
-    hideLogin();
-  }catch(e){ toast(t('loginInvalidKey'), true); }
-  try{ loadSessions(); }catch(e){}
+  hideLogin();
+  _ob.displayName = name;
+  pickWebPath('register');
+  document.getElementById('onboard').classList.add('open');
 }
 
 async function loginWithKey(){
@@ -3471,7 +4006,7 @@ function logoutUser(){
   // Land neutrally: drop the previous account's sessions and show welcome
   // behind the login overlay — otherwise the UI looks still-logged-in.
   try{
-    sessionList = []; currentSid = null;
+    sessionList = []; currentSid = null; _syncSessionChrome();
     renderSessions([], false);
     showWelcome();
   }catch(e){}
@@ -3506,13 +4041,13 @@ async function obNextAction(){
       const name = document.getElementById('ob-rname')?.value.trim();
       const p1 = document.getElementById('ob-rpass')?.value || '';
       const p2 = document.getElementById('ob-rpass2')?.value || '';
-      if(!name){ toast(t('loginNamePh'), true); return; }
-      if(p1.length < 8){ toast(t('regPassShort'), true); return; }
-      if(p1 !== p2){ toast(t('regPassMismatch'), true); return; }
+      if(!name){ _obErr(t('loginNamePh')); return; }
+      if(p1.length < 8){ _obErr(t('regPassShort')); return; }
+      if(p1 !== p2){ _obErr(t('regPassMismatch')); return; }
       try{
         const r = await obFetchUsers('POST', '/users/register', {name, password: p1});
-        if(r.status === 403){ toast(t('loginRegClosed'), true); return; }
-        if(r.status === 409){ toast(t('loginNameTaken'), true); return; }
+        if(r.status === 403){ _obErr(t('loginRegClosed')); return; }
+        if(r.status === 409){ _obErr(t('loginNameTaken')); return; }
         if(!r.ok) throw new Error('HTTP ' + r.status);
         const d = await r.json();
         _ob.pendingKey = d.api_key || '';
@@ -3520,7 +4055,19 @@ async function obNextAction(){
         _ob.displayName = d.user?.name || name;
         setUsername(_ob.displayName);
         try{ await api('PUT','/config/my-settings',{values:{ASSISTANT_USER: _ob.displayName}}); }catch(e){}
-      }catch(e){ toast(t('loginInvalidKey'), true); return; }
+      }catch(e){ _obErr(t('connErr')); return; }
+    }
+    if(action === 'setup'){
+      const city = document.getElementById('ob-city2')?.value.trim();
+      const mAccount = document.getElementById('ob-mail-address')?.value.trim();
+      const mSecret = document.getElementById('ob-mail-secret')?.value || '';
+      const mProvider = document.getElementById('ob-mail-provider')?.value || 'gmail';
+      const ncUrl = document.getElementById('ob-nc-url')?.value.trim();
+      const ncUser = document.getElementById('ob-nc-user')?.value.trim();
+      const ncPass = document.getElementById('ob-nc-pass')?.value || '';
+      if(city){ try{ await api('PUT','/config/my-settings',{values:{DEFAULT_CITY: city}}); }catch(e){} }
+      if(mAccount && mSecret){ try{ await api('POST','/users/me/credentials',{provider:mProvider, account:mAccount, secret:mSecret}); }catch(e){ toast(t('connErr'), true); return; } }
+      if(ncUrl && ncUser && ncPass){ try{ await api('POST','/users/me/credentials',{provider:'nextcloud', account:ncUser, secret:ncPass, url:ncUrl}); }catch(e){ toast(t('connErr'), true); return; } }
     }
     if(action === 'city'){
       const city = document.getElementById('ob-city2')?.value.trim();
@@ -3782,7 +4329,58 @@ function renderOnboarding(){
   if(next) next.style.display = '';
 
   const step = OB_STEPS[_ob.step];
-  if(step === 's1'){
+  if(step === 'start'){
+    const reg = _ob.path !== 'login';
+    body.innerHTML = `
+      <div class="ob-icon">${obIcon('user')}</div>
+      <div class="ob-title">${esc(t('gateT'))}</div>
+      <div class="ob-sub">${esc(t('gateS'))}</div>
+      <div class="ob-tabs" role="tablist">
+        <button class="ob-tab${reg ? ' active' : ''}" role="tab" aria-selected="${reg}" onclick="pickWebPath('register')">${esc(t('gateRegister'))}</button>
+        <button class="ob-tab${reg ? '' : ' active'}" role="tab" aria-selected="${!reg}" onclick="pickWebPath('login')">${esc(t('gateLogin'))}</button>
+      </div>
+      <div class="ob-field"><label for="ob-rname">${esc(t('loginName'))}</label><input class="ob-input" id="ob-rname" maxlength="40" placeholder="${esc(t('loginNamePh'))}" value="${esc(_ob.displayName || '')}"></div>
+      <div class="ob-field"><label for="ob-rpass">${esc(t('regPass'))}</label><input class="ob-input" id="ob-rpass" type="password" maxlength="200" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${esc(t('regPassPh'))}"></div>
+      ${reg ? `<div class="ob-field"><label for="ob-rpass2">${esc(t('regPass2'))}</label><input class="ob-input" id="ob-rpass2" type="password" maxlength="200" autocomplete="new-password" placeholder="${esc(t('regPassPh'))}"></div>` : ''}
+      <div class="ob-err" id="ob-err" role="alert"></div>
+      ${reg ? '' : `<button class="ob-btn" style="width:100%" onclick="obLoginSubmit()">${esc(t('loginBtn'))}</button>`}
+      <div class="ob-addr">
+        <span class="ob-addr-txt" title="${esc(location.host)}">${esc(t('obAddrHint'))}: <b>${esc(location.host)}</b></span>
+        <button class="ob-copy" onclick="obCopyAddr()" aria-label="${esc(t('obCopyAddr'))}" title="${esc(t('obCopyAddr'))}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        </button>
+      </div>`;
+    next.dataset.action = reg ? 'register' : '';
+    next.textContent = t('obS1B');
+    next.style.display = reg ? '' : 'none';
+  } else if(step === 'setup'){
+    body.innerHTML = `
+      <div class="ob-icon">${obIcon('server')}</div>
+      <div class="ob-title">${esc(t('obSetupT'))}</div>
+      <div class="ob-sub">${esc(t('obSetupS'))}</div>
+      <details class="ob-acc"><summary>${esc(t('obSetupCity'))}</summary>
+        <div class="ob-acc-body"><input class="ob-input" id="ob-city2" maxlength="40" placeholder="${esc(t('obCityPh'))}" value="${esc(window.config?.default_city || '')}"></div>
+      </details>
+      <details class="ob-acc"><summary>${esc(t('obSetupMail'))}</summary>
+        <div class="ob-acc-body">
+          <select class="ob-input" id="ob-mail-provider" onchange="obMailHint()"><option value="gmail">Gmail</option><option value="proton">ProtonMail</option></select>
+          <input class="ob-input" id="ob-mail-address" maxlength="200" autocomplete="email" placeholder="${esc(t('mailAddress'))}">
+          <input class="ob-input" id="ob-mail-secret" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('mailSecret'))}">
+          <div class="ob-hint" id="ob-mail-hint">${esc(t('mailPassHintGmail'))}</div>
+        </div>
+      </details>
+      <details class="ob-acc"><summary>${esc(t('obSetupNc'))}</summary>
+        <div class="ob-acc-body">
+          <input class="ob-input" id="ob-nc-url" maxlength="500" placeholder="${esc(t('ncUrl'))}">
+          <input class="ob-input" id="ob-nc-user" maxlength="200" placeholder="${esc(t('ncUser'))}">
+          <input class="ob-input" id="ob-nc-pass" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('ncPass'))}">
+        </div>
+      </details>
+      <button class="ob-btn ghost" style="width:100%;margin-top:8px" onclick="obSkipStep()">${esc(t('obSetupSkip'))}</button>`;
+    next.dataset.action = 'setup';
+    next.textContent = t('obSetupSave');
+    next.style.display = '';
+  } else if(step === 's1'){
     body.innerHTML = `
       <div class="ob-icon" style="width:64px;height:64px;border-radius:20px">${obIcon('chip')}</div>
       <div class="ob-title">${esc(t('obS1T'))}</div>
@@ -4281,7 +4879,7 @@ function applyStagger(){
 // ── Sidebar Controls ────────────────────────────────────────────────────────────
 let _sidebarToggleTimer = null;
 function toggleSidebar(){
-  if(window.innerWidth <= 768) {
+  if(window.innerWidth <= 720) {
     if(document.body.classList.contains('sidebar-mobile-open')){
       closeSidebar(); return;
     }
@@ -4302,6 +4900,18 @@ function closeSidebar(){
 }
 
 // ── Utility Functions ───────────────────────────────────────────────────────────
+// Floating "jump to latest": shown once the reader is >160px away from the
+// bottom, hidden again when they arrive (or the chat is short).
+function _updateScrollBtn(){
+  const m = document.getElementById('messages'), b = document.getElementById('scroll-bottom-btn');
+  if(!m || !b) return;
+  b.classList.toggle('hidden', m.scrollHeight - m.scrollTop - m.clientHeight <= 160);
+}
+function scrollToBottom(){
+  const m = document.getElementById('messages'); if(!m) return;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  m.scrollTo({ top: m.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+}
 function scrollEnd(force = false){ const e = document.getElementById('messages'); if (force || (e.scrollHeight - e.scrollTop - e.clientHeight < 150)) { e.scrollTop = e.scrollHeight; } }
 function timeNow(){ return new Date().toLocaleTimeString(lang==='tr' ? 'tr-TR' : 'en-GB', {hour:'2-digit', minute:'2-digit'}); }
 function relTime(ts){
@@ -4328,7 +4938,7 @@ document.addEventListener('touchend', _resetSwipe, {passive: true});
 document.addEventListener('touchcancel', _resetSwipe, {passive: true});
 
 document.addEventListener('touchmove', e => {
-  if(window.innerWidth > 768 || _swipeOnThink || _swipeInScrollable) return;
+  if(window.innerWidth > 720 || _swipeOnThink || _swipeInScrollable) return;
   const touch = e.touches[0];
   const dx = touch.clientX - _swipeStartX;
   const dy = touch.clientY - _swipeStartY;
