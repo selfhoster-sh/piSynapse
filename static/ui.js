@@ -32,7 +32,7 @@ const STRINGS = {
      settingsRestart:'Bazı ayarlar sunucu yeniden başlatıldığında tam etkili olur.',
     settingsCancel:'İptal', settingsSave:'Kaydet', settingsSearch:'Ayarlarda ara…', settingsDirty:'Kaydedilmemiş değişiklikler', settingsNoResult:'Aramana uyan ayar yok.',
     navAppearance:'Görünüm', navAccount:'Hesap', navAssistant:'Asistan', navModel:'Model', navChat:'Sohbet', navVoice:'Ses', navServer:'Sunucu', navAdmin:'Yönetici', readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
-    modeLabel:'Tema', modeDark:'Koyu', modeLight:'Açık', modeAmoled:'AMOLED', accentLabel:'Vurgu rengi',
+    modeLabel:'Tema', modeDark:'Koyu', modeAmoled:'AMOLED', accentLabel:'Vurgu rengi',
     adminReview:'İnceleme Kuyruğu', adminReviewDesc:'Kullanıcı geri bildirimlerinden gelen çelişkili yönlendirme önerileri. Onaylanan corpus’a girer, reddedilen bir daha otomatik eklenmez.',
     adminReviewEmpty:'Bekleyen öneri yok.', adminApprove:'Onayla', adminReject:'Reddet',
     adminAudit:'Araç Kayıtları', adminAuditDesc:'Günlük araç çağrısı özeti — çağrı, hata oranı ve gecikme. Günlük özet + gün bazlı CSV arşivi.',
@@ -128,7 +128,7 @@ const STRINGS = {
     settingsRestart:'Some settings take full effect only after server restart.',
     settingsCancel:'Cancel', settingsSave:'Save', settingsSearch:'Search settings…', settingsDirty:'Unsaved changes', settingsNoResult:'No settings match your search.',
     navAppearance:'Appearance', navAccount:'Account', navAssistant:'Assistant', navModel:'Model', navChat:'Chat', navVoice:'Voice', navServer:'Server', navAdmin:'Admin', readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
-    modeLabel:'Theme', modeDark:'Dark', modeLight:'Light', modeAmoled:'AMOLED', accentLabel:'Accent color',
+    modeLabel:'Theme', modeDark:'Dark', modeAmoled:'AMOLED', accentLabel:'Accent color',
     adminReview:'Review Queue', adminReviewDesc:'Contested routing suggestions from user feedback. Approved ones enter the corpus, rejected ones are never auto-added.',
     adminReviewEmpty:'No pending suggestions.', adminApprove:'Approve', adminReject:'Reject',
     adminAudit:'Tool Audit', adminAuditDesc:'Daily tool-call summary — volume, error rate and latency. Rolled-up days plus a per-day CSV archive.',
@@ -200,11 +200,11 @@ const STRINGS = {
 
 let lang  = localStorage.getItem('ps_lang') || ((navigator.language||'').toLowerCase().startsWith('tr') ? 'tr' : 'en');
 let theme = localStorage.getItem('ps_theme') || 'orange';
-// Display mode: dark (default), light, or amoled. Migrates the legacy
-// ps_amoled toggle once; afterwards ps_mode is the single source.
+// Display mode: dark (default) or amoled. Light mode was removed 2026-12-18;
+// a stored 'light' value migrates to dark. Migrates legacy ps_amoled once.
 let mode = localStorage.getItem('ps_mode') ||
   (localStorage.getItem('ps_amoled') === '1' ? 'amoled' : 'dark');
-if(mode !== 'dark' && mode !== 'light' && mode !== 'amoled') mode = 'dark';
+if(mode !== 'dark' && mode !== 'amoled') mode = 'dark';
 let glass = localStorage.getItem('ps_glass') === '1';
 let minimal = localStorage.getItem('ps_minimal') === '1';
 let amoled = localStorage.getItem('ps_amoled') === '1';
@@ -612,8 +612,8 @@ function applyAmoled(on){
 }
 
 function applyMode(m){
-  mode = (m === 'light' || m === 'amoled') ? m : 'dark';
-  document.body.classList.toggle('theme-light', mode === 'light');
+  mode = (m === 'amoled') ? m : 'dark';
+  document.body.classList.remove('theme-light');
   document.body.classList.toggle('amoled', mode === 'amoled');
   amoled = mode === 'amoled';
   localStorage.setItem('ps_mode', mode);
@@ -3380,7 +3380,6 @@ async function openSettings(){
       <label id="lbl-mode-select"></label>
       <div class="seg-row" id="mode-seg">
         <button type="button" class="seg-btn" data-mode="dark" onclick="applyMode('dark')">${esc(t('modeDark'))}</button>
-        <button type="button" class="seg-btn" data-mode="light" onclick="applyMode('light')">${esc(t('modeLight'))}</button>
         <button type="button" class="seg-btn" data-mode="amoled" onclick="applyMode('amoled')">${esc(t('modeAmoled'))}</button>
       </div>
     </div>

@@ -17,8 +17,8 @@ button:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offse
    planned as separate experimental branches) must be able to re-skin the whole
    UI by overriding ONLY the role VALUES here — never by touching component
    rules. Rules below consume --md-* roles, never raw hex.
-   Schemes: dark = :root default · light = body.theme-light ·
-   AMOLED = body.amoled (surface ramp floor-shifted to true black).
+   Schemes: dark = :root default · AMOLED = body.amoled
+   (surface ramp floor-shifted to true black). No light scheme.
    ══════════════════════════════════════════════════════════════════════════ */
 /* Defined on BOTH :root and body: role vars reference --m3-seed, and the
    seed overrides (.theme-*) live on <body>. Custom properties substitute
@@ -149,52 +149,8 @@ body.amoled{
   --shadow-sm:0 1px 3px rgba(0,0,0,.5);
   --shadow-md:0 4px 12px rgba(0,0,0,.55); --shadow-lg:0 12px 40px rgba(0,0,0,.7);
 }
-/* Light scheme: same seeds, light tonal ramp. Accent themes only recolor the
-   chromatic roles (all derive from --m3-seed), so they compose with all modes. */
-body.theme-light{
-  --md-sys-color-primary:color-mix(in srgb,var(--m3-seed) 52%,#1a1006);
-  --md-sys-color-on-primary:#fff;
-  --md-sys-color-primary-container:color-mix(in srgb,var(--m3-seed) 30%,#fff);
-  --md-sys-color-on-primary-container:color-mix(in srgb,var(--m3-seed) 45%,#1a0e04);
-  --md-sys-color-secondary:color-mix(in srgb,var(--m3-seed) 28%,#635b50);
-  --md-sys-color-on-secondary:#fff;
-  --md-sys-color-secondary-container:color-mix(in srgb,var(--m3-seed) 18%,#fff);
-  --md-sys-color-on-secondary-container:color-mix(in srgb,var(--m3-seed) 40%,#241a0e);
-  --md-sys-color-tertiary:color-mix(in srgb,var(--m3-tertiary-src) 62%,#1a1006);
-  --md-sys-color-on-tertiary:#fff;
-  --md-sys-color-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 30%,#fff);
-  --md-sys-color-on-tertiary-container:color-mix(in srgb,var(--m3-tertiary-src) 45%,#1a0e04);
-  --md-sys-color-error:#b3261e;
-  --md-sys-color-on-error:#fff;
-  --md-sys-color-error-container:#f9dedc;
-  --md-sys-color-on-error-container:#410e0b;
-  --md-sys-color-success:#178a45;
-  --md-sys-color-warning:#a15c07;
-  --md-sys-color-surface-container-lowest:#fff;
-  --md-sys-color-surface:color-mix(in srgb,var(--m3-seed) 6%,#f9f6f0);
-  --md-sys-color-surface-container-low:color-mix(in srgb,var(--m3-seed) 8%,#f0ece4);
-  --md-sys-color-surface-container:color-mix(in srgb,var(--m3-seed) 10%,#e9e4db);
-  --md-sys-color-surface-container-high:color-mix(in srgb,var(--m3-seed) 12%,#e2dcd1);
-  --md-sys-color-surface-container-highest:color-mix(in srgb,var(--m3-seed) 14%,#dad3c6);
-  --md-sys-color-on-surface:color-mix(in srgb,var(--m3-seed) 8%,#1c1b16);
-  --md-sys-color-on-surface-variant:color-mix(in srgb,var(--m3-seed) 8%,#4a463f);
-  --md-sys-color-outline:color-mix(in srgb,var(--m3-seed) 6%,#666056);
-  --md-sys-color-outline-variant:color-mix(in srgb,var(--m3-seed) 12%,#d7cfc2);
-  /* legacy hover alias must darken (not lighten) in light mode */
-  --accent-h:color-mix(in srgb,var(--md-sys-color-primary) 82%,#1a1006);
-  --chip-work:#2b6fd4; --chip-habit:#7a4fe0; --chip-general:#5c5c72;
-  --shadow-sm:0 1px 3px rgba(30,35,60,.10);
-  --shadow-md:0 4px 12px rgba(30,35,60,.12);
-  --shadow-lg:0 12px 40px rgba(30,35,60,.18);
-}
-/* Monochrome + light: the near-white seed cannot produce an AA-readable
-   light-scheme primary via the shared ramp — pin the four chromatic roles. */
-body.theme-light.theme-black{
-  --md-sys-color-primary:#49454f;
-  --md-sys-color-on-primary:#fff;
-  --md-sys-color-primary-container:#e4e4e9;
-  --md-sys-color-on-primary-container:#2b2b30;
-}
+/* Light scheme removed 2026-12-18 (user request): single dark family only.
+   Glass-mode light overrides lived further down and were removed with it. */
 html,body{height:100%;height:100svh;overflow:hidden;padding:0;margin:0}
 body{font-family:'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
   background:var(--bg);color:var(--text);display:flex;font-size:16px;line-height:1.6;
@@ -898,33 +854,15 @@ body.glass-mode.settings-open .settings-appearance{backdrop-filter:none;-webkit-
 body.glass-mode.settings-open .modal-backdrop{background:rgba(5,5,9,.85)}
 /* Glass + open settings: solidify the modal itself — translucent surfaces
    over scrolling text behind is what made rows unreadable. --bg is solid in
-   every mode, so this stays theme-correct (dark/light/AMOLED). */
+   every mode, so this stays true-black/theme-correct. */
 body.glass-mode.settings-open .settings-box{background:var(--bg)}
 body.glass-mode.settings-open .sel-menu{background:var(--bg)}
-/* Light-mode glass: dark smudges don't work on day surfaces — rebuild the
-   tints from white/translucent light instead of near-black. */
-body.theme-light.glass-mode{
-  --surface:color-mix(in srgb, var(--accent) 6%, rgba(255,255,255,.66));
-  --surface2:color-mix(in srgb, var(--accent) 5%, rgba(255,255,255,.58));
-  --surface3:color-mix(in srgb, var(--accent) 4%, rgba(244,245,247,.62));
-  --border:color-mix(in srgb, var(--accent) 18%, rgba(30,35,60,.16));
-  --user-bg:color-mix(in srgb, var(--accent) 7%, rgba(255,255,255,.62));
-  --row-hover:color-mix(in srgb, var(--accent) 10%, rgba(30,35,60,.07));
-  --glass-rim:rgba(255,255,255,.88);
-  --glass-rim-soft:rgba(255,255,255,.5);
-  --glass-sheen:linear-gradient(135deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,.18) 28%, transparent 46%, transparent 60%, rgba(255,255,255,.24) 100%);
-}
-body.theme-light.glass-mode .modal-backdrop{background:rgba(40,45,65,.45)}
 /* NOTE: a liquid-glass refraction prototype (SVG displacement) was tried and
    removed — it read as crumpled paper and cost too much GPU for this app.
    The frosted + specular treatment below is the keeper. */
 /* Fluid-glass speculars: static inset highlights sell the glass without any
    per-frame cost (no animation, no extra blur passes). */
 body.glass-mode .settings-box, body.glass-mode .modal-box, body.glass-mode .ob-box{
-  box-shadow:inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
-}
-body.theme-light.glass-mode .settings-box, body.theme-light.glass-mode .modal-box,
-body.theme-light.glass-mode .ob-box{
   box-shadow:inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
 }
 .settings-body::-webkit-scrollbar{width:9px}
@@ -1653,7 +1591,7 @@ body.glass-mode .settings-appearance{
   /* ── Mobile density boost ───────────────────────────────── */
   /* Small screens read better with slightly lifted/lowered surfaces so edges
      and layers stay legible. Desktop (>768px) untouched. Role-based: the
-     dark ramp gets a floor-shift; light mode still wins by specificity. */
+     dark ramp gets a floor-shift; AMOLED keeps true black by specificity. */
   @media(max-width:768px){
     body{
       --md-sys-color-surface-container-lowest:color-mix(in srgb,var(--m3-seed) 1%,#020203);
