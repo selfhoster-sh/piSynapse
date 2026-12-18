@@ -413,17 +413,19 @@ async def _run_notes_tool(name: str, params: dict, session_id: str = "", user_te
 
 async def _run_tasks_tool(name: str, params: dict, session_id: str = "", user_text: str = "", chip_origin: bool = False, user_id: str | None = None) -> tuple[str, str | int | None]:
     """Dispatch task tool calls with session-aware UID resolution."""
-    from nextcloud_tasks import (
+    # Local-first tasks (Phase 2); Nextcloud stays for the sync phases.
+    from local_tasks import (
         complete_task,
         create_task,
         delete_task,
     )
-    from nextcloud_tasks import (
+    from local_tasks import (
         list_tasks as _list_tasks_raw,
     )
-    from nextcloud_tasks import (
+    from local_tasks import (
         search_tasks as _search_tasks_raw,
     )
+    caller_id = user_id or "default"
 
     try:
         if name == "create_task":
@@ -439,16 +441,17 @@ async def _run_tasks_tool(name: str, params: dict, session_id: str = "", user_te
                         "Do not call create_task again until they answer. "
                         f'The user\'s original message: "{user_text}"'), None
             priority = _safe_int(params.get("priority", 0), 0, "priority")
-            result, uid = await create_task(
+            result, task_uid = await create_task(
                 summary=summary,
                 due=params.get("due", ""),
                 priority=priority,
                 notes=params.get("notes", ""),
+                user_id=caller_id,
             )
-            return result, uid
+            return result, task_uid
         elif name == "list_tasks":
             show_completed = _as_bool(params.get("show_completed", False))
-            raw, items = await _list_tasks_raw(show_completed=show_completed)
+            raw, items = await _list_tasks_raw(show_completed=show_completed, user_id=caller_id)
             if not raw.startswith("ERROR") and session_id:
                 from prompt import cache_tasks_context
                 await cache_tasks_context(session_id, items, user_id)
@@ -461,7 +464,7 @@ async def _run_tasks_tool(name: str, params: dict, session_id: str = "", user_te
             resolved = await _resolve_position(session_id, uid, _get_context_fn("tasks"), id_field="uid", user_id=user_id)
             if resolved is None:
                 return f"ERROR: Task '{uid}' not found. Run list_tasks first to see available tasks.", None
-            result = await complete_task(resolved)
+            result = await complete_task(resolved, user_id=caller_id)
             return result, resolved
         elif name == "delete_task":
             uid = params.get("uid")
@@ -471,13 +474,13 @@ async def _run_tasks_tool(name: str, params: dict, session_id: str = "", user_te
             resolved = await _resolve_position(session_id, uid, _get_context_fn("tasks"), id_field="uid", user_id=user_id)
             if resolved is None:
                 return f"ERROR: Task '{uid}' not found. Run list_tasks first to see available tasks.", None
-            result = await delete_task(resolved)
+            result = await delete_task(resolved, user_id=caller_id)
             return result, resolved
         elif name == "search_tasks":
             q = params.get("query", "").strip()
             if not q:
                 return "ERROR: query required.", None
-            raw, items = await _search_tasks_raw(q)
+            raw, items = await _search_tasks_raw(q, user_id=caller_id)
             if not raw.startswith("ERROR") and session_id:
                 from prompt import cache_tasks_context
                 await cache_tasks_context(session_id, items, user_id)

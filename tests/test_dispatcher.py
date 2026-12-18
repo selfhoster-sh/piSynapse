@@ -468,9 +468,9 @@ class TestTasksTools:
         assert "CLARIFY_REQUIRED" in result[0]
 
     async def test_create_task_calls_handler(self):
-        with patch("nextcloud_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
+        with patch("local_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
             result = await run_tool("create_task", {"summary": "Buy milk", "due": _DAY_DUE, "priority": 2, "notes": "n"})
-        ct.assert_awaited_once_with(summary="Buy milk", due=_DAY_DUE, priority=2, notes="n")
+        ct.assert_awaited_once_with(summary="Buy milk", due=_DAY_DUE, priority=2, notes="n", user_id="default")
         assert result[0] == "created"
 
     async def test_create_task_invalid_priority(self):
@@ -478,24 +478,24 @@ class TestTasksTools:
         assert result[0] == "ERROR: 'priority' must be a valid number, got: 'high'"
 
     async def test_list_tasks_show_completed_flag(self):
-        with patch("nextcloud_tasks.list_tasks", new=AsyncMock(return_value=("[]", []))) as lt:
+        with patch("local_tasks.list_tasks", new=AsyncMock(return_value=("[]", []))) as lt:
             result = await run_tool("list_tasks", {"show_completed": True})
-        lt.assert_awaited_once_with(show_completed=True)
+        lt.assert_awaited_once_with(show_completed=True, user_id="default")
         assert result[0] == "[]"
 
     async def test_list_tasks_string_false_is_false(self):
         """bool('false') would wrongly enable show_completed."""
-        with patch("nextcloud_tasks.list_tasks", new=AsyncMock(return_value=("[]", []))) as lt:
+        with patch("local_tasks.list_tasks", new=AsyncMock(return_value=("[]", []))) as lt:
             result = await run_tool("list_tasks", {"show_completed": "false"})
-        lt.assert_awaited_once_with(show_completed=False)
+        lt.assert_awaited_once_with(show_completed=False, user_id="default")
         assert result[0] == "[]"
 
     async def test_complete_task_resolves_list_number_to_uid(self):
         cached = [{"uid": "uid-abc-123", "summary": "Buy milk"}]
         with patch("prompt.get_tasks_context", new=AsyncMock(return_value=cached)), \
-             patch("nextcloud_tasks.complete_task", new=AsyncMock(return_value="OK 'Buy milk' marked as done.")) as ct:
+             patch("local_tasks.complete_task", new=AsyncMock(return_value="OK 'Buy milk' marked as done.")) as ct:
             result = await run_tool("complete_task", {"uid": "1"}, context={"session_id": "s1"})
-        ct.assert_awaited_once_with("uid-abc-123")
+        ct.assert_awaited_once_with("uid-abc-123", user_id="default")
         assert result[0].startswith("OK")
         assert result[1] == "uid-abc-123"
 
@@ -503,7 +503,7 @@ class TestTasksTools:
         """A truncated UID copied from old-style output must be refused."""
         cached = [{"uid": "uid-abc-123", "summary": "Buy milk"}]
         with patch("prompt.get_tasks_context", new=AsyncMock(return_value=cached)), \
-             patch("nextcloud_tasks.complete_task", new=AsyncMock()) as ct:
+             patch("local_tasks.complete_task", new=AsyncMock()) as ct:
             result = await run_tool("complete_task", {"uid": "uid-abc-123..."}, context={"session_id": "s1"})
         assert "ERROR: Task 'uid-abc-123...' not found" in result[0]
         ct.assert_not_awaited()
@@ -515,7 +515,7 @@ class TestTasksTools:
     async def test_delete_task_out_of_range_refused(self):
         cached = [{"uid": "uid-abc-123", "summary": "Buy milk"}]
         with patch("prompt.get_tasks_context", new=AsyncMock(return_value=cached)), \
-             patch("nextcloud_tasks.delete_task", new=AsyncMock()) as dt:
+             patch("local_tasks.delete_task", new=AsyncMock()) as dt:
             result = await run_tool("delete_task", {"uid": 4}, context={"session_id": "s1"})
         assert "ERROR: Task '4' not found" in result[0]
         dt.assert_not_awaited()
@@ -536,13 +536,13 @@ class TestTasksTools:
         assert result[0] == "ERROR: query required."
 
     async def test_search_tasks_calls_handler(self):
-        with patch("nextcloud_tasks.search_tasks", new=AsyncMock(return_value=("found", []))) as st:
+        with patch("local_tasks.search_tasks", new=AsyncMock(return_value=("found", []))) as st:
             result = await run_tool("search_tasks", {"query": "milk"})
-        st.assert_awaited_once_with("milk")
+        st.assert_awaited_once_with("milk", user_id="default")
         assert result[0] == "found"
 
     async def test_tasks_exception_returns_tool_name(self):
-        with patch("nextcloud_tasks.list_tasks", new=AsyncMock(side_effect=RuntimeError("boom"))):
+        with patch("local_tasks.list_tasks", new=AsyncMock(side_effect=RuntimeError("boom"))):
             result = await run_tool("list_tasks", {})
         assert result[0] == "ERROR: list_tasks failed"
 
@@ -671,7 +671,7 @@ class TestChipOrigin:
     """Chip-sourced create/send requests must clarify, never execute."""
 
     async def test_create_task_clarifies_even_with_summary(self):
-        with patch("nextcloud_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
+        with patch("local_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
             result = await run_tool("create_task", {"summary": "yeni görev"},
                                     context={"session_id": "s1", "_origin": "chip"})
         ct.assert_not_awaited()
@@ -685,7 +685,7 @@ class TestChipOrigin:
         assert "CLARIFY_REQUIRED" in result[0]
 
     async def test_non_chip_flow_unaffected(self):
-        with patch("nextcloud_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
+        with patch("local_tasks.create_task", new=AsyncMock(return_value=("created", "test-uid"))) as ct:
             result = await run_tool("create_task", {"summary": "süt al"},
                                     context={"session_id": "s1"})
         ct.assert_awaited_once()

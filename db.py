@@ -324,6 +324,25 @@ async def init_db():
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(user_id, updated_at DESC)")
 
+    # Local tasks (VTODO fields kept flat; the CalDAV sync phase maps them).
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid          TEXT NOT NULL,
+            user_id      TEXT NOT NULL DEFAULT 'default',
+            summary      TEXT NOT NULL DEFAULT '',
+            due          TEXT NOT NULL DEFAULT '',
+            priority     INTEGER NOT NULL DEFAULT 0,
+            notes        TEXT NOT NULL DEFAULT '',
+            completed    INTEGER NOT NULL DEFAULT 0,
+            completed_at DATETIME,
+            created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, uid)
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id, completed, due)")
+
     await db.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id         TEXT PRIMARY KEY,
@@ -3984,3 +4003,105 @@ async def search_local_notes(user_id: str, query: str, limit: int = 10) -> list[
         (user_id, f"%{q}%", f"%{q}%", int(limit)),
     ) as cur:
         return [_note_row(r) for r in await cur.fetchall()]
+
+
+# ── Local tasks store ────────────────────────────────────────────────────────
+# Phase 2 of the local-first stores plan. `uid` stays a stable opaque string
+# (the tool layer resolves list numbers to it), so the CalDAV sync phase can
+# map rows to VTODOs one-to-one.
+
+_TASK_COLS = "uid, user_id, summary, due, priority, notes, completed, completed_at, created_at, updated_at"
+
+
+def _task_row(r) -> dict:
+    return {"uid": r[0], "user_id": r[1], "summary": r[2], "due": r[3],
+            "priority": int(r[4] or 0), "notes": r[5], "completed": bool(r[6]),
+            "completed_at": r[7], "created_at": r[8], "updated_at": r[9],
+            "status": "COMPLETED" if r[6] else "NEEDS-ACTION"}
+
+
+async def create_local_task(user_id: str, summary: str, due: str = "",
+                            priority: int = 0, notes: str = "") -> str:
+    import uuid
+    user_id = user_id or "default"
+    uid = uuid.uuid4().hex
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes) VALUES (?, ?, ?, ?, ?, ?)",
+            (uid, user_id, (summary or "")[:200], due or "", int(priority or 0), notes or ""),
+        )
+        await _commit_with_retry(db)
+    return uid
+
+
+async def list_local_tasks(user_id: str, show_completed: bool = False) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    where = "user_id = ?" + ("" if show_completed else " AND completed = 0")
+    async with db.execute(
+        f"SELECT {_TASK_COLS} FROM tasks WHERE {where} "
+        "ORDER BY completed ASC, CASE WHEN due = '' THEN 1 ELSE 0 END, due ASC, id DESC",
+        (user_id,),
+    ) as cur:
+        return [_task_row(r) for r in await cur.fetchall()]
+
+
+async def _find_local_task(db, uid_prefix: str, user_id: str):
+    prefix = str(uid_prefix or "")
+    if not prefix:
+        return None
+    async with db.execute(
+        f"SELECT {_TASK_COLS} FROM tasks WHERE user_id = ? AND uid LIKE ? ESCAPE '\\' "
+        "ORDER BY CASE WHEN uid = ? THEN 0 ELSE 1 END, created_at ASC LIMIT 1",
+        (user_id, prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", prefix),
+    ) as cur:
+        return await cur.fetchone()
+
+
+async def get_local_task(uid_prefix: str, user_id: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    row = await _find_local_task(db, uid_prefix, user_id)
+    return _task_row(row) if row else None
+
+
+async def complete_local_task(uid_prefix: str, user_id: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        row = await _find_local_task(db, uid_prefix, user_id)
+        if not row:
+            return False
+        cur = await db.execute(
+            "UPDATE tasks SET completed = 1, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
+            "WHERE uid = ? AND user_id = ?",
+            (row[0], user_id),
+        )
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def delete_local_task(uid_prefix: str, user_id: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        row = await _find_local_task(db, uid_prefix, user_id)
+        if not row:
+            return False
+        cur = await db.execute("DELETE FROM tasks WHERE uid = ? AND user_id = ?", (row[0], user_id))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def search_local_tasks(user_id: str, query: str, limit: int = 10) -> list[dict]:
+    user_id = user_id or "default"
+    q = (query or "").replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_TASK_COLS} FROM tasks WHERE user_id = ? "
+        "AND (summary LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\') "
+        "ORDER BY completed ASC, updated_at DESC LIMIT ?",
+        (user_id, f"%{q}%", f"%{q}%", int(limit)),
+    ) as cur:
+        return [_task_row(r) for r in await cur.fetchall()]
