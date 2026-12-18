@@ -12,7 +12,7 @@ UI_CSS = ROOT / "static" / "ui.css"
 
 def test_desktop_toggle_fixed_in_corner():
     css = UI_CSS.read_text(encoding="utf-8")
-    assert "#logo-btn{position:fixed;left:10px;top:10px" in css
+    assert "#logo-btn{position:fixed;left:10px;top:6px" in css
     start = css.index("@media(min-width:769px){")
     block = css[start:css.index("\n}", start)]
     assert "#logo-btn{position:fixed" in block

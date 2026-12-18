@@ -364,8 +364,8 @@ body.has-session .title-caret{display:inline-flex}
 #srv-status.hidden{display:none}
 
 #topbar-right-widgets{display:none;align-items:center;gap:10px;animation:fadeIn .2s ease}
-#top-ticker{height:32px;padding:0 4px;background:var(--md-sys-color-surface-container);border:1px solid var(--md-sys-color-outline-variant);
-  border-radius:var(--md-shape-sm);display:flex;align-items:center;width:220px;overflow:hidden}
+#top-ticker{height:32px;padding:0 4px;background:var(--md-sys-color-surface-container);border:1px solid var(--md-sys-color-outline-variant);border-radius:var(--md-shape-full);
+  border-radius:var(--md-shape-full);display:flex;align-items:center;width:220px;overflow:hidden}
 .top-new-btn{background:transparent;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-primary);
   font-size:var(--md-typescale-label-m-size);font-weight:var(--md-typescale-weight-medium);padding:6px 12px;cursor:pointer;
   display:flex;align-items:center;gap:4px;font-family:inherit;transition:color var(--md-motion-fast) var(--md-motion-easing-standard),opacity var(--md-motion-fast) var(--md-motion-easing-standard),background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial)}@media (hover:hover){
@@ -429,8 +429,7 @@ body.theme-black .msg-group.user .msg-meta .who{color:var(--md-sys-color-on-surf
    non-empty (caret included), so streaming appearance is unchanged. */
 .bubble:empty{display:none}
 .msg-group.user .bubble{background:var(--md-sys-color-primary-container);
-  color:var(--md-sys-color-on-primary-container);
-  border-bottom-right-radius:var(--md-shape-sm)}
+  color:var(--md-sys-color-on-primary-container)}
 .msg-group.assistant .bubble{background:none;padding:0 4px;border-radius:0;
   color:var(--md-sys-color-on-surface);
   max-width:100%;width:100%}
@@ -1176,7 +1175,7 @@ body.searching .settings-page{display:block}
      of the sidebar state; the sidebar header and topbar make room for it.
      Mobile keeps the in-topbar button that opens the drawer. */
   #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
-  #logo-btn{position:fixed;left:10px;top:10px;z-index:60;margin-right:0}
+  #logo-btn{position:fixed;left:10px;top:6px;z-index:60;margin-right:0}
   .sb-head .sb-top-controls{padding-left:40px} /* clear the corner toggle, not the full-width new-chat button */
   body.sidebar-closed #sidebar{transform:translateX(-100%)}
   body.sidebar-closed #main{margin-left:0}
