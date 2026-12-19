@@ -22,6 +22,15 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Embedded CalDAV server for phone sync (branch feat/embedded-caldav)
+
+- **Why**: one install should give phones a sync endpoint, so users connect with their piSynapse name/password instead of running a separate CalDAV service.
+- **Server** (`caldav_embed.py`): Radicale (`radicale>=3.9.3`, pure Python) runs as a managed child of the FastAPI lifespan (`sys.executable -m radicale --config ...`, no shell) on `CALDAV_HOST:CALDAV_PORT` (default `0.0.0.0:5232`, `CALDAV_EMBEDDED=on|off`). Config, htpasswd file, collections and the child log all live under `CALDAV_DATA_DIR` (default `caldav_data/`, gitignored). Shutdown uses `terminate()` + `wait()`, then `kill()`.
+- **Auth**: the htpasswd file is regenerated from `users` (the stored bcrypt hashes are written verbatim), mode 0600 (chmod guarded for Windows); refreshed at startup and after user create/password change/delete via one helper. Rights are `owner_only`, so each user sees only their own collections.
+- **UI/API**: `GET /stores/caldav` returns `{enabled, url, running}`; Settings → Connected accounts shows a "Phone sync (CalDAV)" block with the URL and a short DAVx5/iOS how-to, while the existing remote Sync row stays for optional external servers.
+- **Tests**: unit coverage for htpasswd generation (bcrypt lines, 0600, deleted users disappear), config generation and the enable/disable gate; an integration test starts Radicale on a random loopback port with temp storage and a temp DB and completes a real caldav round-trip (principal discovery, `make_calendar`, `save_event`, `events()`), skipping if the port cannot be bound. The suite never starts the real server: the lifecycle is gated under pytest.
+- **Not touched**: `install.py` (the installer gets the new env keys only after the integration is reviewed).
+
 ## 2026-12-19 — CalDAV sync live smoke against a real server (Radicale)
 
 - The dict-backed fake server covers the algorithm, but the real HTTP path was unproven. Installed Radicale in a throwaway venv (no repo dependency), ran it on 127.0.0.1:5232 with auth none, created a calendar and drove `sync_engine.sync_user` with a temp DB and a per-user credential:
