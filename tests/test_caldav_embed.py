@@ -159,3 +159,16 @@ def test_real_caldav_round_trip(tmp_path):
         assert uid in str(events[0].url)
     finally:
         dav.stop_process(proc, log)
+
+
+def test_default_calendar_is_provisioned_once(tmp_path):
+    from caldav_embed import ensure_default_calendar
+
+    assert ensure_default_calendar(tmp_path, "alice") is True
+    props = tmp_path / "collection" / "collection-root" / "alice" / "pisynapse" / ".Radicale.props"
+    assert props.exists() and '"VCALENDAR"' in props.read_text(encoding="utf-8")
+    # idempotent
+    assert ensure_default_calendar(tmp_path, "alice") is False
+    # unsafe names are refused, not written outside the tree
+    assert ensure_default_calendar(tmp_path, "bad/name") is False
+    assert ensure_default_calendar(tmp_path, "") is False

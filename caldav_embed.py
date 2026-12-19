@@ -148,7 +148,8 @@ def config_content(host: str, port: int, directory: Path) -> str:
         "type = owner_only\n"
         "\n"
         "[logging]\n"
-        "level = warning\n"
+        # info keeps a request trail for phone-sync debugging (the log is 0600).
+        "level = info\n"
     )
 
 
@@ -219,6 +220,37 @@ def wait_until_ready(host: str, port: int, proc: subprocess.Popen | None = None,
     return False
 
 
+def ensure_default_calendar(directory: Path | str, username: str, calendar_id: str = "pisynapse") -> bool:
+    """Create the user's default VCALENDAR collection if it is missing.
+
+    A freshly added DAVx5 account with zero calendars shows an empty list, so
+    every piSynapse user gets one. Radicale's multifilesystem layout is
+    ``collection-root/<user>/<calendar>/.Radicale.props`` where the props JSON
+    carries ``{"tag": "VCALENDAR"}``. Idempotent; returns True when created.
+    """
+    name = (username or "").strip()
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        return False
+    cal = Path(directory) / "collection" / "collection-root" / name / calendar_id
+    props = cal / ".Radicale.props"
+    if props.exists():
+        return False
+    cal.mkdir(parents=True, exist_ok=True)
+    props.write_text('{"tag": "VCALENDAR"}', encoding="utf-8")
+    return True
+
+
+async def ensure_default_calendars(directory: Path) -> int:
+    made = 0
+    for name, _hash in await db_users():
+        try:
+            if ensure_default_calendar(directory, name):
+                made += 1
+        except OSError as e:
+            logger.warning("Default calendar for %s failed: %s", name, e)
+    return made
+
+
 async def start_embedded() -> subprocess.Popen | None:
     """Start the managed server (lifespan startup). No-op under pytest/off."""
     global _process, _log_handle
@@ -235,6 +267,12 @@ async def start_embedded() -> subprocess.Popen | None:
     config_path = write_config(directory / "config", caldav_host(), caldav_port(), directory)
     await regenerate_auth_file(directory / "users")
     _process, _log_handle = spawn(config_path, directory)
+    try:
+        made = await ensure_default_calendars(directory)
+        if made:
+            logger.info("Provisioned %d default CalDAV calendar(s)", made)
+    except Exception as e:  # provisioning must never block startup
+        logger.warning("Default CalDAV calendar provisioning failed: %s", e)
     logger.info(
         "Embedded CalDAV (Radicale) started on %s:%s (data: %s)",
         caldav_host(), caldav_port(), directory,
