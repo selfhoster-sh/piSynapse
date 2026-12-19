@@ -32,6 +32,14 @@ VENV_DIR = "venv"
 LITERT_PORT = 9379
 IS_WIN = sys.platform == "win32"
 
+# Runtime bookkeeping (gitignored): a timestamped log of every install and a
+# state file so an interrupted install can resume instead of starting over.
+INSTALL_LOG_DIR = "install-logs"
+INSTALL_STATE_FILE = ".install-state.json"
+_STATE_VERSION = 1
+_LOG_HANDLE = None
+_ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+
 # Shared state passed between steps so no question is asked twice.
 STATE: dict = {}
 
@@ -41,10 +49,11 @@ BATCH_MODE = False     # --yes : accept all defaults, no prompts
 SKIP_LLM = False       # --skip-llm : skip LLM backend setup
 SKIP_TTS = False       # --skip-tts : skip TTS voice download
 SKIP_SYSTEMD = False   # --skip-systemd : skip systemd service creation
+RESUME: bool | None = None  # --resume / --no-resume; None = ask or auto
 
 
 def _parse_args() -> None:
-    global BATCH_MODE, SKIP_LLM, SKIP_TTS, SKIP_SYSTEMD
+    global BATCH_MODE, SKIP_LLM, SKIP_TTS, SKIP_SYSTEMD, RESUME
     args = sys.argv[1:]
     if "--yes" in args or "-y" in args:
         BATCH_MODE = True
@@ -54,6 +63,10 @@ def _parse_args() -> None:
         SKIP_TTS = True
     if "--skip-systemd" in args:
         SKIP_SYSTEMD = True
+    if "--resume" in args:
+        RESUME = True
+    if "--no-resume" in args:
+        RESUME = False
     if "--help" in args or "-h" in args:
         print("""
   piSynapse Installer
@@ -62,6 +75,9 @@ def _parse_args() -> None:
 
   Options:
     -y, --yes         Non-interactive mode (accept all defaults)
+    --resume          Continue an interrupted install (default: ask, or
+                      auto-resume in --yes mode)
+    --no-resume       Ignore the saved state and start from step 1
     --skip-llm        Skip LLM backend setup (model download, server start)
     --skip-tts        Skip TTS voice download
     --skip-systemd    Skip systemd service creation
@@ -243,11 +259,39 @@ OK_SYM = "\u2705"
 WARN_SYM = "\u26a0"
 ERR_SYM = "\u274c"
 
-def info(m: str) -> None:               print(blue(f"  {INFO_SYM}  {m}"))
-def ok(m: str) -> None:                 print(green(f"  {OK_SYM} {m}"))
-def warn(m: str) -> None:               print(yellow(f"  {WARN_SYM}  {m}"))
-def error(m: str) -> None:              print(red(f"  {ERR_SYM} {m}"))
-def header(m: str) -> None:             print(f"\n{blue(LINE * 56)}\n  {m}\n{blue(LINE * 56)}")
+def _plain(text: str) -> str:
+    """Strip ANSI colour codes so the install log stays readable."""
+    return _ANSI_RE.sub("", text)
+
+
+def _log_line(text: str) -> None:
+    """Tee helper output into the install log (no-op when logging is off).
+
+    Only the info/ok/warn/error/header helpers are teed -- never raw print().
+    The one-time owner API key is printed directly, so it can never reach the
+    log file.
+    """
+    if _LOG_HANDLE is None:
+        return
+    stamp = time.strftime("%H:%M:%S")
+    try:
+        for line in _plain(text).splitlines() or [""]:
+            _LOG_HANDLE.write(f"{stamp} {line}\n")
+        _LOG_HANDLE.flush()
+    except (OSError, ValueError):
+        pass  # logging must never break the install
+
+
+def _emit(text: str) -> None:
+    print(text)
+    _log_line(text)
+
+
+def info(m: str) -> None:               _emit(blue(f"  {INFO_SYM}  {m}"))
+def ok(m: str) -> None:                 _emit(green(f"  {OK_SYM} {m}"))
+def warn(m: str) -> None:               _emit(yellow(f"  {WARN_SYM}  {m}"))
+def error(m: str) -> None:              _emit(red(f"  {ERR_SYM} {m}"))
+def header(m: str) -> None:             _emit(f"\n{blue(LINE * 56)}\n  {m}\n{blue(LINE * 56)}")
 def ask(prompt: str, default: str = "") -> str:
     if BATCH_MODE:
         return default
@@ -317,6 +361,120 @@ def activation_cmd(shell: str) -> str:
         "cmd":  rf"{VENV_DIR}\Scripts\activate.bat",
     }
     return m.get(shell, f"source {VENV_DIR}/bin/activate")
+
+
+# ── Install log & resumable state ──────────────────────────────────────────────
+
+def _install_log_path(log_dir: str = INSTALL_LOG_DIR, now=None) -> str:
+    """Timestamped log path (pure: pass `now` as a time.struct_time in tests)."""
+    stamp = time.strftime("%Y%m%d-%H%M%S", now or time.localtime())
+    return os.path.join(log_dir, f"install-{stamp}.log")
+
+
+def _open_install_log(path: str) -> str:
+    """Open the install log at 0600 (it may contain paths and error output)."""
+    global _LOG_HANDLE
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    _LOG_HANDLE = os.fdopen(fd, "a", encoding="utf-8")
+    return path
+
+
+def _close_install_log() -> None:
+    global _LOG_HANDLE
+    handle, _LOG_HANDLE = _LOG_HANDLE, None
+    if handle is not None:
+        try:
+            handle.close()
+        except OSError:
+            pass
+
+
+def _load_install_state(path: str = INSTALL_STATE_FILE) -> dict:
+    """Load the resume state; a missing/corrupt/old file is simply ignored."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if not isinstance(data, dict) or data.get("version") != _STATE_VERSION:
+        return {}
+    if not isinstance(data.get("steps"), dict):
+        data["steps"] = {}
+    return data
+
+
+def _save_install_state(state: dict, path: str = INSTALL_STATE_FILE) -> None:
+    """Atomically write the state at 0600 (no secrets are stored in it)."""
+    data = dict(state, version=_STATE_VERSION)
+    tmp = f"{path}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def _clear_install_state(path: str = INSTALL_STATE_FILE) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _record_step(state: dict, key: str, status: str,
+                 error: str = "", now=None) -> dict:
+    """Record one step outcome (pure apart from the mutable `state`)."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", now or time.localtime())
+    entry = {"status": status, "at": stamp}
+    if error:
+        entry["error"] = error
+    state.setdefault("steps", {})[key] = entry
+    state["updated_at"] = stamp
+    return state
+
+
+def _has_unfinished(state: dict) -> bool:
+    """True when a previous run left a step that is neither done nor skipped."""
+    return any(
+        (entry or {}).get("status") not in ("done", "skipped")
+        for entry in (state.get("steps") or {}).values()
+    )
+
+
+# Explicit resume policy per step: "skip" is only used where re-running would
+# repeat expensive/idempotent work (or re-ask every question); "rerun" covers
+# steps whose side effects may be gone (a stopped server, a disabled service).
+_STEP_RESUME_POLICY = {
+    "python": "skip",       # pure version check
+    "system_deps": "skip",  # package installs are recorded
+    "venv": "skip",         # expensive pip install
+    "llm": "rerun",         # server may have stopped; the checks are cheap
+    "tts": "skip",          # files are verified on disk anyway
+    "env": "skip",          # avoid re-asking every question
+    "owner": "skip",        # users-table check would no-op anyway
+    "systemd": "rerun",     # the service may need enabling again
+}
+
+
+def _step_action(state: dict, key: str) -> str:
+    """'skip' when a completed step is safe to skip on resume, else 'run'."""
+    status = (state.get("steps", {}).get(key) or {}).get("status")
+    if status == "done" and _STEP_RESUME_POLICY.get(key, "rerun") == "skip":
+        return "skip"
+    return "run"
+
+
+def _resume_decision(state: dict, requested: bool | None = None) -> bool:
+    """Decide whether to resume: explicit flag wins, batch auto-resumes."""
+    if not state or not _has_unfinished(state):
+        return False
+    if requested is not None:
+        return requested
+    if BATCH_MODE:
+        return True
+    return ask_yesno("An unfinished install was found - resume it?", default=True)
 
 
 # ── Step 1: Python ────────────────────────────────────────────────────────────
@@ -1829,36 +1987,113 @@ def print_summary() -> None:
 
 # ── Entry ─────────────────────────────────────────────────────────────────────
 
+# Ordered steps. Keys are stable identifiers used by the resume state file --
+# rename a key only with a state-version bump.
+_STEPS = [
+    ("python", step_python),
+    ("system_deps", step_system_deps),
+    ("venv", step_venv),
+    ("llm", step_llm_backend),
+    ("tts", step_tts_voices),
+    ("env", step_env),
+    ("owner", step_owner),
+    ("systemd", step_systemd),
+]
+
+_SKIP_HEADERS = {
+    "llm": "4 / 7  LLM backend — skipped",
+    "tts": "5 / 7  TTS voices — skipped",
+    "systemd": "7 / 7  Systemd — skipped",
+}
+
+
+def _step_is_skipped(key: str) -> bool:
+    return ((key == "llm" and SKIP_LLM)
+            or (key == "tts" and SKIP_TTS)
+            or (key == "systemd" and SKIP_SYSTEMD))
+
+
+def _safe_save_state(state: dict, path: str) -> None:
+    """Persist state, but never let a bookkeeping failure abort the install."""
+    try:
+        _save_install_state(state, path)
+    except OSError as e:
+        warn(f"Could not save install state to {path}: {e}")
+
+
+def _run_steps() -> None:
+    state_path = INSTALL_STATE_FILE
+    state = _load_install_state(state_path)
+    resume = _resume_decision(state, RESUME)
+    if resume:
+        info("Resuming the previous install (--no-resume starts over).")
+        state = dict(state)
+    else:
+        if state:
+            info("Ignoring the previous install state and starting fresh.")
+            _clear_install_state(state_path)
+        state = {}
+    state.setdefault("started_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
+
+    for key, fn in _STEPS:
+        if _step_is_skipped(key):
+            header(_SKIP_HEADERS[key])
+            _record_step(state, key, "skipped")
+            _safe_save_state(state, state_path)
+            continue
+        if resume and _step_action(state, key) == "skip":
+            info(f"Resume: '{key}' already completed — skipping.")
+            continue
+        try:
+            fn()
+        except KeyboardInterrupt:
+            _record_step(state, key, "interrupted")
+            _safe_save_state(state, state_path)
+            error(f"Interrupted during '{key}'. Re-run with --resume to continue.")
+            raise
+        except SystemExit as e:
+            _record_step(state, key, "failed", f"exit {e.code}")
+            _safe_save_state(state, state_path)
+            if e.code not in (0, None):
+                error(f"Step '{key}' aborted. Fix the cause, then re-run with --resume.")
+            raise
+        except Exception as e:
+            _record_step(state, key, "failed", type(e).__name__)
+            _safe_save_state(state, state_path)
+            error(f"Step '{key}' failed: {type(e).__name__}: {e}")
+            error("State saved. Fix the cause, then re-run: python3 install.py --resume")
+            raise
+        _record_step(state, key, "done")
+        _safe_save_state(state, state_path)
+
+    # Every step finished: the next run is a fresh install.
+    _clear_install_state(state_path)
+
+
 def main() -> None:
     _parse_args()
     print(blue("\n  piSynapse Installer\n"))
 
-    if BATCH_MODE:
-        info("Non-interactive mode (--yes)")
+    try:
+        log_path = _install_log_path()
+        _open_install_log(log_path)
+        info(f"Install log: {log_path}")
+    except OSError as e:
+        warn(f"Could not open the install log: {e}")
 
-    if not os.path.isfile("main.py"):
-        error("main.py not found — run this script from the piSynapse project directory.")
-        sys.exit(1)
+    try:
+        if BATCH_MODE:
+            info("Non-interactive mode (--yes)")
 
-    _detect_distro()
-    step_python()
-    step_system_deps()
-    step_venv()
-    if not SKIP_LLM:
-        step_llm_backend()
-    else:
-        header("4 / 7  LLM backend — skipped")
-    if not SKIP_TTS:
-        step_tts_voices()
-    else:
-        header("5 / 7  TTS voices — skipped")
-    step_env()
-    step_owner()
-    if not SKIP_SYSTEMD:
-        step_systemd()
-    else:
-        header("7 / 7  Systemd — skipped")
-    print_summary()
+        if not os.path.isfile("main.py"):
+            error("main.py not found — run this script from the piSynapse project directory.")
+            sys.exit(1)
+
+        _detect_distro()
+        _run_steps()
+        print_summary()
+    finally:
+        _close_install_log()
 
 
 if __name__ == "__main__":

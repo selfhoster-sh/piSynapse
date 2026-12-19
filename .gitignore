@@ -12,6 +12,10 @@ _old/
 backups/
 audit_exports/
 caldav_data/
+# installer runtime bookkeeping (log + resume state)
+install-logs/
+.install-state.json
+.install-state.json.tmp
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
