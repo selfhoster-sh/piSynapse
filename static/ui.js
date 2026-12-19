@@ -16,7 +16,8 @@ const STRINGS = {
     renameTitle:'Sohbeti yeniden adlandır',
     todayLbl:'Bugün', mcNoEvents:'Bu gün için etkinlik yok',
     taskSectionActive:'Devam edenler', taskSectionDone:'Tamamlananlar', noActiveTasks:'Devam eden görev yok',
-    noteNewContentPh:'İçerik (opsiyonel)', mcAdd:'Etkinlik ekle', mcAddBtn:'Ekle', mcDur:'Süre', mcSummaryPh:'Etkinlik başlığı', mcMinutes:'dk', mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
+    noteNewContentPh:'İçerik (opsiyonel)', taskNewContentPh:'Açıklama (opsiyonel)',
+    edit:'Düzenle', save:'Kaydet', eventStart:'Başlangıç', eventDesc:'Açıklama (opsiyonel)', mcAdd:'Etkinlik ekle', mcAddBtn:'Ekle', mcDur:'Süre', mcSummaryPh:'Etkinlik başlığı', mcMinutes:'dk', mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
     ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajlar bir sonraki yanıtta otomatik özetlenecek.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Özetleme otomatik devreye girecek, uzun yanıtlarda yeni sohbet daha güvenli.',
@@ -139,7 +140,8 @@ const STRINGS = {
     renameTitle:'Rename chat',
     todayLbl:'Today', mcNoEvents:'No events this day',
     taskSectionActive:'In progress', taskSectionDone:'Completed', noActiveTasks:'No tasks in progress',
-    noteNewContentPh:'Content (optional)', mcAdd:'Add event', mcAddBtn:'Add', mcDur:'Duration', mcSummaryPh:'Event title', mcMinutes:'min', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
+    noteNewContentPh:'Content (optional)', taskNewContentPh:'Description (optional)',
+    edit:'Edit', save:'Save', eventStart:'Start', eventDesc:'Description (optional)', mcAdd:'Add event', mcAddBtn:'Add', mcDur:'Duration', mcSummaryPh:'Event title', mcMinutes:'min', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
@@ -1190,10 +1192,36 @@ function openMobSheet(){
   document.body.appendChild(el);
   _mobSheetEl = el;
   document.addEventListener('keydown', _mobEsc);
+  if(isPhone) _bindSheetDrag(el.querySelector('.mob-sheet-panel'));
   _renderMobActions();
   requestAnimationFrame(() => el.classList.add('open'));
 }
 function _mobEsc(e){ if(e.key === 'Escape') closeMobSheet(); }
+// Drag the phone sheet down from its handle area to dismiss it.
+function _bindSheetDrag(panel){
+  if(!panel) return;
+  let sy = null, dy = 0;
+  panel.addEventListener('pointerdown', (e) => {
+    if(!_mobSheetEl || !_mobSheetEl.classList.contains('is-sheet')) return;
+    if(panel.scrollTop > 0) return;
+    if(e.clientY - panel.getBoundingClientRect().top > 80) return; // handle/header only
+    sy = e.clientY; dy = 0; panel.style.transition = 'none';
+    try{ panel.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  panel.addEventListener('pointermove', (e) => {
+    if(sy === null) return;
+    dy = Math.max(0, e.clientY - sy);
+    panel.style.transform = `translateY(${dy}px)`;
+  });
+  const end = () => {
+    if(sy === null) return;
+    panel.style.transition = ''; panel.style.transform = '';
+    const d = dy; sy = null; dy = 0;
+    if(d > 90) closeMobSheet();
+  };
+  panel.addEventListener('pointerup', end);
+  panel.addEventListener('pointercancel', end);
+}
 // Keep the desktop popover glued above the + button as its content changes.
 function _positionMobPop(){
   if(!_mobSheetEl || !_mobSheetEl.classList.contains('is-pop')) return;
@@ -3818,7 +3846,9 @@ function _setStoreChrome(on){
   if(sessListEl){ if(on) sessListEl.classList.add('hidden'); else if(!memOpen) sessListEl.classList.remove('hidden'); }
   if(storeHead) storeHead.style.display = on ? 'flex' : 'none';
   if(storeList) storeList.style.display = on ? 'flex' : 'none';
-  if(chatsLabel) chatsLabel.style.display = '';
+  // The feature nav now lives above, so the empty chat-label row is hidden
+  // in store views instead of leaving a tall blank strip.
+  if(chatsLabel) chatsLabel.style.display = on ? 'none' : '';
 }
 
 function openStoreView(kind){
@@ -3848,17 +3878,59 @@ function closeStoreView(){
 const _STORE_TRASH_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
 function _storeNewRow(kind){
-  const ph = t(kind === 'notes' ? 'noteNewPh' : 'taskNewPh');
-  const content = kind === 'notes'
-    ? `<textarea class="store-new-input store-new-content" rows="2" maxlength="4000" placeholder="${esc(t('noteNewContentPh'))}" aria-label="${esc(t('noteNewContentPh'))}"></textarea>`
-    : '';
+  const isNote = kind === 'notes';
+  const ph = t(isNote ? 'noteNewPh' : 'taskNewPh');
+  const bodyPh = t(isNote ? 'noteNewContentPh' : 'taskNewContentPh');
   return `<div class="store-new-row">
-    <input class="store-new-input store-new-title" type="text" maxlength="200" placeholder="${esc(ph)}" aria-label="${esc(ph)}">
-    ${content}
-    <button class="store-new-btn" type="button" aria-label="${esc(t('storeAdd'))}" title="${esc(t('storeAdd'))}">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-    </button>
+    <div class="store-new-head">
+      <input class="store-new-input store-new-title" type="text" maxlength="200" placeholder="${esc(ph)}" aria-label="${esc(ph)}">
+      <button class="store-new-btn" type="button" aria-label="${esc(t('storeAdd'))}" title="${esc(t('storeAdd'))}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </button>
+    </div>
+    <textarea class="store-new-input store-new-content" rows="2" maxlength="4000" placeholder="${esc(bodyPh)}" aria-label="${esc(bodyPh)}"></textarea>
   </div>`;
+}
+
+const _STORE_EDIT_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
+function _storeEditBtn(){
+  return `<button class="mem-del-btn store-edit" type="button" aria-label="${t('edit')}" title="${t('edit')}">${_STORE_EDIT_SVG}</button>`;
+}
+function _startStoreEdit(kind, card){
+  const existing = card.querySelector('.store-edit-form');
+  card.classList.add('open');
+  if(existing){ existing.querySelector('input,textarea')?.focus(); return; }
+  const detail = card.querySelector('.store-detail');
+  if(!detail) return;
+  const title = card.dataset.title || '', body = card.dataset.body || '', start = card.dataset.start || '';
+  const form = document.createElement('div');
+  form.className = 'store-edit-form';
+  form.innerHTML = `
+    <input class="ob-input se-title" maxlength="200" value="${esc(title)}" aria-label="${t('edit')}">
+    ${kind === 'events' ? `<input class="ob-input se-start" maxlength="40" value="${esc(start)}" placeholder="YYYY-MM-DDTHH:MM" aria-label="${t('eventStart')}">` : ''}
+    <textarea class="ob-input se-body" rows="3" maxlength="4000" placeholder="${esc(kind === 'events' ? t('eventDesc') : kind === 'tasks' ? t('taskNewContentPh') : t('noteNewContentPh'))}">${esc(body)}</textarea>
+    <div class="store-edit-actions">
+      <button class="se-cancel" type="button">${t('cancel')}</button>
+      <button class="se-save" type="button">${t('save')}</button>
+    </div>`;
+  detail.after(form);
+  form.querySelector('.se-cancel').onclick = (e) => { e.stopPropagation(); form.remove(); };
+  form.querySelector('.se-save').onclick = async (e) => {
+    e.stopPropagation();
+    const ttl = form.querySelector('.se-title').value.trim();
+    const bdy = form.querySelector('.se-body').value;
+    if(!ttl){ form.querySelector('.se-title').focus(); return; }
+    try{
+      if(kind === 'notes') await api('PATCH', '/stores/notes/' + encodeURIComponent(card.dataset.id), { title: ttl, content: bdy });
+      else if(kind === 'tasks') await api('PATCH', '/stores/tasks/' + encodeURIComponent(card.dataset.id), { summary: ttl, notes: bdy });
+      else {
+        const st = form.querySelector('.se-start').value.trim();
+        await api('PATCH', '/stores/events/' + encodeURIComponent(card.dataset.id), { summary: ttl, description: bdy, ...(st && st !== start ? { start_time: st } : {}) });
+      }
+      await loadStoreView();
+    }catch{ toast(t('connErr'), true); }
+  };
+  form.querySelector('.se-title').focus();
 }
 
 function _noteCard(n){
@@ -3870,6 +3942,7 @@ function _noteCard(n){
       ${prev ? `<span class="store-preview">${esc(prev)}</span>` : ''}
     </button>
     <div class="store-detail">${esc(n.content || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}${n.category ? `<div class="store-meta">${esc(n.category)}</div>` : ''}</div>
+    ${_storeEditBtn()}
     <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
   </div>`;
 }
@@ -3877,7 +3950,7 @@ function _noteCard(n){
 function _taskCard(task){
   const done = !!task.completed;
   const due = task.due ? `<span class="store-meta">${t('dueLabel')}: ${esc(task.due)}</span>` : '';
-  return `<div class="store-card store-task${done ? ' done' : ''}" data-id="${esc(task.uid)}" data-title="${esc(task.summary || '')}">
+  return `<div class="store-card store-task${done ? ' done' : ''}" data-id="${esc(task.uid)}" data-title="${esc(task.summary || '')}" data-body="${esc(task.notes || '')}">
     <button class="store-check${done ? ' done' : ''}" type="button" aria-label="${t('taskDoneConfirm')}" title="${t('taskDoneConfirm')}">
       ${done ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
     </button>
@@ -3886,6 +3959,7 @@ function _taskCard(task){
       ${due}
     </button>
     <div class="store-detail">${esc(task.notes || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}</div>
+    ${_storeEditBtn()}
     <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
   </div>`;
 }
@@ -3903,12 +3977,13 @@ function _eventStart(ev){
 
 function _eventCard(ev){
   const meta = [_eventStart(ev), ev.location].filter(Boolean).map(esc).join(' · ');
-  return `<div class="store-card" data-id="${esc(ev.uid)}" data-title="${esc(ev.summary || '')}">
+  return `<div class="store-card" data-id="${esc(ev.uid)}" data-title="${esc(ev.summary || '')}" data-start="${esc(ev.start_time || '')}" data-body="${esc(ev.description || '')}">
     <button class="store-row" type="button">
       <span class="store-title">${esc(ev.summary || '')}</span>
       ${meta ? `<span class="store-meta">${meta}</span>` : ''}
     </button>
     <div class="store-detail">${esc(ev.description || '') || `<span class="store-meta">${t('noteEmptyBody')}</span>`}</div>
+    ${_storeEditBtn()}
     <button class="mem-del-btn store-del" type="button" aria-label="${t('del')}" title="${t('del')}">${_STORE_TRASH_SVG}</button>
   </div>`;
 }
@@ -3922,6 +3997,12 @@ function _wireStoreList(list, kind){
       e.stopPropagation();
       const card = btn.closest('.store-card');
       askDeleteStore(kind === 'notes' ? 'note' : kind === 'tasks' ? 'task' : 'event', card.dataset.id, card.dataset.title);
+    });
+  });
+  list.querySelectorAll('.store-edit').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      _startStoreEdit(kind, btn.closest('.store-card'));
     });
   });
   list.querySelectorAll('.store-check').forEach(btn => {
@@ -3957,6 +4038,7 @@ function calAddForm(){
       </select>
       <button class="mc-save" onclick="calAddSave()">${esc(t('mcAddBtn'))}</button>
     </div>
+    <textarea class="ob-input" id="mc-f-desc" rows="2" maxlength="4000" placeholder="${esc(t('eventDesc'))}"></textarea>
     <div class="ob-err" id="mc-f-err" role="alert"></div>
   </div>`;
   document.getElementById('mc-f-summary')?.focus();
@@ -3969,7 +4051,8 @@ async function calAddSave(){
   if(!summary){ if(err) err.textContent = t('mcSummaryPh'); return; }
   if(!_calSel){ return; }
   try{
-    await api('POST', '/stores/events', { summary: summary, start_time: `${_calSel}T${tm}:00`, duration_minutes: dur });
+    const desc = document.getElementById('mc-f-desc')?.value || '';
+    await api('POST', '/stores/events', { summary: summary, start_time: `${_calSel}T${tm}:00`, duration_minutes: dur, description: desc });
     await loadStoreView();
   }catch(e){ if(err) err.textContent = t('connErr'); }
 }
@@ -4065,7 +4148,7 @@ async function createStoreItem(kind, value, content){
   if(!text) return;
   try{
     if(kind === 'notes') await api('POST', '/stores/notes', { title: text, content: (content || '') });
-    else await api('POST', '/stores/tasks', { summary: text });
+    else await api('POST', '/stores/tasks', { summary: text, notes: (content || '') });
     await loadStoreView();
   }catch{ toast(t('connErr'), true); }
 }

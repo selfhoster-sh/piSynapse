@@ -334,9 +334,10 @@ button,input,select,textarea{font-family:inherit}
 .sb-store-head{display:none}
 #sidebar-store-list{display:none;flex-direction:column;gap:6px;padding:4px 8px;flex:1;overflow-y:auto;animation:fadeIn .2s ease}
 .store-nav-btn.active{color:var(--md-sys-color-primary);background:color-mix(in srgb,var(--md-sys-color-primary) 12%,transparent)}
-.store-new-row{display:flex;align-items:center;gap:4px;padding:2px 0 4px;flex-wrap:wrap}
-.store-new-content{flex-basis:100%;order:2;resize:vertical;min-height:38px;border-radius:var(--md-shape-md)!important}
-.store-new-row .store-new-btn{order:1;margin-left:auto}
+.store-new-row{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:2px 0 6px}
+.store-new-head{display:flex;align-items:center;gap:6px}
+.store-new-head .store-new-input{flex:1;min-width:0}
+.store-new-content{width:100%;box-sizing:border-box;resize:vertical;min-height:38px;border-radius:var(--md-shape-md)!important}
 .store-sec-head{padding:10px 4px 4px;font-size:var(--md-typescale-label-s-size);letter-spacing:.05em;
   text-transform:uppercase;color:var(--md-sys-color-on-surface-variant)}
 .store-new-input{flex:1;min-width:0;background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline-variant);
@@ -384,7 +385,8 @@ button,input,select,textarea{font-family:inherit}
 .mc-day.other{color:color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent)}
 .mc-day.today span{width:23px;height:23px;border-radius:var(--md-shape-full);background:var(--md-sys-color-primary);
   color:var(--md-sys-color-on-primary);display:flex;align-items:center;justify-content:center}
-.mc-day.sel{box-shadow:inset 0 0 0 1.5px var(--md-sys-color-primary)}
+.mc-day.sel{background:color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent)}
+.mc-day.today.sel{background:none}
 .mc-dot{position:absolute;top:3px;right:5px;width:4px;height:4px;
   border-radius:50%;background:var(--md-sys-color-primary);font-style:normal}
 .mc-actions{display:flex;align-items:center;gap:6px;margin-top:6px}
@@ -401,8 +403,16 @@ button,input,select,textarea{font-family:inherit}
   font:inherit;font-size:var(--md-typescale-label-m-size);cursor:pointer}
 .mc-list-head{margin:2px 10px 6px;font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);text-transform:capitalize}
 .mc-list{display:flex;flex-direction:column;gap:6px;padding:0 8px 8px}
-.store-del{top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:var(--md-shape-full);
+.store-card .store-del{top:50%;right:8px;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:var(--md-shape-full);
   display:flex;align-items:center;justify-content:center}
+.store-card .store-edit{top:50%;right:40px;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:var(--md-shape-full);
+  display:flex;align-items:center;justify-content:center}
+.store-edit-form{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--md-sys-color-outline-variant)}
+.store-edit-form .ob-input{padding:8px 10px;font-size:var(--md-typescale-body-m-size);border-radius:var(--md-shape-sm)}
+.store-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+.store-edit-actions button{padding:7px 14px;border:none;border-radius:var(--md-shape-full);font:inherit;font-size:var(--md-typescale-label-m-size);cursor:pointer}
+.se-cancel{background:none;color:var(--md-sys-color-on-surface-variant)}
+.se-save{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)}
 
 .sb-footer{padding:10px 10px 16px;
   display:flex;flex-direction:column;gap:6px}
@@ -1218,7 +1228,8 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   .fb-tab{padding:11px 16px;min-height:44px}
   .fb-tabs .fb-tabs-cap{padding:11px 2px 11px 0;line-height:1}
   .store-new-btn,.rail-btn{width:44px;height:44px}
-  .store-del{min-width:44px;min-height:44px;width:44px;height:44px;top:2px;right:2px}
+  .store-card .store-del{min-width:44px;min-height:44px;width:44px;height:44px;top:50%;right:2px}
+  .store-card .store-edit{min-width:44px;min-height:44px;width:44px;height:44px;top:50%;right:46px}
   .store-check{left:8px;top:9px;width:20px;height:20px}
   .store-check::after{content:'';position:absolute;inset:-12px}
 }
