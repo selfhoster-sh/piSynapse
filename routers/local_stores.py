@@ -16,7 +16,6 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from auth import current_user
-from store_events import subscribe, unsubscribe
 from db import (
     create_local_event,
     create_local_note,
@@ -34,6 +33,7 @@ from db import (
     update_local_note,
     update_local_task,
 )
+from store_events import subscribe, unsubscribe
 from sync_engine import sync_status, sync_user
 
 router = APIRouter(prefix="/stores", tags=["stores"])

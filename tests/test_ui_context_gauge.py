@@ -7,12 +7,12 @@ summary text never rides in SSE events. Static/unit guards.
 """
 import asyncio
 import types
+from pathlib import Path
 
 import pytest
 
 import db as dbmod
 import routers.chat as rc
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UI_CSS = ROOT / "static" / "ui.css"

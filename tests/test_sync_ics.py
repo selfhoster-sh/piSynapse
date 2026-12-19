@@ -1,6 +1,5 @@
 """Pure .ics <-> local row mapping for the CalDAV sync engine (phase 1)."""
 
-from datetime import date, datetime
 
 from sync_ics import (
     event_to_ics,

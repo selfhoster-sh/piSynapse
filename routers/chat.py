@@ -408,7 +408,8 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
     if req.session_id in _busy_sessions:
         raise HTTPException(status_code=409, detail="A reply is already being generated for this session.")
     _busy_sessions.add(req.session_id)
-    from sync_engine import turn_finished as _turn_finished, turn_started as _turn_started
+    from sync_engine import turn_finished as _turn_finished
+    from sync_engine import turn_started as _turn_started
     _turn_started(user_id)
 
     # Token budget pre-check (OWASP LLM10): bound the unbounded user input

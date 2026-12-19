@@ -4129,11 +4129,14 @@ async def update_local_note(note_id: int, user_id: str, title: str | None = None
     user_id = user_id or "default"
     sets, vals = [], []
     if title is not None:
-        sets.append("title = ?"); vals.append((title or "")[:200])
+        sets.append("title = ?")
+        vals.append((title or "")[:200])
     if content is not None:
-        sets.append("content = ?"); vals.append(content or "")
+        sets.append("content = ?")
+        vals.append(content or "")
     if category is not None:
-        sets.append("category = ?"); vals.append((category or "")[:100])
+        sets.append("category = ?")
+        vals.append((category or "")[:100])
     if not sets:
         return await get_local_note(note_id, user_id) is not None
     sets.append("updated_at = CURRENT_TIMESTAMP")
@@ -4241,15 +4244,20 @@ async def update_local_task(uid_prefix: str, user_id: str, summary: str | None =
         uid = row[0]
         sets, vals = [], []
         if summary is not None:
-            sets.append("summary = ?"); vals.append((summary or "")[:200])
+            sets.append("summary = ?")
+            vals.append((summary or "")[:200])
         if due is not None:
-            sets.append("due = ?"); vals.append(due or "")
+            sets.append("due = ?")
+            vals.append(due or "")
         if priority is not None:
-            sets.append("priority = ?"); vals.append(int(priority or 0))
+            sets.append("priority = ?")
+            vals.append(int(priority or 0))
         if notes is not None:
-            sets.append("notes = ?"); vals.append(notes or "")
+            sets.append("notes = ?")
+            vals.append(notes or "")
         if completed is not None:
-            sets.append("completed = ?"); vals.append(1 if completed else 0)
+            sets.append("completed = ?")
+            vals.append(1 if completed else 0)
             sets.append("completed_at = CURRENT_TIMESTAMP" if completed else "completed_at = NULL")
         if not sets:
             return True
@@ -4456,19 +4464,26 @@ async def update_local_event(uid_prefix: str, user_id: str, summary: str | None 
         uid = row[0]
         sets, vals = [], []
         if summary is not None:
-            sets.append("summary = ?"); vals.append((summary or "")[:200])
+            sets.append("summary = ?")
+            vals.append((summary or "")[:200])
         if start_time is not None:
-            sets.append("start_time = ?"); vals.append(start_time or "")
+            sets.append("start_time = ?")
+            vals.append(start_time or "")
         if end_time is not None:
-            sets.append("end_time = ?"); vals.append(end_time or "")
+            sets.append("end_time = ?")
+            vals.append(end_time or "")
         if all_day is not None:
-            sets.append("all_day = ?"); vals.append(1 if all_day else 0)
+            sets.append("all_day = ?")
+            vals.append(1 if all_day else 0)
         if location is not None:
-            sets.append("location = ?"); vals.append(location or "")
+            sets.append("location = ?")
+            vals.append(location or "")
         if description is not None:
-            sets.append("description = ?"); vals.append(description or "")
+            sets.append("description = ?")
+            vals.append(description or "")
         if rrule is not None:
-            sets.append("rrule = ?"); vals.append(rrule or "")
+            sets.append("rrule = ?")
+            vals.append(rrule or "")
         if not sets:
             return True
         sets.append("updated_at = CURRENT_TIMESTAMP")
@@ -4592,9 +4607,11 @@ async def set_sync_account_status(account_id: int, user_id: str,
     user_id = user_id or "default"
     sets, vals = ["updated_at = CURRENT_TIMESTAMP"], []
     if last_sync_at is not _UNSET:
-        sets.append("last_sync_at = ?"); vals.append(last_sync_at)
+        sets.append("last_sync_at = ?")
+        vals.append(last_sync_at)
     if last_error is not _UNSET:
-        sets.append("last_error = ?"); vals.append(None if last_error is None else str(last_error)[:1000])
+        sets.append("last_error = ?")
+        vals.append(None if last_error is None else str(last_error)[:1000])
     vals += [int(account_id), user_id]
     db = await get_db()
     async with _write_lock():
@@ -4620,7 +4637,8 @@ async def list_sync_state(account_id: int, user_id: str, entity: str | None = No
     sql = f"SELECT {_SYNC_STATE_COLS} FROM sync_state WHERE account_id = ? AND user_id = ?"
     params: list = [int(account_id), user_id]
     if entity:
-        sql += " AND entity = ?"; params.append(entity)
+        sql += " AND entity = ?"
+        params.append(entity)
     async with db.execute(sql + " ORDER BY id ASC", params) as cur:
         return [_sync_state_row(r) for r in await cur.fetchall()]
 
@@ -4664,7 +4682,8 @@ async def upsert_sync_state(account_id: int, user_id: str, entity: str, local_ui
                 if col == "last_synced_at":
                     updates.append(f"{col} = CURRENT_TIMESTAMP")
                 else:
-                    updates.append(f"{col} = ?"); vals.append(fields[col])
+                    updates.append(f"{col} = ?")
+                    vals.append(fields[col])
             vals += [int(account_id), user_id, entity, local_uid]
             cur = await db.execute(
                 f"UPDATE sync_state SET {', '.join(updates)} "
@@ -4749,7 +4768,8 @@ async def list_sync_conflicts(user_id: str, account_id: int | None = None,
     sql = f"SELECT {_SYNC_CONFLICT_COLS} FROM sync_conflicts WHERE user_id = ?"
     params: list = [user_id]
     if account_id is not None:
-        sql += " AND account_id = ?"; params.append(int(account_id))
+        sql += " AND account_id = ?"
+        params.append(int(account_id))
     if unresolved_only:
         sql += " AND resolved = ''"
     async with db.execute(sql + " ORDER BY id DESC", params) as cur:
@@ -4762,7 +4782,8 @@ async def count_sync_conflicts(user_id: str, account_id: int | None = None) -> i
     sql = "SELECT COUNT(*) FROM sync_conflicts WHERE user_id = ?"
     params: list = [user_id]
     if account_id is not None:
-        sql += " AND account_id = ?"; params.append(int(account_id))
+        sql += " AND account_id = ?"
+        params.append(int(account_id))
     async with db.execute(sql, params) as cur:
         row = await cur.fetchone()
     return int(row[0]) if row else 0

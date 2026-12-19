@@ -104,7 +104,8 @@ def test_intent_info_log_never_carries_the_full_message(monkeypatch, caplog):
 
 def test_fail_open_key_resolver_is_gone():
     """Unknown keys must never resolve to the default user: the only key
-    resolver is the DB-backed resolve_user_by_key (fail-closed)."""
+    resolver is the DB-backed resolve_user_by_key (fail-closed).
+    """
     import config
 
     assert not hasattr(config, "get_user_id_for_key")

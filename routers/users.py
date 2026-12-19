@@ -108,7 +108,6 @@ class PasswordRequest(BaseModel):
 async def register_user(req: RegisterRequest, response: Response, request: Request):
     """Create a user + API key. First user becomes admin."""
     from config import get
-
     from db import count_users, create_session, create_user, set_password
 
     # Closed by default, but the first account is always allowed: a fresh

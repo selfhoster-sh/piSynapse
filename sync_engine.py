@@ -26,8 +26,8 @@ from sync_ics import (
     ics_to_event,
     note_to_vjournal,
     task_to_vtodo,
-    vtodo_to_task,
     vjournal_to_note,
+    vtodo_to_task,
 )
 
 logger = logging.getLogger("piSynapse")
@@ -231,7 +231,7 @@ class _DirItem:
         self.href = path.name
         data = path.read_text(encoding="utf-8", errors="replace")
         self.data = data
-        self.etag = '"%s"' % hashlib.sha1(data.encode("utf-8")).hexdigest()
+        self.etag = f'"{hashlib.sha1(data.encode("utf-8")).hexdigest()}"'
 
 
 class _DirCollection:

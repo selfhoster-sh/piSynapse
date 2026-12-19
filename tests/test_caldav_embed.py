@@ -55,7 +55,7 @@ def test_htpasswd_file_is_0600(tmp_path):
 
 
 def test_regenerated_auth_file_tracks_db_users(tmp_path):
-    alice = _user_with_password("alice")
+    _user_with_password("alice")
     bob = _user_with_password("bob")
     path = _run(dav.regenerate_auth_file(tmp_path / "users"))
     text = path.read_text(encoding="utf-8")

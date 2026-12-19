@@ -11,7 +11,6 @@ from db import (
     complete_local_task,
     create_local_task,
     delete_local_task,
-    get_local_task,
     list_local_tasks,
     search_local_tasks,
 )

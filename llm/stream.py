@@ -31,7 +31,6 @@ from .payload import (
 from .utils import (
     _TOOL_ASK_HINT,
     CONTINUATION_NOTE,
-    append_continuation_reminder,
     TRUNCATION_RETRY_NOTE,
     _bare_tool_name,
     _check_tool_leak,
@@ -42,6 +41,7 @@ from .utils import (
     _normalize_usage,
     _shrink_tool_responses,
     _wants_tools_hint,
+    append_continuation_reminder,
     chip_clarify_response,
     clean_reasoning,
     is_lookup_tool,
