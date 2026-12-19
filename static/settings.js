@@ -67,9 +67,6 @@ const PS_KEY_MAP = {
   AUTO_SEND_ON_VOICE: ['voice','Voice'],
   AUTO_TTS_ON_VOICE: ['voice','Voice'],
 
-  NEXTCLOUD_URL: ['connection','Nextcloud'],
-  NEXTCLOUD_USER: ['connection','Nextcloud'],
-  NEXTCLOUD_PASSWORD: ['connection','Nextcloud'],
   REGISTRATION_OPEN: ['connection','Server'],
 
   LLM_TOP_P: ['advanced','Generation'],
@@ -98,7 +95,10 @@ const PS_PERSONAL_KEYS = new Set([
 
 // Owned elsewhere in the UI (language control in Appearance, thinking slider in
 // the composer) — shown nowhere in settings to avoid two sources of truth.
-const PS_HIDDEN_KEYS = new Set(['UI_LANGUAGE', 'LLM_REASONING_EFFORT']);
+// There is no global Nextcloud: every user connects their own account in
+// the connection page's connected-accounts block (encrypted per-user store).
+const PS_HIDDEN_KEYS = new Set(['UI_LANGUAGE', 'LLM_REASONING_EFFORT',
+  'NEXTCLOUD_URL', 'NEXTCLOUD_USER', 'NEXTCLOUD_PASSWORD']);
 
 // Values that must render as password inputs.
 const PS_SECRET_KEYS = new Set(['NEXTCLOUD_PASSWORD', 'SERVER_API_KEY']);
