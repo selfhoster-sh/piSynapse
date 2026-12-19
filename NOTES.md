@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — CalDAV sync live smoke against a real server (Radicale)
+
+- The dict-backed fake server covers the algorithm, but the real HTTP path was unproven. Installed Radicale in a throwaway venv (no repo dependency), ran it on 127.0.0.1:5232 with auth none, created a calendar and drove `sync_engine.sync_user` with a temp DB and a per-user credential:
+  - local create -> pushed to the remote (verified through the caldav client) ✓
+  - remote create -> pulled/imported locally ✓
+  - both sides edited the same event -> conflict counted, the local version won and was pushed, the losing remote version was preserved in `sync_conflicts` (1 row) ✓
+  - remote delete -> local row deleted ✓
+  - `sync_status` reported the account's last_sync_at with no error ✓
+- Temp server, collections and DB removed afterwards; the live 8765/9379 processes were not touched. Against a user's own Nextcloud the same smoke can be run later with their credentials.
+
 ## 2026-12-19 — CalDAV sync engine phases 1-5 (branch feat/caldav-sync-engine)
 
 - **Schema** (`db.py::init_db`): new owner-scoped `sync_accounts` (remote URL/user, enabled, `last_sync_at`, `last_error`, unique per user+URL+user), `sync_state` (per account/entity/local uid: remote href+ETag, `local_dirty`, `deleted` tombstone, unique per account+entity+uid) and `sync_conflicts` (both .ics versions, resolution, review trail). Accessors live in `db.py`; no MIGRATIONS entry is needed for new tables.
