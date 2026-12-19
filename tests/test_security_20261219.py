@@ -177,15 +177,22 @@ def test_save_credential_rejects_bad_nextcloud_url():
 
 
 def test_recurring_expansion_is_bounded_for_huge_window():
+    import time
+
     async def _go():
         alice, _ = await dbmod.create_user("alice")
         await dbmod.create_local_event(
             alice["id"], "daily", "2020-01-01T09:00", "2020-01-01T10:00",
             rrule="FREQ=DAILY",
         )
-        return await dbmod.list_local_events(
-            alice["id"], datetime(1900, 1, 1), datetime(2100, 1, 1)
+        t0 = time.perf_counter()
+        items = await dbmod.list_local_events(
+            alice["id"], datetime(2, 1, 1), datetime(9999, 1, 1)
         )
+        return items, time.perf_counter() - t0
 
-    items = asyncio.run(_go())
+    items, elapsed = asyncio.run(_go())
     assert 0 < len(items) <= 1000
+    # Unbounded materialization of a ~9000-year daily rule takes seconds;
+    # the occurrence-capped loop is milliseconds. Wide margin on purpose.
+    assert elapsed < 2.0, f"recurrence expansion took {elapsed:.2f}s"
