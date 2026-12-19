@@ -14,7 +14,7 @@ const STRINGS = {
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
     renameTitle:'Sohbeti yeniden adlandır',
-    mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
+    todayLbl:'Bugün', mcNoEvents:'Bu gün için etkinlik yok', mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
     ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajlar bir sonraki yanıtta otomatik özetlenecek.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Özetleme otomatik devreye girecek, uzun yanıtlarda yeni sohbet daha güvenli.',
@@ -135,7 +135,7 @@ const STRINGS = {
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
     renameTitle:'Rename chat',
-    mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
+    todayLbl:'Today', mcNoEvents:'No events this day', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
@@ -3939,6 +3939,54 @@ function _wireStoreList(list, kind){
   });
 }
 
+// Month calendar for the events store (user request 2026-12-19): a real
+// month grid with event dots, today highlighted, and the selected day's
+// events listed below. Data comes from the range window of /stores/events.
+let _calCursor = null, _calSel = null, _calEvents = [];
+function _ymd(d){ const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+function _calMonthFirst(){ const c = _calCursor || new Date(); return new Date(c.getFullYear(), c.getMonth(), 1); }
+function calShift(delta){ const f = _calMonthFirst(); _calCursor = new Date(f.getFullYear(), f.getMonth() + delta, 1); _calSel = null; loadStoreView(); }
+function calToday(){ _calCursor = new Date(); _calSel = _ymd(new Date()); loadStoreView(); }
+function calPick(day){ _calSel = day; _renderMonthCal(); }
+function _monthViewHtml(items){
+  const loc = lang === 'tr' ? 'tr-TR' : 'en-GB';
+  const first = _calMonthFirst();
+  const offset = (first.getDay() + 6) % 7; // Monday-first grid
+  const gridStart = new Date(first); gridStart.setDate(1 - offset);
+  const byDay = {};
+  items.forEach(it => { const k = String(it.start_time || '').slice(0, 10); (byDay[k] = byDay[k] || []).push(it); });
+  const todayK = _ymd(new Date());
+  const sel = _calSel || (todayK.slice(0, 7) === _ymd(first).slice(0, 7) ? todayK : _ymd(first));
+  _calSel = sel;
+  let cells = '';
+  for(let i = 0; i < 42; i++){
+    const d = new Date(gridStart); d.setDate(gridStart.getDate() + i);
+    const k = _ymd(d), other = d.getMonth() !== first.getMonth(), n = (byDay[k] || []).length;
+    cells += `<button class="mc-day${other ? ' other' : ''}${k === todayK ? ' today' : ''}${k === sel ? ' sel' : ''}${n ? ' has-ev' : ''}" onclick="calPick('${k}')" aria-label="${k}${n ? ', ' + n : ''}"><span>${d.getDate()}</span>${n ? '<i class="mc-dot"></i>' : ''}</button>`;
+  }
+  const wk = lang === 'tr' ? ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'] : ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const dayEvents = byDay[sel] || [];
+  const selLabel = new Date(sel + 'T12:00:00').toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'short' });
+  return `<div class="month-cal">
+      <div class="mc-head">
+        <button class="mc-nav" onclick="calShift(-1)" aria-label="Önceki ay">‹</button>
+        <span class="mc-title">${first.toLocaleDateString(loc, { month: 'long', year: 'numeric' })}</span>
+        <button class="mc-nav" onclick="calShift(1)" aria-label="Sonraki ay">›</button>
+      </div>
+      <div class="mc-weekdays">${wk.map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="mc-grid">${cells}</div>
+      <button class="mc-today" onclick="calToday()">${t('todayLbl')}</button>
+    </div>
+    <div class="mc-list-head">${esc(selLabel)}</div>
+    <div class="mc-list">${dayEvents.length ? dayEvents.map(_eventCard).join('') : `<div class="mem-empty">${t('mcNoEvents')}</div>`}</div>`;
+}
+function _renderMonthCal(){
+  const list = document.getElementById('sidebar-store-list');
+  if(!list) return;
+  list.innerHTML = _monthViewHtml(_calEvents);
+  _wireStoreList(list, 'events');
+}
+
 async function loadStoreView(){
   const kind = storeView;
   if(!kind) return;
@@ -3949,7 +3997,13 @@ async function loadStoreView(){
     let items = [];
     if(kind === 'notes') items = (await api('GET', '/stores/notes')) || [];
     else if(kind === 'tasks') items = (await api('GET', '/stores/tasks')) || [];
-    else items = (await api('GET', '/stores/events')) || [];
+    else {
+      const first = _calMonthFirst();
+      const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
+      _calEvents = (await api('GET', `/stores/events?start=${encodeURIComponent(first.toISOString())}&end=${encodeURIComponent(next.toISOString())}`)) || [];
+      _renderMonthCal();
+      return;
+    }
     const newRow = kind === 'events' ? '' : _storeNewRow(kind);
     if(!items.length){
       list.innerHTML = newRow + `<div class="mem-empty">${t(STORE_META[kind].empty)}</div>`;

@@ -55,8 +55,10 @@ def test_store_js_uses_the_local_store_api():
                "async function createStoreItem", "async function toggleStoreTask",
                "function askDeleteStore", "function railOpen"):
         assert fn in js
-    for path in ("'/stores/notes'", "'/stores/tasks'", "'/stores/events'"):
+    for path in ("'/stores/notes'", "'/stores/tasks'"):
         assert path in js
+    # The events view requests an explicit month window.
+    assert "/stores/events?" in js
     # Deletes go straight to the local stores, not through the LLM tool loop.
     assert "'/stores/notes/'" in js and "'/stores/tasks/'" in js and "'/stores/events/'" in js
     assert "tool === 'store_delete_note'" in js

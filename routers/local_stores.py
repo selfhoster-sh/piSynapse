@@ -178,9 +178,22 @@ class EventUpdate(BaseModel):
 
 
 @router.get("/events")
-async def list_events(request: Request, days_ahead: int = Query(7, ge=1, le=365)) -> list[dict]:
+async def list_events(request: Request, days_ahead: int = Query(7, ge=1, le=365),
+                      start: str | None = Query(None), end: str | None = Query(None)) -> list[dict]:
+    # A month view needs an explicit window (including past days); the plain
+    # list keeps the rolling days_ahead window.
     now = datetime.now()
-    return await list_local_events(current_user(request), now, now + timedelta(days=days_ahead))
+    if start or end:
+        try:
+            ws = datetime.fromisoformat(start) if start else now
+            we = datetime.fromisoformat(end) if end else now + timedelta(days=days_ahead)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="start/end must be ISO datetimes")
+        if we <= ws:
+            raise HTTPException(status_code=400, detail="end must be after start")
+    else:
+        ws, we = now, now + timedelta(days=days_ahead)
+    return await list_local_events(current_user(request), ws, we)
 
 
 @router.post("/events", status_code=201)
