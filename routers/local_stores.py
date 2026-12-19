@@ -30,6 +30,7 @@ from db import (
     update_local_note,
     update_local_task,
 )
+from sync_engine import sync_status, sync_user
 
 router = APIRouter(prefix="/stores", tags=["stores"])
 
@@ -250,3 +251,24 @@ async def delete_event(uid: str, request: Request) -> dict:
     if event is None or not await delete_local_event(uid, owner):
         raise HTTPException(status_code=404, detail="Event not found")
     return {"deleted": True, "uid": event["uid"]}
+
+
+# ── CalDAV sync ────────────────────────────────────────────────────────────
+
+@router.post("/sync")
+async def sync_now(request: Request) -> dict:
+    """Run the two-way CalDAV sync for every account of the caller.
+
+    The engine captures its own per-account failures into the sync account
+    rows, so this endpoint always answers with a result list instead of a 5xx.
+    """
+    owner = current_user(request)
+    results = await sync_user(owner)
+    status = await sync_status(owner)
+    return {"results": results, **status}
+
+
+@router.get("/sync/status")
+async def sync_state(request: Request) -> dict:
+    """Last sync timestamp / error per account plus the conflict count."""
+    return await sync_status(current_user(request))

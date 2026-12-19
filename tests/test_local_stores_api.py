@@ -190,3 +190,33 @@ def test_requires_authentication(api):
     assert client.get("/stores/notes").status_code == 401
     assert client.post("/stores/tasks", json={"summary": "x"}).status_code == 401
     assert client.get("/stores/events").status_code == 401
+    assert client.post("/stores/sync").status_code == 401
+    assert client.get("/stores/sync/status").status_code == 401
+
+
+# ── CalDAV sync ───────────────────────────────────────────────────────────
+
+def test_sync_status_and_now_without_an_account(api):
+    client, ctx = api
+    h = _h(ctx, "alice")
+
+    status = client.get("/stores/sync/status", headers=h)
+    assert status.status_code == 200
+    assert status.json() == {"accounts": [], "conflicts": 0}
+
+    # No CalDAV credential/account: nothing to sync, and no error either.
+    now = client.post("/stores/sync", headers=h)
+    assert now.status_code == 200
+    assert now.json()["results"] == [] and now.json()["accounts"] == []
+
+
+def test_sync_status_is_owner_scoped(api):
+    client, ctx = api
+    alice_id = ctx["alice"][0]["id"]
+
+    async def seed():
+        await dbmod.ensure_sync_account(alice_id, "https://cal.example/dav/", "alice")
+
+    asyncio.run(seed())
+    assert len(client.get("/stores/sync/status", headers=_h(ctx, "alice")).json()["accounts"]) == 1
+    assert client.get("/stores/sync/status", headers=_h(ctx, "bob")).json()["accounts"] == []

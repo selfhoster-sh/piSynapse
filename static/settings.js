@@ -912,9 +912,16 @@ async function loadCredsBox(){
   const box = document.getElementById('creds-box'); if (!box) return;
   let creds = [];
   try { creds = (await api('GET', '/users/me/credentials')).credentials || []; } catch (e) {}
+  let sync = { accounts: [], conflicts: 0 };
+  try { sync = await api('GET', '/stores/sync/status') || sync; } catch (e) {}
   const by = {}; creds.forEach(c => { by[c.provider] = c; });
   const mail = by.gmail || by.proton;
   const nc = by.nextcloud;
+  const syncAcc = (sync.accounts || [])[0];
+  const syncLine = syncAcc
+    ? (syncAcc.last_error ? t('syncError').replace('{e}', syncAcc.last_error)
+       : (syncAcc.last_sync_at ? t('syncOk').replace('{t}', syncAcc.last_sync_at) : t('syncNever')))
+    : t('syncNever');
   box.innerHTML = `
     <div class="cred-block">
       <div class="cred-head"><span>${esc(t('credMail'))}</span>
@@ -942,8 +949,27 @@ async function loadCredsBox(){
         <button type="button" class="ps-btn small" onclick="saveCred('nc')">${esc(t('save'))}</button>
         ${nc ? `<button type="button" class="ps-btn ghost small" onclick="delCred('nextcloud')">${esc(t('del'))}</button>` : ''}
       </div>
+      <div class="cred-sync">
+        <div class="cred-head"><span>${esc(t('syncTitle'))}</span>
+          <span class="cred-state${syncAcc && !syncAcc.last_error ? ' on' : ''}">${esc(syncLine)}</span></div>
+        <div class="cred-actions">
+          <button type="button" class="ps-btn ghost small" id="sync-now" onclick="syncNow()">${esc(t('syncNow'))}</button>
+        </div>
+        ${sync.conflicts ? `<div class="ps-muted">${esc(t('syncConflicts').replace('{n}', sync.conflicts))}</div>` : ''}
+      </div>
     </div>`;
   if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
+}
+async function syncNow(){
+  const btn = document.getElementById('sync-now');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('POST', '/stores/sync');
+    const failed = (r.results || []).find(x => x && x.ok === false);
+    toast(failed ? t('syncError').replace('{e}', failed.error || '') : t('syncDone'), !!failed);
+  } catch (e) { toast(t('connErr'), true); }
+  if (btn) btn.disabled = false;
+  loadCredsBox();
 }
 async function saveCred(kind){
   try {

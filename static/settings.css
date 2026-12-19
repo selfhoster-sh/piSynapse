@@ -162,6 +162,8 @@
 .cred-state.on{color:var(--md-sys-color-primary)}
 .cred-fields{display:flex;flex-direction:column;gap:6px}
 .cred-actions{display:flex;gap:8px}
+.cred-sync{display:flex;flex-direction:column;gap:6px;margin-top:2px;padding-top:10px;
+  border-top:1px dashed color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent)}
 
 /* Admin blocks */
 .ps-block{padding:12px 0;border-bottom:1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent)}
