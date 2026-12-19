@@ -51,7 +51,9 @@ def test_phone_drilldown():
     assert "body.ps-drill .ps-main{display:flex}" in css
 
 
-def test_native_scrollbar():
+def test_app_scrollbar():
     css = SETTINGS_CSS.read_text(encoding="utf-8")
-    # No custom scrollbar painting: the browser's own bar is used.
-    assert "::-webkit-scrollbar" not in css
+    # Thin themed bar instead of the browser's default slab.
+    assert "scrollbar-width:thin" in css
+    assert ".ps-scroll::-webkit-scrollbar{width:6px" in css
+    assert "::-webkit-scrollbar-track{background:transparent}" in css
