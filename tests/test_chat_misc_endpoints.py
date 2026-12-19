@@ -178,3 +178,30 @@ def test_sync_ok_noop_and_error(monkeypatch):
     statuses = [r["status"] for r in out["results"]]
     assert statuses == ["ok", "noop", "error"]
     assert out["executed"] == 1 and out["errors"] == 1
+
+
+@pytest.fixture
+def token_window():
+    import main as mainmod
+
+    saved = dict(mainmod._token_limiter._windows)
+    mainmod._token_limiter._windows.clear()
+    yield mainmod._token_limiter
+    mainmod._token_limiter._windows.clear()
+    mainmod._token_limiter._windows.update(saved)
+
+
+def test_sync_token_budget_denied_runs_nothing(monkeypatch, token_window):
+    # Empty result sequence: any tool execution would raise IndexError.
+    _install_sync(monkeypatch, [])
+    monkeypatch.setattr(token_window, "tpm", 0)
+    with pytest.raises(HTTPException) as exc:
+        _sync([("save_memory", {"note": "x"})])
+    assert exc.value.status_code == 429
+
+
+def test_sync_token_budget_debits_batch(monkeypatch, token_window):
+    _install_sync(monkeypatch, [("x" * 300, None)])
+    _sync([("save_memory", {})])
+    used = sum(n for _, n in token_window._windows["u1"])
+    assert used >= 100

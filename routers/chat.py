@@ -85,6 +85,33 @@ _busy_sessions: set[str] = set()
 # when the stream finishes). Bounds the turn before the model is invoked.
 _TPM_OUTPUT_ALLOWANCE = 16384
 
+
+# -- Token budget (OWASP LLM10) helpers --
+# The limiter lives in main.py (process-global, per-user sliding window);
+# imported lazily to avoid a circular import at module load.
+def _estimate(text: object) -> int:
+    from main import estimate_tokens
+
+    return estimate_tokens(str(text or ""))
+
+
+def _tpm_precheck(user_id: str, tokens: int) -> None:
+    """Raise 429 when this turn would exceed the caller's per-minute budget."""
+    from main import _token_limiter
+
+    if not _token_limiter.check(user_id, tokens)[0]:
+        raise HTTPException(status_code=429, detail="Token budget exceeded. Try again in a minute.")
+
+
+def _tpm_debit(user_id: str, tokens: int) -> None:
+    """Record actual usage after the work ran (never breaks the response)."""
+    try:
+        from main import _token_limiter
+
+        _token_limiter.debit(user_id, tokens)
+    except Exception:
+        pass
+
 # -- Session ID validation --
 # Allow: alphanumeric, hyphens, underscores. Max 64 chars.
 # Rejects injection attempts, excessively long IDs, and path-traversal patterns.
@@ -284,6 +311,11 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
+    # Token budget pre-check (same contract as /chat/stream): bound the
+    # unbounded user input before it reaches the model; actual usage is
+    # debited in the finally below.
+    _tpm_precheck(user_id, _estimate(req.message) + _TPM_OUTPUT_ALLOWANCE)
+
     from sync_engine import turn_finished, turn_started
     turn_started(user_id)
     try:
@@ -349,6 +381,12 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
     finally:
         turn_finished(user_id)
+        # Debit actual usage (input + history + reply) after the turn.
+        try:
+            hist = sum(_estimate(m.get("content") or "") for m in history) if isinstance(history, list) else 0
+            _tpm_debit(user_id, _estimate(req.message) + hist + _estimate(locals().get("reply_text")))
+        except Exception:
+            pass
 
 
 @router.post("/stream")
@@ -602,6 +640,9 @@ async def execute_action(req: ExecuteRequest, request: Request):
 
     user_id = _uid(request)
     _validate_session_id(req.session_id)
+    # Token budget: bound params before the tool runs, debit its output after.
+    _tpm_precheck(user_id, _estimate(req.tool) + _estimate(json.dumps(req.params, ensure_ascii=False, default=str)))
+    result = ""
     from tool_verification import run_verification
     from tools import CONFIRM_TOOLS, is_tool_success, run_tool, validate_confirm_params
     try:
@@ -632,6 +673,8 @@ async def execute_action(req: ExecuteRequest, request: Request):
     except Exception as e:
         logger.error("Execute action error: %s\n%s", e, traceback.format_exc())
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
+    finally:
+        _tpm_debit(user_id, _estimate(result))
 
 
 class CorrectionRequest(BaseModel):
@@ -1103,6 +1146,15 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
     from tool_verification import run_verification
     from tools import CONFIRM_TOOLS, OFFLINE_SAFE_TOOLS, is_tool_success, run_tool
 
+    # Token budget: one pre-check for the whole batch (nothing runs when the
+    # budget is exhausted), debited with the actual results afterwards.
+    input_tokens = sum(
+        _estimate(c.tool) + _estimate(json.dumps(c.params, ensure_ascii=False, default=str))
+        for c in req.commands
+    )
+    _tpm_precheck(user_id, input_tokens)
+    spent = input_tokens
+
     results = []
     for i, cmd in enumerate(req.commands):
         if cmd.tool in CONFIRM_TOOLS and cmd.tool not in OFFLINE_SAFE_TOOLS:
@@ -1123,6 +1175,7 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
                 context={"user_id": user_id, "session_id": cmd.session_id},
             )
             success = is_tool_success(result)
+            spent += _estimate(result)
             duration_ms = (time.perf_counter() - t0) * 1000
             is_noop = isinstance(result, str) and result.startswith("NOOP")
             audit_id, verification_status = await run_verification(cmd.tool, cmd.params, result, success, entity_id=entity_id, duration_ms=duration_ms, user_id=user_id)
@@ -1145,6 +1198,7 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
     ok_count = sum(1 for r in results if r["status"] == "ok")
     confirm_count = sum(1 for r in results if r["status"] == "needs_confirm")
     error_count = sum(1 for r in results if r["status"] == "error")
+    _tpm_debit(user_id, spent)
     return {"ok": True, "total": len(req.commands), "executed": ok_count, "needs_confirm": confirm_count, "errors": error_count, "results": results}
 
 
