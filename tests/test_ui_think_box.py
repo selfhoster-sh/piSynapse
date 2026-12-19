@@ -38,3 +38,9 @@ def test_live_label_fades_and_matches_stage_lines():
     assert "\\d+[.)]" in js
     css = UI_CSS.read_text(encoding="utf-8")
     assert ".think-box .think-head .lab.fading{opacity:0}" in css
+
+
+def test_fade_never_restarts_mid_swap():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "if(lab._fadeT || lab.textContent === txt) return;" in js
+    assert "lab.textContent = lab._pending;" in js

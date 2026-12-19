@@ -2427,6 +2427,8 @@ function openCurrentSessionMenu(e){
   openSessMenu(currentSid, document.getElementById('sess-title-caret'));
 }
 function newChat(){
+  try{ if(storeView) closeStoreView(); }catch(e){}
+  try{ if(memOpen) setMemView(false); }catch(e){}
   currentSid=null; _syncSessionChrome(); _renderCtxChip(); document.querySelectorAll('.sess-item').forEach(el=>el.classList.remove('active'));
   document.getElementById('sess-title').textContent=''; setDocTitle('');
   clearMsgs(); closeSidebar();
@@ -2584,13 +2586,14 @@ function _latestThinkHeading(text){
 // Fade the label out, swap the text, fade it back in.
 function _setThinkLabel(box, txt){
   const lab = box && box.querySelector('.think-head .lab');
-  if(!lab || lab.textContent === txt) return;
-  if(lab._fadeT) clearTimeout(lab._fadeT);
+  if(!lab) return;
+  lab._pending = txt;
+  if(lab._fadeT || lab.textContent === txt) return; // one swap at a time
   lab.classList.add('fading');
   lab._fadeT = setTimeout(() => {
-    lab.textContent = txt;
-    lab.classList.remove('fading');
     lab._fadeT = null;
+    lab.textContent = lab._pending; // latest target, not a stale one
+    lab.classList.remove('fading');
   }, 160);
 }
 function _thoughtFor(secs){ return lang === 'tr' ? secs + 's düşündü' : 'Thought for ' + secs + 's'; }
@@ -5145,8 +5148,8 @@ function closeSidebar(){
 
 // Icon rail (desktop, sidebar closed): an icon opens the sidebar on its view.
 function railOpen(kind){
+  if(kind === 'new'){ newChat(); return; } // stay in the rail; just start a chat
   document.body.classList.remove('sidebar-closed');
-  if(kind === 'new'){ newChat(); return; }
   if(kind === 'mem'){ if(!memOpen) setMemView(true); return; }
   if(kind === 'settings'){ openSettings(); return; }
   openStoreView(kind);
