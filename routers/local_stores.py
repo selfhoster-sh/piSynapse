@@ -189,6 +189,12 @@ async def list_events(request: Request, days_ahead: int = Query(7, ge=1, le=365)
             we = datetime.fromisoformat(end) if end else now + timedelta(days=days_ahead)
         except ValueError:
             raise HTTPException(status_code=400, detail="start/end must be ISO datetimes")
+        # Browsers send toISOString() ("...Z", timezone-aware); stored event
+        # times are naive local. Normalize or the comparison raises.
+        if ws.tzinfo is not None:
+            ws = ws.astimezone().replace(tzinfo=None)
+        if we.tzinfo is not None:
+            we = we.astimezone().replace(tzinfo=None)
         if we <= ws:
             raise HTTPException(status_code=400, detail="end must be after start")
     else:
