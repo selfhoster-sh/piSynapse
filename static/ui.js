@@ -14,7 +14,9 @@ const STRINGS = {
     noChats:'Henüz sohbet yok', chatPrefix:'Sohbet', del:'Sil', noMem:'Henüz hafıza yok',
     pin:'Sabitle', unpin:'Sabitlemeyi kaldır', rename:'Yeniden adlandır', sessMenu:'Sohbet seçenekleri',
     renameTitle:'Sohbeti yeniden adlandır',
-    todayLbl:'Bugün', mcNoEvents:'Bu gün için etkinlik yok', mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
+    todayLbl:'Bugün', mcNoEvents:'Bu gün için etkinlik yok',
+    taskSectionActive:'Devam edenler', taskSectionDone:'Tamamlananlar', noActiveTasks:'Devam eden görev yok',
+    noteNewContentPh:'İçerik (opsiyonel)', mcAdd:'Etkinlik ekle', mcAddBtn:'Ekle', mcDur:'Süre', mcSummaryPh:'Etkinlik başlığı', mcMinutes:'dk', mobCamera:'Kamera', mobPhotos:'Fotoğraflar', mobThinking:'Düşünme', mobAdd:'Ekle',
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
     ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajlar bir sonraki yanıtta otomatik özetlenecek.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Özetleme otomatik devreye girecek, uzun yanıtlarda yeni sohbet daha güvenli.',
@@ -135,7 +137,9 @@ const STRINGS = {
     noChats:'No chats yet', chatPrefix:'Chat', del:'Delete', noMem:'No memories yet',
     pin:'Pin', unpin:'Unpin', rename:'Rename', sessMenu:'Chat options',
     renameTitle:'Rename chat',
-    todayLbl:'Today', mcNoEvents:'No events this day', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
+    todayLbl:'Today', mcNoEvents:'No events this day',
+    taskSectionActive:'In progress', taskSectionDone:'Completed', noActiveTasks:'No tasks in progress',
+    noteNewContentPh:'Content (optional)', mcAdd:'Add event', mcAddBtn:'Add', mcDur:'Duration', mcSummaryPh:'Event title', mcMinutes:'min', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
@@ -2341,38 +2345,15 @@ function renderSessions(list, animate=true){
   if(!el._hasDelegation){
     el.addEventListener('click', (e)=>{
       const pinBtn=e.target.closest('.sess-pin-btn');
-      if(pinBtn){ e.stopPropagation(); pinBtn.closest('.sess-item')?.classList.remove('long-press'); toggleSessionPin(pinBtn.dataset.sid); return; }
+      if(pinBtn){ e.stopPropagation(); toggleSessionPin(pinBtn.dataset.sid); return; }
       const menuBtn=e.target.closest('.sess-menu-btn');
-      if(menuBtn){ e.stopPropagation(); menuBtn.closest('.sess-item')?.classList.remove('long-press'); openSessMenu(menuBtn.dataset.sid, menuBtn); return; }
+      if(menuBtn){ e.stopPropagation(); openSessMenu(menuBtn.dataset.sid, menuBtn); return; }
       const item=e.target.closest('.sess-item');
       if(!item) return;
-      if(item.classList.contains('long-press')){ item.classList.remove('long-press'); return; }
-      document.querySelectorAll('.sess-item.long-press').forEach(el=> el.classList.remove('long-press'));
       loadSession(item.dataset.sid);
     });
-    const pressMap=new WeakMap();
-    el.addEventListener('touchstart', (e)=>{
-      const item=e.target.closest('.sess-item');
-      if(!item) return;
-      clearTimeout(pressMap.get(item));
-      const tid=setTimeout(()=>{
-        document.querySelectorAll('.sess-item.long-press').forEach(el=>{ if(el!==item) el.classList.remove('long-press'); });
-        item.classList.add('long-press');
-      }, 350);
-      pressMap.set(item,tid);
-    }, {passive:true});
-    el.addEventListener('touchend', (e)=>{ const it=e.target.closest('.sess-item'); if(it) clearTimeout(pressMap.get(it)); });
-    el.addEventListener('touchmove', (e)=>{ const it=e.target.closest('.sess-item'); if(it) clearTimeout(pressMap.get(it)); });
-    el.addEventListener('touchcancel', (e)=>{ const it=e.target.closest('.sess-item'); if(it) clearTimeout(pressMap.get(it)); });
     el._hasDelegation=true;
   }
-  // Tap outside list closes long-press
-  document.getElementById('session-list')?.addEventListener('click', (e)=>{
-    if(!e.target.closest('.sess-item')) document.querySelectorAll('.sess-item.long-press').forEach(el=> el.classList.remove('long-press'));
-  });
-  document.addEventListener('click', (e)=>{
-    if(!e.target.closest('.sess-item') && !e.target.closest('#session-list')) document.querySelectorAll('.sess-item.long-press').forEach(el=> el.classList.remove('long-press'));
-  });
   if(animate) applyStagger();
 }
 
@@ -3868,8 +3849,12 @@ const _STORE_TRASH_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="
 
 function _storeNewRow(kind){
   const ph = t(kind === 'notes' ? 'noteNewPh' : 'taskNewPh');
+  const content = kind === 'notes'
+    ? `<textarea class="store-new-input store-new-content" rows="2" maxlength="4000" placeholder="${esc(t('noteNewContentPh'))}" aria-label="${esc(t('noteNewContentPh'))}"></textarea>`
+    : '';
   return `<div class="store-new-row">
-    <input class="store-new-input" type="text" maxlength="200" placeholder="${esc(ph)}" aria-label="${esc(ph)}">
+    <input class="store-new-input store-new-title" type="text" maxlength="200" placeholder="${esc(ph)}" aria-label="${esc(ph)}">
+    ${content}
     <button class="store-new-btn" type="button" aria-label="${esc(t('storeAdd'))}" title="${esc(t('storeAdd'))}">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
     </button>
@@ -3957,6 +3942,37 @@ function _calMonthFirst(){ const c = _calCursor || new Date(); return new Date(c
 function calShift(delta){ const f = _calMonthFirst(); _calCursor = new Date(f.getFullYear(), f.getMonth() + delta, 1); _calSel = null; loadStoreView(); }
 function calToday(){ _calCursor = new Date(); _calSel = _ymd(new Date()); loadStoreView(); }
 function calPick(day){ _calSel = day; _renderMonthCal(); }
+function calAddForm(){
+  const host = document.getElementById('mc-add-form');
+  if(!host) return;
+  if(host.innerHTML){ host.innerHTML = ''; return; }
+  host.innerHTML = `<div class="mc-form">
+    <input class="ob-input" id="mc-f-summary" maxlength="200" placeholder="${esc(t('mcSummaryPh'))}">
+    <div class="mc-form-row">
+      <input class="ob-input" id="mc-f-time" type="time" value="10:00" step="300">
+      <select class="ob-input" id="mc-f-dur">
+        <option value="30">30 ${esc(t('mcMinutes'))}</option>
+        <option value="60" selected>60 ${esc(t('mcMinutes'))}</option>
+        <option value="120">120 ${esc(t('mcMinutes'))}</option>
+      </select>
+      <button class="mc-save" onclick="calAddSave()">${esc(t('mcAddBtn'))}</button>
+    </div>
+    <div class="ob-err" id="mc-f-err" role="alert"></div>
+  </div>`;
+  document.getElementById('mc-f-summary')?.focus();
+}
+async function calAddSave(){
+  const summary = document.getElementById('mc-f-summary')?.value.trim();
+  const tm = document.getElementById('mc-f-time')?.value || '10:00';
+  const dur = parseInt(document.getElementById('mc-f-dur')?.value || '60', 10);
+  const err = document.getElementById('mc-f-err');
+  if(!summary){ if(err) err.textContent = t('mcSummaryPh'); return; }
+  if(!_calSel){ return; }
+  try{
+    await api('POST', '/stores/events', { summary: summary, start_time: `${_calSel}T${tm}:00`, duration_minutes: dur });
+    await loadStoreView();
+  }catch(e){ if(err) err.textContent = t('connErr'); }
+}
 function _monthViewHtml(items){
   const loc = lang === 'tr' ? 'tr-TR' : 'en-GB';
   const first = _calMonthFirst();
@@ -3984,7 +4000,11 @@ function _monthViewHtml(items){
       </div>
       <div class="mc-weekdays">${wk.map(w => `<span>${w}</span>`).join('')}</div>
       <div class="mc-grid">${cells}</div>
-      <button class="mc-today" onclick="calToday()">${t('todayLbl')}</button>
+      <div class="mc-actions">
+        <button class="mc-today" onclick="calToday()">${t('todayLbl')}</button>
+        <button class="mc-today mc-add" onclick="calAddForm()" aria-label="${esc(t('mcAdd'))}">+ ${esc(t('mcAdd'))}</button>
+      </div>
+      <div id="mc-add-form"></div>
     </div>
     <div class="mc-list-head">${esc(selLabel)}</div>
     <div class="mc-list">${dayEvents.length ? dayEvents.map(_eventCard).join('') : `<div class="mem-empty">${t('mcNoEvents')}</div>`}</div>`;
@@ -4005,7 +4025,7 @@ async function loadStoreView(){
   try{
     let items = [];
     if(kind === 'notes') items = (await api('GET', '/stores/notes')) || [];
-    else if(kind === 'tasks') items = (await api('GET', '/stores/tasks')) || [];
+    else if(kind === 'tasks') items = (await api('GET', '/stores/tasks?show_completed=true')) || [];
     else {
       const first = _calMonthFirst();
       const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
@@ -4014,30 +4034,37 @@ async function loadStoreView(){
       return;
     }
     const newRow = kind === 'events' ? '' : _storeNewRow(kind);
-    if(!items.length){
+    if(kind === 'tasks'){
+      const active = items.filter(it => !it.completed), done = items.filter(it => it.completed);
+      list.innerHTML = newRow
+        + `<div class="store-sec-head">${esc(t('taskSectionActive'))} · ${active.length}</div>`
+        + (active.length ? active.map(_taskCard).join('') : `<div class="mem-empty">${esc(t('noActiveTasks'))}</div>`)
+        + (done.length ? `<div class="store-sec-head">${esc(t('taskSectionDone'))} · ${done.length}</div>` + done.map(_taskCard).join('') : '');
+    } else if(!items.length){
       list.innerHTML = newRow + `<div class="mem-empty">${t(STORE_META[kind].empty)}</div>`;
     } else {
-      list.innerHTML = newRow + items.map(it => kind === 'notes' ? _noteCard(it) : kind === 'tasks' ? _taskCard(it) : _eventCard(it)).join('');
+      list.innerHTML = newRow + items.map(it => _noteCard(it)).join('');
     }
     _wireStoreList(list, kind);
     if(kind !== 'events'){
       const inp = list.querySelector('.store-new-input');
       const add = list.querySelector('.store-new-btn');
+      const content = list.querySelector('.store-new-content');
       if(inp){
         inp.addEventListener('keydown', (e) => {
-          if(e.key === 'Enter'){ e.preventDefault(); createStoreItem(kind, inp.value); }
+          if(e.key === 'Enter'){ e.preventDefault(); createStoreItem(kind, inp.value, content?.value); }
         });
       }
-      if(add && inp) add.addEventListener('click', () => createStoreItem(kind, inp.value));
+      if(add && inp) add.addEventListener('click', () => createStoreItem(kind, inp.value, content?.value));
     }
   }catch{ list.innerHTML = `<div class="mem-empty">${t('connErr')}</div>`; }
 }
 
-async function createStoreItem(kind, value){
+async function createStoreItem(kind, value, content){
   const text = (value || '').trim();
   if(!text) return;
   try{
-    if(kind === 'notes') await api('POST', '/stores/notes', { title: text });
+    if(kind === 'notes') await api('POST', '/stores/notes', { title: text, content: (content || '') });
     else await api('POST', '/stores/tasks', { summary: text });
     await loadStoreView();
   }catch{ toast(t('connErr'), true); }
