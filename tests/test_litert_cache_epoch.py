@@ -62,6 +62,11 @@ def test_delete_regenerate_branch_routes_invalidate(monkeypatch):
         return True
 
     monkeypatch.setattr(rc, "clear_history", _noop)
+
+    async def _owned(*a, **k):
+        return True
+
+    monkeypatch.setattr(rc, "session_owned_by", _owned)
     monkeypatch.setattr(rc, "delete_last_assistant", _noop)
     monkeypatch.setattr(rc, "delete_branch", _noop)
     monkeypatch.setattr(rc, "invalidate_litert_cache",

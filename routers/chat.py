@@ -48,6 +48,7 @@ from db import (
 from llm import chat_with_ollama, chat_with_ollama_stream, strip_prefix, summarize_conversation
 from llm.payload import invalidate_litert_cache
 from retrieval import merge_history, retrieve_relevant_history
+from utils import log_preview
 
 logger = logging.getLogger("piSynapse")
 
@@ -83,6 +84,33 @@ _busy_sessions: set[str] = set()
 # Output allowance reserved at TPM pre-check time (actual usage is debited
 # when the stream finishes). Bounds the turn before the model is invoked.
 _TPM_OUTPUT_ALLOWANCE = 16384
+
+
+# -- Token budget (OWASP LLM10) helpers --
+# The limiter lives in main.py (process-global, per-user sliding window);
+# imported lazily to avoid a circular import at module load.
+def _estimate(text: object) -> int:
+    from main import estimate_tokens
+
+    return estimate_tokens(str(text or ""))
+
+
+def _tpm_precheck(user_id: str, tokens: int) -> None:
+    """Raise 429 when this turn would exceed the caller's per-minute budget."""
+    from main import _token_limiter
+
+    if not _token_limiter.check(user_id, tokens)[0]:
+        raise HTTPException(status_code=429, detail="Token budget exceeded. Try again in a minute.")
+
+
+def _tpm_debit(user_id: str, tokens: int) -> None:
+    """Record actual usage after the work ran (never breaks the response)."""
+    try:
+        from main import _token_limiter
+
+        _token_limiter.debit(user_id, tokens)
+    except Exception:
+        pass
 
 # -- Session ID validation --
 # Allow: alphanumeric, hyphens, underscores. Max 64 chars.
@@ -283,6 +311,11 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
+    # Token budget pre-check (same contract as /chat/stream): bound the
+    # unbounded user input before it reaches the model; actual usage is
+    # debited in the finally below.
+    _tpm_precheck(user_id, _estimate(req.message) + _TPM_OUTPUT_ALLOWANCE)
+
     from sync_engine import turn_finished, turn_started
     turn_started(user_id)
     try:
@@ -307,7 +340,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
             resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
             if resolved:
                 intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {req.message!r}")
+                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
             else:
                 intent, tool_group = await llm_resolve_with_evidence(req.message, history)
 
@@ -348,6 +381,12 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
     finally:
         turn_finished(user_id)
+        # Debit actual usage (input + history + reply) after the turn.
+        try:
+            hist = sum(_estimate(m.get("content") or "") for m in history) if isinstance(history, list) else 0
+            _tpm_debit(user_id, _estimate(req.message) + hist + _estimate(locals().get("reply_text")))
+        except Exception:
+            pass
 
 
 @router.post("/stream")
@@ -412,7 +451,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
             resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
             if resolved:
                 intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {req.message!r}")
+                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
             else:
                 intent, tool_group = await llm_resolve_with_evidence(req.message, history)
     except Exception as e:
@@ -601,6 +640,9 @@ async def execute_action(req: ExecuteRequest, request: Request):
 
     user_id = _uid(request)
     _validate_session_id(req.session_id)
+    # Token budget: bound params before the tool runs, debit its output after.
+    _tpm_precheck(user_id, _estimate(req.tool) + _estimate(json.dumps(req.params, ensure_ascii=False, default=str)))
+    result = ""
     from tool_verification import run_verification
     from tools import CONFIRM_TOOLS, is_tool_success, run_tool, validate_confirm_params
     try:
@@ -631,6 +673,8 @@ async def execute_action(req: ExecuteRequest, request: Request):
     except Exception as e:
         logger.error("Execute action error: %s\n%s", e, traceback.format_exc())
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
+    finally:
+        _tpm_debit(user_id, _estimate(result))
 
 
 class CorrectionRequest(BaseModel):
@@ -812,9 +856,16 @@ async def get_session_summary(session_id: str, request: Request):
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, request: Request):
-    """Delete a session and all its messages, maps, and metadata."""
+    """Delete a session and all its messages, maps, and metadata.
+
+    A foreign or unknown session answers 404 exactly like the stream path:
+    deleting nothing must not look like success, and the status must not
+    reveal that someone else owns the id.
+    """
     _validate_session_id(session_id)
     uid = _uid(request)
+    if not await session_owned_by(session_id, uid):
+        raise HTTPException(status_code=404, detail="Session not found")
     await clear_history(session_id, user_id=uid)
     invalidate_litert_cache(user_id=uid, session_id=session_id)
     return {"ok": True, "message": f"Session '{session_id}' deleted."}
@@ -993,8 +1044,16 @@ async def export_data(request: Request):
 
 @router.post("/upload", tags=["media"])
 async def upload_image(file: UploadFile = File(...)):
-    """Upload an image as multipart/form-data. Returns base64 string for use in chat."""
+    """Upload an image as multipart/form-data. Returns base64 string for use in chat.
+
+    The incoming file is streamed into a bounded, owner-only temp file while
+    the magic bytes and the size cap are checked, so a large upload is never
+    buffered whole in RAM (the base64 response is the only full copy). The
+    temp file is always removed, on success and on rejection.
+    """
     import base64
+    import os
+    import tempfile
 
     from config import get as cfg
     try:
@@ -1006,28 +1065,40 @@ async def upload_image(file: UploadFile = File(...)):
     if not content_type.startswith("image/"):
         await file.close()
         raise HTTPException(status_code=415, detail=f"Only image/* uploads accepted (got {content_type or 'unknown'}).")
-    chunks: list[bytes] = []
-    total = 0
-    head = b""
-    while True:
-        chunk = await file.read(1024 * 1024)
-        if not chunk:
-            break
-        if not head:
-            head = chunk[:16]
-            if not _looks_like_image(head):
-                await file.close()
-                raise HTTPException(status_code=415, detail="File content is not a recognized image (JPEG/PNG/GIF/WebP/BMP/media).")
-        total += len(chunk)
-        if total > max_bytes:
-            await file.close()
-            raise HTTPException(status_code=413, detail=f"File too large (max {max_mb} MB).")
-        chunks.append(chunk)
-    await file.close()
-    data = b"".join(chunks)
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty file.")
-    return {"ok": True, "base64": base64.b64encode(data).decode("utf-8"), "size_bytes": len(data)}
+    tmp = tempfile.NamedTemporaryFile(prefix="ps-upload-", suffix=".img", delete=False)
+    try:
+        total = 0
+        head = b""
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            if not head:
+                head = chunk[:16]
+                if not _looks_like_image(head):
+                    raise HTTPException(status_code=415, detail="File content is not a recognized image (JPEG/PNG/GIF/WebP/BMP/media).")
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(status_code=413, detail=f"File too large (max {max_mb} MB).")
+            tmp.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=400, detail="Empty file.")
+        tmp.flush()
+        tmp.seek(0)
+        # 3 MiB blocks (multiple of 3) so base64 chunks concatenate cleanly.
+        encoded = b"".join(
+            base64.b64encode(block) for block in iter(lambda: tmp.read(3 * 1024 * 1024), b"")
+        )
+        return {"ok": True, "base64": encoded.decode("utf-8"), "size_bytes": total}
+    finally:
+        try:
+            tmp.close()
+        finally:
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
+        await file.close()
 
 
 def _looks_like_image(head: bytes) -> bool:
@@ -1102,6 +1173,15 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
     from tool_verification import run_verification
     from tools import CONFIRM_TOOLS, OFFLINE_SAFE_TOOLS, is_tool_success, run_tool
 
+    # Token budget: one pre-check for the whole batch (nothing runs when the
+    # budget is exhausted), debited with the actual results afterwards.
+    input_tokens = sum(
+        _estimate(c.tool) + _estimate(json.dumps(c.params, ensure_ascii=False, default=str))
+        for c in req.commands
+    )
+    _tpm_precheck(user_id, input_tokens)
+    spent = input_tokens
+
     results = []
     for i, cmd in enumerate(req.commands):
         if cmd.tool in CONFIRM_TOOLS and cmd.tool not in OFFLINE_SAFE_TOOLS:
@@ -1122,6 +1202,7 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
                 context={"user_id": user_id, "session_id": cmd.session_id},
             )
             success = is_tool_success(result)
+            spent += _estimate(result)
             duration_ms = (time.perf_counter() - t0) * 1000
             is_noop = isinstance(result, str) and result.startswith("NOOP")
             audit_id, verification_status = await run_verification(cmd.tool, cmd.params, result, success, entity_id=entity_id, duration_ms=duration_ms, user_id=user_id)
@@ -1144,6 +1225,7 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
     ok_count = sum(1 for r in results if r["status"] == "ok")
     confirm_count = sum(1 for r in results if r["status"] == "needs_confirm")
     error_count = sum(1 for r in results if r["status"] == "error")
+    _tpm_debit(user_id, spent)
     return {"ok": True, "total": len(req.commands), "executed": ok_count, "needs_confirm": confirm_count, "errors": error_count, "results": results}
 
 

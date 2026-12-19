@@ -15,7 +15,8 @@ def test_root_redirects_to_static():
 def test_directory_index_serves_loader():
     r = client.get("/static/")
     assert r.status_code == 200
-    assert "PiSynapse" in r.text
+    assert "piSynapse" in r.text
+    assert "boot.js" in r.text  # shell chooser is an external file (strict CSP)
 
 
 def test_app_shells_resolve():

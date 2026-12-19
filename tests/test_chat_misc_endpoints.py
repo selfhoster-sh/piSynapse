@@ -46,6 +46,18 @@ def test_create_rename_list_delete_session(own_db):
     assert sid not in {s["session_id"] for s in _run(rc.list_sessions(_req()))["sessions"]}
 
 
+def test_delete_session_404_for_foreign_or_unknown(own_db):
+    _run(dbmod.save_message("s1", "user", "alice msg", user_id="u1"))
+    with pytest.raises(HTTPException) as exc:
+        _run(rc.delete_session("s1", _req("u2")))
+    assert exc.value.status_code == 404
+    assert [m["content"] for m in _run(dbmod.get_history("s1", user_id="u1"))] == ["alice msg"]
+    with pytest.raises(HTTPException) as exc:
+        _run(rc.delete_session("never-existed", _req("u1")))
+    assert exc.value.status_code == 404
+    assert _run(rc.delete_session("s1", _req("u1")))["ok"] is True
+
+
 def test_create_session_default_name(own_db):
     created = _run(rc.create_session(None, _req()))
     assert created["name"] == "New Chat"
@@ -178,3 +190,30 @@ def test_sync_ok_noop_and_error(monkeypatch):
     statuses = [r["status"] for r in out["results"]]
     assert statuses == ["ok", "noop", "error"]
     assert out["executed"] == 1 and out["errors"] == 1
+
+
+@pytest.fixture
+def token_window():
+    import main as mainmod
+
+    saved = dict(mainmod._token_limiter._windows)
+    mainmod._token_limiter._windows.clear()
+    yield mainmod._token_limiter
+    mainmod._token_limiter._windows.clear()
+    mainmod._token_limiter._windows.update(saved)
+
+
+def test_sync_token_budget_denied_runs_nothing(monkeypatch, token_window):
+    # Empty result sequence: any tool execution would raise IndexError.
+    _install_sync(monkeypatch, [])
+    monkeypatch.setattr(token_window, "tpm", 0)
+    with pytest.raises(HTTPException) as exc:
+        _sync([("save_memory", {"note": "x"})])
+    assert exc.value.status_code == 429
+
+
+def test_sync_token_budget_debits_batch(monkeypatch, token_window):
+    _install_sync(monkeypatch, [("x" * 300, None)])
+    _sync([("save_memory", {})])
+    used = sum(n for _, n in token_window._windows["u1"])
+    assert used >= 100

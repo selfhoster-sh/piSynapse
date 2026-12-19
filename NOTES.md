@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 audit follow-up: S3 hardening O1-O12 (branch fix/security-s3, finished 2026-12-20)
+
+- **Scope**: every open S3 item of `docs/security-audit-2026-12-19.md` fixed in order, one small commit each with a regression test; the report rows now read fixed and map each O-item to its commit. Critical guards were mutation-checked (break -> test fails -> restore).
+- **Web auth + CSP (O1)**: the web shell keeps the API key in memory only (the native bridge storage is unchanged) and purges a legacy `ps_api_key` at boot; the HttpOnly session cookie is the credential. CSP: `script-src 'self'`, inline `onclick` handlers scoped via `script-src-attr`, inline shell blocks moved to `beacon.js`/`boot.js`, `object-src 'none'`, `frame-ancestors 'none'`. Chromium/Playwright boot check on both shells: zero CSP violations.
+- **Privacy + budgets (O2, O3)**: log lines keep the routing signal but append only a 48-char single-line preview (`utils.log_preview`); the TPM budget now also applies to `/chat/`, `/chat/execute` and `/chat/sync` (sync checks the whole batch before running anything and debits real output), contracts unchanged.
+- **Cleanup (O4, O5, O11)**: removed the dead fail-open `config.get_user_id_for_key`; `clear_{email,notes,tasks,calendar}_map` are owner-scoped; `DELETE /chat/sessions/{id}` answers 404 for foreign/unknown sessions.
+- **piServe, installer, health (O6-O8)**: piServe gets a body cap, `hmac.compare_digest` and chat auth (token required when `PISERVE_ADMIN_TOKEN` is set, non-loopback refused otherwise; the app sends the token from `.env`). Both systemd units are sandboxed (`NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome=read-only`, `ReadWritePaths` = project dir); the dependency policy is documented in the report and the lock is unchanged. Anonymous `/health` returns only `{"status": ...}`.
+- **Login, upload, registration (O9, O10, O12)**: per name+IP login lockout (5 failures / 15 min -> 429 + Retry-After) and a dummy bcrypt check for unknown users; `/chat/upload` streams to an owner-only temp file that is always unlinked; registration is closed by default while the first account can still bootstrap the admin.
+- **Verification**: full suite `1349 passed` (`venv/bin/python -m pytest -q`).
+
 ## 2026-12-19 — Installer v2: analysis, CalDAV keys, log + resume (branch feat/installer-v2)
 
 - **Why**: `install.py` (1857 lines) is the weakest part: no log, no resume, inconsistent fatal-vs-degraded policy, hand-maintained `.env` template and a tangled LLM backend step.

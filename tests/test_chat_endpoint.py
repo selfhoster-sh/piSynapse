@@ -67,6 +67,10 @@ def _install_fakes(monkeypatch, *, intent=("question", None), result=None,
 
     fake_main = types.SimpleNamespace(
         _session_limiter=types.SimpleNamespace(allow=lambda sid: (True, None)),
+        _token_limiter=types.SimpleNamespace(
+            check=lambda who, tokens: (True, 0), debit=lambda who, tokens: None,
+        ),
+        estimate_tokens=lambda text: max(1, len(str(text).encode("utf-8", errors="replace")) // 3),
     )
     monkeypatch.setitem(sys.modules, "main", fake_main)
     return saved
@@ -146,3 +150,38 @@ def test_setup_failure_wrapped_as_500(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         _call(_req())
     assert exc.value.status_code == 500
+
+
+def test_resume_log_keeps_signal_but_truncates_message(monkeypatch, caplog):
+    """O2: the resume decision is logged, the raw user message is not."""
+    import logging
+
+    _install_fakes(monkeypatch, followup=True, resume="notes")
+    long_msg = "devam " + "GIZLI" * 40
+    with caplog.at_level(logging.INFO, logger="piSynapse"):
+        _call(_req(long_msg))
+    assert "Resume resolver -> notes" in caplog.text
+    assert "GIZLI" * 10 not in caplog.text
+
+
+def test_token_budget_denied_429(monkeypatch):
+    _install_fakes(monkeypatch)
+    fake_main = sys.modules["main"]
+    fake_main._token_limiter = types.SimpleNamespace(
+        check=lambda who, tokens: (False, 0), debit=lambda who, tokens: None,
+    )
+    with pytest.raises(HTTPException) as exc:
+        _call(_req())
+    assert exc.value.status_code == 429
+
+
+def test_token_budget_debits_after_turn(monkeypatch):
+    _install_fakes(monkeypatch)
+    fake_main = sys.modules["main"]
+    debits = []
+    fake_main._token_limiter = types.SimpleNamespace(
+        check=lambda who, tokens: (True, 0),
+        debit=lambda who, tokens: debits.append((who, tokens)),
+    )
+    _call(_req())
+    assert debits and debits[0][0] == "tester" and debits[0][1] > 0

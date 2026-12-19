@@ -57,6 +57,7 @@ async def generate_llm_title(user_msg: str, assistant_msg: str) -> str | None:
     """
     try:
         from config import get
+        from llm.utils import litert_auth_headers
         backend = get("LLM_BACKEND", "litert")
 
         prompt = _TITLE_PROMPT.format(
@@ -78,6 +79,7 @@ async def generate_llm_title(user_msg: str, assistant_msg: str) -> str | None:
                 r = await _client.post(
                     f"{litert_url}/v1/chat/completions",
                     json=payload,
+                    headers=litert_auth_headers(),
                 )
                 r.raise_for_status()
                 raw = r.json()["choices"][0]["message"]["content"].strip()

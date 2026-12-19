@@ -2690,12 +2690,19 @@ async def get_email_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_email_map(session_id: str):
-    """Drop the stored email listing for a session (used on history clear)."""
+async def clear_email_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored email listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM email_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM email_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Notes Session Map --
@@ -2749,12 +2756,19 @@ async def get_notes_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_notes_map(session_id: str):
-    """Drop the stored note listing for a session (used on history clear)."""
+async def clear_notes_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored note listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM notes_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM notes_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Tasks Session Map --
@@ -2807,12 +2821,19 @@ async def get_tasks_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_tasks_map(session_id: str):
-    """Drop the stored task listing for a session (used on history clear)."""
+async def clear_tasks_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored task listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM tasks_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM tasks_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Sync Items (two-way device sync) --
@@ -3002,12 +3023,19 @@ async def get_calendar_map(session_id: str, user_id: str = "default") -> list[di
     ]
 
 
-async def clear_calendar_map(session_id: str):
-    """Drop the stored calendar listing for a session (used on history clear)."""
+async def clear_calendar_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored calendar listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM calendar_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM calendar_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Sessions --
@@ -3270,23 +3298,48 @@ async def set_password(user_id: str, raw_password: str) -> None:
             raise ValueError(f"Unknown user: {user_id}")
 
 
-async def verify_password(user_id: str, raw_password: str) -> bool:
-    """Check a password against the stored bcrypt hash (thread-offloaded)."""
+# One lazily-created bcrypt hash for unknown users: checking against it costs
+# the same as a real check, so response time no longer reveals whether a name
+# exists. Not a secret.
+_DUMMY_PASSWORD_HASH: str | None = None
+
+
+def _dummy_password_hash() -> str:
+    global _DUMMY_PASSWORD_HASH
+    if _DUMMY_PASSWORD_HASH is None:
+        import bcrypt as _bcrypt
+
+        _DUMMY_PASSWORD_HASH = _bcrypt.hashpw(
+            b"piSynapse-dummy-password", _bcrypt.gensalt()
+        ).decode("utf-8")
+    return _DUMMY_PASSWORD_HASH
+
+
+async def verify_password(user_id: str | None, raw_password: str) -> bool:
+    """Check a password against the stored bcrypt hash (thread-offloaded).
+
+    An unknown user (or one without a password) still pays one bcrypt check
+    against a dummy hash and always fails: constant-time user lookup.
+    """
     import asyncio as _asyncio
 
     import bcrypt as _bcrypt
 
-    db = await get_db()
-    cur = await db.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,))
-    row = await cur.fetchone()
-    if row is None or not row[0]:
-        return False
+    row = None
+    if user_id:
+        db = await get_db()
+        cur = await db.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,))
+        row = await cur.fetchone()
+    stored = (row[0] if row else None) or None
+    if stored is None:
+        stored = await _asyncio.to_thread(_dummy_password_hash)
     try:
-        return await _asyncio.to_thread(
-            _bcrypt.checkpw, raw_password.encode("utf-8"), row[0].encode("utf-8")
+        ok = await _asyncio.to_thread(
+            _bcrypt.checkpw, raw_password.encode("utf-8"), stored.encode("utf-8")
         )
     except (ValueError, TypeError):
         return False
+    return bool(ok) and row is not None and bool(row[0])
 
 
 async def create_device_key(user_id: str, device_name: str = "") -> tuple[dict, str]:

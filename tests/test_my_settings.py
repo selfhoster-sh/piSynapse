@@ -20,6 +20,8 @@ def settings_api(tmp_path, monkeypatch):
     dbmod.invalidate_user_cache()
     monkeypatch.setenv("API_KEY", "")
     monkeypatch.setattr(config_module, "DEFAULT_CITY", "")
+    # These tests register several accounts; registration is closed by default.
+    monkeypatch.setattr(config_module, "REGISTRATION_OPEN", "on")
     app = FastAPI()
     app.middleware("http")(mainmod.security_middleware)
     from routers.config import router as config_router

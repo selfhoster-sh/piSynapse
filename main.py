@@ -474,12 +474,14 @@ async def lifespan(app: FastAPI):
             import httpx
 
             from config import LITERT_BASE_URL, LLM_BACKEND, LLM_NUM_BATCH, LLM_NUM_CTX, LLM_TOP_P, OLLAMA_BASE_URL
+            from llm.utils import litert_auth_headers
             # Short-lived client scoped to the warmup request (no leak).
             async with httpx.AsyncClient(timeout=120) as client:
                 if LLM_BACKEND == "litert":
                     logger.info(f"Warming up LiteRT model '{LLM_MODEL}'...")
                     r = await client.post(
                         f"{LITERT_BASE_URL}/v1/chat/completions",
+                        headers=litert_auth_headers(),
                         json={
                             "model": LLM_MODEL.replace(":", "-"),
                             "messages": [{"role": "user", "content": "hi"}],
@@ -740,12 +742,36 @@ async def trusted_host_middleware(request: Request, call_next):
 
 # ── Middleware: hardening response headers ─────────────────────────────────────
 
+# Content-Security-Policy for the web UI. Script elements must come from our
+# own files (the shells' inline blocks were moved to beacon.js / boot.js), so
+# an injected <script> cannot run. Inline event handlers (onclick=...) are
+# pervasive in the shells and are scoped separately via CSP3
+# script-src-attr. Styles stay inline-allowed (style attributes everywhere).
+_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "script-src-attr 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' data: blob:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "worker-src 'self'; "
+    "manifest-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+
 @app.middleware("http")
 async def hardening_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Content-Security-Policy", _CSP)
     response.headers.setdefault(
         "Permissions-Policy",
         "geolocation=(), microphone=(), camera=(), payment=(), usb=()",
@@ -951,8 +977,30 @@ async def service_worker():
 
 
 @app.get("/health")
-async def health_check():
-    return await collect_health()
+async def health_check(request: Request):
+    """Liveness probe. Minimal by default; detail only for trusted callers.
+
+    The endpoint is exempt from auth so probes/monitoring work, but the
+    model name and startup error are deployment detail: they are returned
+    only to an authenticated caller or when HEALTH_DEBUG is enabled.
+    """
+    payload = await collect_health()
+    if await _health_details_allowed(request):
+        return payload
+    return {"status": payload["status"]}
+
+
+async def _health_details_allowed(request: Request) -> bool:
+    from config import get as _get
+
+    if _get("HEALTH_DEBUG", False):
+        return True
+    from db import SESSION_COOKIE_NAME, resolve_session, resolve_user_by_key
+
+    if await resolve_user_by_key(request.headers.get("x-api-key", "")) is not None:
+        return True
+    raw = request.cookies.get(SESSION_COOKIE_NAME, "")
+    return bool(raw) and await resolve_session(raw) is not None
 
 
 async def _check_db() -> str:

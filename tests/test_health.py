@@ -62,3 +62,56 @@ def test_degraded_flag_surfaces_in_health(monkeypatch):
     payload = asyncio.run(mainmod.collect_health())
     assert payload["status"] == "degraded"
     assert payload["startup_error"] == "OperationalError: boom"
+
+
+# ── O8: /health detail only for trusted callers ─────────────────────────────
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+
+def _client():
+    return TestClient(mainmod.app, base_url="http://localhost")
+
+
+def _stub_checks(monkeypatch):
+    async def ok():
+        return "ok"
+
+    monkeypatch.setattr(mainmod, "_check_db", ok)
+    monkeypatch.setattr(mainmod, "_check_llm", ok)
+    monkeypatch.setattr(mainmod, "_check_nextcloud", ok)
+
+
+def test_health_minimal_for_unauthenticated(monkeypatch):
+    _stub_checks(monkeypatch)
+    r = _client().get("/health")
+    assert r.status_code == 200
+    assert set(r.json()) == {"status"}
+    assert r.json()["status"] == "healthy"
+
+
+def test_health_hides_startup_error_when_unauthenticated(monkeypatch):
+    _stub_checks(monkeypatch)
+    monkeypatch.setattr(mainmod, "DB_DEGRADED", "OperationalError: /secret/path.db")
+    r = _client().get("/health")
+    assert r.json() == {"status": "degraded"}
+    assert "secret" not in r.text
+
+
+def test_health_detail_with_api_key(monkeypatch):
+    import os
+
+    _stub_checks(monkeypatch)
+    r = _client().get("/health", headers={"x-api-key": os.environ["API_KEY"]})
+    body = r.json()
+    assert body["status"] == "healthy"
+    assert "model" in body and "dependencies" in body
+
+
+def test_health_detail_with_debug_flag(monkeypatch):
+    import config
+
+    _stub_checks(monkeypatch)
+    monkeypatch.setattr(config, "HEALTH_DEBUG", True)
+    body = _client().get("/health").json()
+    assert "model" in body and "dependencies" in body

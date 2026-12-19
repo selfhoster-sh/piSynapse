@@ -83,6 +83,10 @@ def test_piserve_unit_points_at_repo_and_hardens():
     assert "EnvironmentFile=-/home/user/piSynapse/.env" in unit
     assert "litert.service" not in unit
     assert "/home/user/litert_serve" not in unit  # orphan path never served
+    # Sandboxed like the app unit; only the repo is writable.
+    for line in ("NoNewPrivileges=yes", "PrivateTmp=yes", "ProtectSystem=strict",
+                 "ProtectHome=read-only", "ReadWritePaths=/home/user/piSynapse"):
+        assert line in unit, line
 
 
 def test_pisynapse_unit_orders_after_piserve():
@@ -97,18 +101,22 @@ def test_pisynapse_unit_orders_after_piserve():
     assert " litert.service" not in unit
 
 
-def test_pisynapse_unit_keeps_working_dir_writable_for_caldav_data():
-    """caldav_data/ lives under the app working dir and is written at runtime:
-    the unit must not introduce read-only hardening that would block it.
+def test_pisynapse_unit_sandbox_keeps_working_dir_writable():
+    """caldav_data/ (and the DB, .env, models) live under the app working dir
+    and are written at runtime: ProtectSystem=strict must be scoped by
+    ReadWritePaths on that dir, and home is read-only (never inaccessible).
     """
     unit = inst._render_pisynapse_unit(
         "user", "/home/user/piSynapse",
         "/home/user/piSynapse/venv/bin/uvicorn", wants_litert=False,
     )
     assert "WorkingDirectory=/home/user/piSynapse" in unit
-    for read_only in ("ProtectSystem=strict", "ProtectSystem=full",
-                      "ReadOnlyPaths=", "ProtectHome=yes"):
-        assert read_only not in unit
+    assert "ProtectSystem=strict" in unit
+    assert "ReadWritePaths=/home/user/piSynapse" in unit
+    assert "ProtectHome=read-only" in unit
+    assert "ProtectHome=yes" not in unit
+    assert "NoNewPrivileges=yes" in unit
+    assert "PrivateTmp=yes" in unit
 
 
 def test_pisynapse_unit_without_litert_has_no_piserve_dep():

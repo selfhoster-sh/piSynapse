@@ -561,3 +561,104 @@ def test_prompt_tokens_counts_text_once_and_skips_blobs():
         {"type": "text", "text": "selam"},
     ]}]
     assert srv._prompt_tokens(eng, msgs) == 4 + len("selam")
+
+
+# ── O6: body limit, chat auth, constant-time admin token ───────────────────
+import http.client  # noqa: E402
+import json as _json  # noqa: E402
+import threading  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+
+def _start_server(monkeypatch, *, admin_token=""):
+    import litert_serve.server as srv
+
+    monkeypatch.setattr(srv, "ADMIN_TOKEN", admin_token)
+
+    class H(srv.Handler):
+        model_id = "gemma4-e2b"
+
+        def log_message(self, *a):
+            pass
+
+        def _chat(self, body):
+            self._send_json(200, {"ok": True, "messages": body.get("messages")})
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+def _request(httpd, method, path, body=None, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=10)
+    hdrs = dict(headers or {})
+    data = None
+    if body is not None:
+        data = _json.dumps(body).encode()
+        hdrs["Content-Type"] = "application/json"
+    conn.request(method, path, body=data, headers=hdrs)
+    r = conn.getresponse()
+    payload = r.read()
+    conn.close()
+    return r.status, (_json.loads(payload) if payload else {})
+
+
+_CHAT = {"messages": [{"role": "user", "content": "hi"}]}
+
+
+def test_oversized_body_rejected_413(monkeypatch):
+    import litert_serve.server as srv
+
+    httpd = _start_server(monkeypatch)
+    try:
+        monkeypatch.setattr(srv, "MAX_BODY_BYTES", 10)
+        status, _ = _request(httpd, "POST", "/v1/chat/completions", _CHAT)
+        assert status == 413
+    finally:
+        httpd.shutdown()
+
+
+def test_chat_requires_admin_token_when_configured(monkeypatch):
+    httpd = _start_server(monkeypatch, admin_token="s3cret")
+    try:
+        assert _request(httpd, "POST", "/v1/chat/completions", _CHAT)[0] == 401
+        assert _request(httpd, "POST", "/v1/chat/completions", _CHAT,
+                        {"X-Admin-Token": "wrong"})[0] == 401
+        status, body = _request(httpd, "POST", "/v1/chat/completions", _CHAT,
+                                {"X-Admin-Token": "s3cret"})
+        assert status == 200 and body["ok"] is True
+    finally:
+        httpd.shutdown()
+
+
+def test_chat_loopback_trusted_without_token(monkeypatch):
+    httpd = _start_server(monkeypatch)
+    try:
+        status, body = _request(httpd, "POST", "/v1/chat/completions", _CHAT)
+        assert status == 200 and body["ok"] is True
+    finally:
+        httpd.shutdown()
+
+
+def test_admin_config_uses_token(monkeypatch):
+    httpd = _start_server(monkeypatch, admin_token="s3cret")
+    try:
+        assert _request(httpd, "GET", "/v1/admin/config")[0] == 401
+        assert _request(httpd, "GET", "/v1/admin/config", headers={"X-Admin-Token": "nope"})[0] == 401
+        assert _request(httpd, "GET", "/v1/admin/config", headers={"X-Admin-Token": "s3cret"})[0] == 200
+    finally:
+        httpd.shutdown()
+
+
+def test_non_loopback_refused_without_token(monkeypatch):
+    import litert_serve.server as srv
+
+    monkeypatch.setattr(srv, "ADMIN_TOKEN", "")
+    h = object.__new__(srv.Handler)
+    h.headers = {}
+    h.client_address = ("127.0.0.1", 1234)
+    assert h._chat_authorized() is True
+    h.client_address = ("::1", 1234)
+    assert h._chat_authorized() is True
+    h.client_address = ("192.168.1.50", 1234)
+    assert h._chat_authorized() is False

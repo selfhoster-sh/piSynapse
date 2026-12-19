@@ -1072,6 +1072,12 @@ EnvironmentFile=-{repo_dir}/.env
 ExecStart={python} {server_py}
 Restart=on-failure
 RestartSec=5
+# Sandbox: the server needs no privileges and writes only its own journal.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={repo_dir}
 
 [Install]
 WantedBy=multi-user.target
@@ -1496,8 +1502,9 @@ MAIL_CREDS_KEY={MAIL_CREDS_KEY}
 # Session cookie Secure flag: enable ONLY behind HTTPS (1/true/yes/on).
 # Plain-HTTP LAN installs must leave it off or browsers get locked out.
 SESSION_COOKIE_SECURE=off
-# Open user registration ("on"/"off"); admin toggles it post-install.
-REGISTRATION_OPEN=on
+# Open user registration ("on"/"off"); closed by default (invite-only),
+# the first browser account still bootstraps. Admin toggles it post-install.
+REGISTRATION_OPEN=off
 CORS_ORIGINS=
 # Comma-separated allowed Host header values (e.g. 192.168.1.X,myhost.local).
 # Empty = auto-allow this machine's local hostnames/IPs (safe default).
@@ -1786,6 +1793,14 @@ Environment=PATH={os.path.join(project_dir, VENV_DIR, "bin")}:/usr/local/sbin:/u
 ExecStart={uvicorn_path} main:app --host 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=5
+# Sandbox: the whole filesystem is read-only except the project dir (DB,
+# .env, caldav_data/, models/, logs) and a private /tmp. Home stays
+# readable (model caches) but not writable.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={project_dir}
 
 [Install]
 WantedBy=multi-user.target

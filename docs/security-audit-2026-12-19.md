@@ -94,18 +94,18 @@ impact or DoS, **S3** hardening/low. Status: *fixed* (this branch) or *open*.
 
 | # | Sev | Finding | Why it is open |
 |---|---|---|---|
-| O1 | S3 | Browser session stores the API key in `localStorage`; no CSP header (only nosniff/frame-deny/referrer/permissions/HSTS). | The HttpOnly cookie path exists (`/users/session`), but the UI also keeps a key for native/API fallback. A CSP would need nonces for the inline shell scripts. XSS is mitigated today by DOMPurify + `esc()` (tested). |
-| O2 | S3 | Raw user messages are logged at INFO (`llm/intent.py` routing decisions, `routers/chat.py` resume resolver). | Logs are local/operator-owned and deliberately used for routing debugging; truncation would not remove the privacy exposure. Recommend log rotation/permissions review. |
-| O3 | S3 | TPM budget is enforced only on `/chat/stream`; `/chat/` (non-stream), `/chat/execute` and `/chat/sync` are rate-limited but not token-budgeted. | Adding pre-check+debit to three more paths risks breaking their sync contracts; the per-user RPM and body caps still bound them. |
-| O4 | S3 | `config.get_user_id_for_key()` is dead code whose fallback maps unknown keys to `"default"` (fail-open by shape). | Unused (verified by grep); removing it is safe but out of the audit's minimal-diff scope. Do not wire it up. |
-| O5 | S3 | `db.clear_{email,notes,tasks,calendar}_map(session_id)` are unscoped. | No callers today; latent hazard if reused. Prefer the owner-scoped delete paths. |
-| O6 | S3 | piServe: no request-body limit; `/v1/chat/completions` unauthenticated; admin token compared with `==`. | It binds loopback only; trust is the local OS account. Set `PISERVE_ADMIN_TOKEN` before ever exposing the port. |
-| O7 | S3 | systemd unit has no sandboxing (`NoNewPrivileges`, `ProtectSystem`, `PrivateTmp`, …); `requirements.txt` uses `>=` (lock file exists and CI runs `pip-audit` report-only). | Hardening the unit could break the app's access to the project dir/models; dependency policy is a project decision. |
-| O8 | S3 | `/health` is unauthenticated and returns the model name and a startup error string. | Needed for probes/monitoring; the error text is the operator's own DB error. |
-| O9 | S3 | Login has no lockout; unknown users skip bcrypt (timing oracle for user existence). | Per-IP 30 rpm limiter applies; bcrypt dummy-hash for unknown users is the recommended follow-up. |
-| O10 | S3 | `/chat/upload` buffers the whole image (up to `MEDIA_MAX_MB`) in RAM before base64-encoding. | Per-user rate limit and body cap bound it; streaming would need a larger refactor. |
-| O11 | S3 | `DELETE /chat/sessions/{id}` answers 200 for a foreign session (it deletes nothing of the owner's). | No data loss (verified live: owner history intact); a 404 would be more consistent with the stream path. |
-| O12 | S3 | Registration is open by default (`REGISTRATION_OPEN=on`). | Documented self-hosted default; the admin can close it. The first-user-admin rule is now race-free (F5). |
+| O1 | S3 | Browser session stores the API key in `localStorage`; no CSP header (only nosniff/frame-deny/referrer/permissions/HSTS). | **Fixed** on `fix/security-s3`: the web shell keeps the key in memory only (native bridge storage unchanged) and purges a legacy `ps_api_key` at boot; CSP added (`script-src 'self'`, `script-src-attr` for the shells' inline `onclick` handlers, `object-src 'none'`, `frame-ancestors 'none'`) with the inline blocks moved to `beacon.js`/`boot.js`. Verified in Chromium via Playwright: both shells boot with zero CSP violations. |
+| O2 | S3 | Raw user messages are logged at INFO (`llm/intent.py` routing decisions, `routers/chat.py` resume resolver). | **Fixed** on `fix/security-s3`: the routing signal stays, the message/raw model text goes through `utils.log_preview()` (single line, 48 chars max). Tests assert a long message's tail never reaches INFO. |
+| O3 | S3 | TPM budget is enforced only on `/chat/stream`; `/chat/` (non-stream), `/chat/execute` and `/chat/sync` are rate-limited but not token-budgeted. | **Fixed** on `fix/security-s3`: all three use the same pre-check + post-debit contract as `/chat/stream` (sync checks the whole batch before running anything and debits input + actual tool output; execute debits its result). Response contracts unchanged; allow/deny tests added and the deny guards mutation-checked. |
+| O4 | S3 | `config.get_user_id_for_key()` is dead code whose fallback maps unknown keys to `"default"` (fail-open by shape). | **Fixed** on `fix/security-s3`: removed (unused, verified by grep) together with `_API_KEY_USER_MAP`; a test pins that it stays gone. `db.resolve_user_by_key` is the only, fail-closed resolver. |
+| O5 | S3 | `db.clear_{email,notes,tasks,calendar}_map(session_id)` are unscoped. | **Fixed** on `fix/security-s3`: each takes `user_id` (default `"default"`) and deletes `WHERE session_id = ? AND user_id = ?`; a cross-user test proves a foreign clear is a no-op and the owner clear works (mutation-checked). |
+| O6 | S3 | piServe: no request-body limit; `/v1/chat/completions` unauthenticated; admin token compared with `==`. | **Fixed** on `fix/security-s3`: 16 MB body cap (`PISERVE_MAX_BODY_MB`, chunked bodies refused), `hmac.compare_digest` for the admin token, and chat auth — with `PISERVE_ADMIN_TOKEN` set every caller must present it, without one non-loopback clients are refused (loopback trust unchanged). The app sends the token from `.env` at every LiteRT call site. Tested end-to-end against a fake engine and mutation-checked. |
+| O7 | S3 | systemd unit has no sandboxing (`NoNewPrivileges`, `ProtectSystem`, `PrivateTmp`, …); `requirements.txt` uses `>=` (lock file exists and CI runs `pip-audit` report-only). | **Fixed** on `fix/security-s3`: both rendered units now set `NoNewPrivileges=yes`, `PrivateTmp=yes`, `ProtectSystem=strict`, `ProtectHome=read-only` and `ReadWritePaths=` on the project dir (so the DB, `.env`, `caldav_data/`, `models/` stay writable) — pinned by unit-render tests. **Dependency policy** (documented, unchanged): `pyproject.toml`/`requirements.txt` keep compatible `>=` ranges for consumers; `requirements-lock.txt` is the reproducible pin set used for installs and CI, and CI runs `pip-audit` report-only until a patched pin exists. The lock is deliberately not changed here. |
+| O8 | S3 | `/health` is unauthenticated and returns the model name and a startup error string. | **Fixed** on `fix/security-s3`: unauthenticated callers get only `{"status": ...}`; the model name, dependency detail and startup error are returned to an authenticated caller (API key or session cookie) or when `HEALTH_DEBUG=on`. Tests cover all four cases. |
+| O9 | S3 | Login has no lockout; unknown users skip bcrypt (timing oracle for user existence). | **Fixed** on `fix/security-s3`: per name+IP sliding-window lockout (5 failures / 15 min → 429 with `Retry-After`, cleared on success, shared by `/users/login` and `/users/session`), and unknown users now verify against a cached dummy bcrypt hash before the identical 401. Tests cover lockout, key isolation, reset and the dummy check; both guards mutation-checked. |
+| O10 | S3 | `/chat/upload` buffers the whole image (up to `MEDIA_MAX_MB`) in RAM before base64-encoding. | **Fixed** on `fix/security-s3`: chunks are streamed into an owner-only `NamedTemporaryFile` while the magic bytes and the size cap are enforced, then base64-encoded from disk in 3 MiB blocks; the temp file is unlinked on every path. Response shape unchanged; tests spy the temp file and assert cleanup on success and rejection. |
+| O11 | S3 | `DELETE /chat/sessions/{id}` answers 200 for a foreign session (it deletes nothing of the owner's). | **Fixed** on `fix/security-s3`: foreign and unknown sessions answer 404 (same contract as the stream path, no existence oracle); the owner delete is unchanged. Tests cover foreign (history intact), unknown and own delete; mutation-checked. |
+| O12 | S3 | Registration is open by default (`REGISTRATION_OPEN=on`). | **Fixed** on `fix/security-s3`: closed by default (`config`, `example.env`, installer template off). The first account on a fresh instance can still register and becomes admin (bootstrap), so installer owner setup and browser onboarding work; every later registration is 403 unless an admin opens it. Tests cover bootstrap-then-closed and the template defaults. |
 
 ### Areas checked and found sound
 
@@ -177,6 +177,17 @@ Commits on `audit/security-20261219`:
 4. `6e98447` — batch fan-out caps (sync/import/sync-items).
 5. `031d2f5` — ruff cleanup of the new test/docstring.
 
+Follow-up S3 fixes on `fix/security-s3` (one commit per item):
+
+| Item | Commit | Item | Commit |
+|---|---|---|---|
+| O1 cookie-only web auth + CSP | `bb9c0db` | O7 systemd sandbox | `74a20d1` |
+| O2 bounded log previews | `6492e88` | O8 minimal anonymous `/health` | `dc3a557` |
+| O3 TPM on `/chat/`, `/execute`, `/sync` | `922ab87` | O9 login lockout + dummy bcrypt | `87442dc` |
+| O4 dead key resolver removed | `1631d58` | O10 upload streams to a temp file | `2ff9e32` |
+| O5 owner-scoped `clear_*_map` | `3ed1434` | O11 session delete 404 | `6733203` |
+| O6 piServe hardening | `ac6f4a9` | O12 registration closed by default | `897698a` |
+
 Mutation checks (guard broken → test fails → restored):
 
 | Fix | Mutation | Result |
@@ -187,8 +198,21 @@ Mutation checks (guard broken → test fails → restored):
 | F3 Nextcloud URL | validator returns None | 9 URL tests FAILED |
 | F4 RRULE | back to `rule.between(...)` | bounded-expansion test FAILED (6 s) |
 | F6 session bucket | bare `session_id` | bucket test FAILED |
+| O2 log truncation | raw `message!r` restored | `test_intent_info_log_never_carries_the_full_message` FAILED |
+| O3 TPM pre-check (chat) | pre-check removed | `test_token_budget_denied_429` FAILED |
+| O3 TPM pre-check (sync) | pre-check removed | `test_sync_token_budget_denied_runs_nothing` FAILED |
+| O5 map scoping | unscoped `DELETE` | `test_clear_maps_is_owner_scoped` FAILED |
+| O6 body cap | limit check disabled | `test_oversized_body_rejected_413` FAILED |
+| O6 chat auth | always authorized | token + non-loopback tests FAILED |
+| O8 health detail | always return payload | 2 anonymous health tests FAILED |
+| O9 lockout | pre-check removed | 2 lockout tests FAILED |
+| O9 dummy bcrypt | early return for unknown user | `test_unknown_user_still_pays_one_bcrypt_check` FAILED |
+| O11 delete ownership | ownership guard removed | `test_delete_session_404_for_foreign_or_unknown` FAILED |
 
 Full suite after all changes: **`1251 passed in 119.29s`**
+
+Follow-up on `fix/security-s3` (all 12 S3 items): **`1349 passed`**
+(33 new regression tests; baseline `1316 passed`).
 (`venv/bin/python -m pytest -q`).
 
 ## 6. Tests: coverage vs gaps

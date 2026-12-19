@@ -94,3 +94,31 @@ def test_unexpected_failure_wrapped_as_500(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         _exec()
     assert exc.value.status_code == 500
+
+
+@pytest.fixture
+def token_window():
+    import main as mainmod
+
+    saved = dict(mainmod._token_limiter._windows)
+    mainmod._token_limiter._windows.clear()
+    yield mainmod._token_limiter
+    mainmod._token_limiter._windows.clear()
+    mainmod._token_limiter._windows.update(saved)
+
+
+def test_token_budget_denied_before_tool_runs(monkeypatch, token_window):
+    calls = _install(monkeypatch)
+    monkeypatch.setattr(token_window, "tpm", 0)
+    with pytest.raises(HTTPException) as exc:
+        _exec()
+    assert exc.value.status_code == 429
+    # Nothing ran or was persisted on a denied budget.
+    assert calls["verify"] == [] and calls["saved"] == []
+
+
+def test_token_budget_debits_tool_output(monkeypatch, token_window):
+    _install(monkeypatch, run_result=("x" * 300, None))
+    _exec()
+    used = sum(n for _, n in token_window._windows["tester"])
+    assert used >= 100  # 300 ASCII chars ≈ 100 tokens (estimate floor)
