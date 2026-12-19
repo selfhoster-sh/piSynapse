@@ -41,7 +41,6 @@ const PS_PAGES = [
   { id:'assistant',  labelKey:'navAssistant',  icon:'spark'   },
   { id:'voice',      labelKey:'navVoice',      icon:'mic'     },
   { id:'connection', labelKey:'navConnection', icon:'plug'    },
-  { id:'advanced',   labelKey:'navAdvanced',   icon:'sliders' },
   { id:'account',    labelKey:'navAccount',    icon:'user'    },
   { id:'admin',      labelKey:'navAdmin',      icon:'shield', adminOnly:true },
 ];
@@ -107,7 +106,7 @@ const PS_SECRET_KEYS = new Set(['NEXTCLOUD_PASSWORD', 'SERVER_API_KEY']);
 // Section order inside a page; unknown sections are appended after these.
 const PS_SECTION_ORDER = {
   appearance: ['Appearance','Effects'],
-  assistant:  ['Model','Generation','Chat','Personal'],
+  assistant:  ['Model','Generation','Chat','Personal','Advanced'],
   voice:      ['Voice'],
   connection: ['Connection','Nextcloud','Server'],
   advanced:   ['Model','Generation','Chat','Data','Other'],
@@ -209,6 +208,7 @@ function psSectionLabel(s){
   return (SECTION_LABELS[lang] && SECTION_LABELS[lang][s]) || (SECTION_LABELS.en && SECTION_LABELS.en[s]) || s;
 }
 function psTxt(key){ return t(key); }
+// (Advanced expander copy lives in ui.js STRINGS: psAdvanced.)
 function psDescText(d){
   const custom = d.valueText ? d.valueText() : '';
   const base = psTxt(d.labelKey);
@@ -223,9 +223,13 @@ function psServerDescriptors(){
     if (PS_HIDDEN_KEYS.has(key)) continue;
     const entry = data[key] || {};
     const mapped = PS_KEY_MAP[key];
-    const page = mapped ? mapped[0] : 'advanced';
-    const section = mapped ? mapped[1] : (psGroupOf(entry) || 'Other');
-    out.push({ kind:'server', id:'srv_'+key, key, page, section, entry });
+    let page = mapped ? mapped[0] : 'advanced';
+    let section = mapped ? mapped[1] : (psGroupOf(entry) || 'Other');
+    // Rarely-touched knobs live behind one "Advanced" expander on the
+    // assistant page instead of a seventh top-level page.
+    const advanced = page === 'advanced';
+    if (advanced) { page = 'assistant'; section = 'Advanced'; }
+    out.push({ kind:'server', id:'srv_'+key, key, page, section, entry, advanced });
   }
   return out;
 }
@@ -369,7 +373,7 @@ function psServerRowHtml(d){
   const val = entry.value;
   const opts = psOpts(entry);
   const search = [label, desc, hint, key, psSectionLabel(d.section), psPageLabel(d.page)].join(' ').toLowerCase();
-  const badge = (d.page === 'advanced') ? key : '';
+  const badge = '';
 
   if (type === 'select' && psIsOnOff(opts)) {
     const on = String(val) === 'on';
@@ -403,14 +407,21 @@ function psPageLabel(id){
 function psSectionsHtml(pageId, rows){
   if (!rows.length) return `<div class="ps-empty">${esc(t('psNothingHere'))}</div>`;
   const order = PS_SECTION_ORDER[pageId] || [];
+  const adv = rows.filter(r => r.advanced);
   const groups = {};
-  rows.forEach(r => { (groups[r.section] = groups[r.section] || []).push(r); });
+  rows.filter(r => !r.advanced).forEach(r => { (groups[r.section] = groups[r.section] || []).push(r); });
   const names = order.filter(s => groups[s]).concat(Object.keys(groups).filter(s => order.indexOf(s) === -1));
-  return names.map(sec => `
+  const html = names.map(sec => `
     <div class="ps-section" data-sec="${esc(sec)}">
       <div class="ps-sec-title">${esc(psSectionLabel(sec))}</div>
       <div class="ps-sec-body">${groups[sec].map(psRowHtml).join('')}</div>
     </div>`).join('');
+  // Progressive disclosure: rarely-touched keys stay one tap away.
+  return html + (adv.length ? `
+    <details class="ps-adv">
+      <summary>${esc(t('psAdvanced'))}<span class="ps-adv-n">${adv.length}</span></summary>
+      <div class="ps-sec-body">${adv.map(psRowHtml).join('')}</div>
+    </details>` : '');
 }
 
 function psRenderAll(){
@@ -483,6 +494,10 @@ function filterSettings(q){
   });
   document.querySelectorAll('#settings-main .ps-section').forEach(sec => {
     sec.hidden = !Array.prototype.some.call(sec.querySelectorAll('.ps-row'), r => !r.hidden);
+  });
+  document.querySelectorAll('#settings-main .ps-adv').forEach(det => {
+    if (searching) { if (det.querySelector('.ps-row:not([hidden])')) det.open = true; }
+    else det.open = false;
   });
   document.querySelectorAll('#settings-main .ps-page').forEach(pg => {
     if (!searching) { pg.hidden = pg.id !== 'ps-page-' + psPage; return; }
@@ -713,7 +728,7 @@ async function saveSettings(){
   if (keyChanged && apiEl && !_NATIVE) setApiKey(apiEl.value.trim());  // eslint-disable-line no-undef
 
   if (!Object.keys(values).length) {
-    if (keyChanged) { toast(t('settingsSaved')); _snapshotSettings(); }  // eslint-disable-line no-undef
+    if (keyChanged) { toast(t('settingsSaved')); _snapshotSettings(); _markSettingsClean(); }  // eslint-disable-line no-undef
     return;
   }
 
@@ -728,6 +743,7 @@ async function saveSettings(){
       if (_settingsData[k]) _settingsData[k].value = values[k];         // eslint-disable-line no-undef
     });
     _snapshotSettings();
+    _markSettingsClean();
     if (result && result.restart_required && result.restart_required.length) {
       const notice = document.getElementById('settings-restart-notice');
       if (notice) { notice.textContent = t('settingsRestart'); notice.hidden = false; }

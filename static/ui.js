@@ -52,7 +52,7 @@ const STRINGS = {
     psFontSystem:'Sistem yazı tipi', psOn:'Açık', psOff:'Kapalı', psMoreInfo:'Ayrıntı',
     psNothingHere:'Bu sayfada ayar yok.', psResultCount:'%s sonuç',
     psUnsavedN:'%s kaydedilmemiş değişiklik', psLoadFailed:'Sunucu ayarları yüklenemedi.',
-    psRetry:'Tekrar dene', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
+    psRetry:'Tekrar dene', psAdvanced:'Gelişmiş ayarlar', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
     psUploadImage:'Görsel yükle', psVoiceInput:'Sesli giriş', psToggleMenu:'Menüyü aç/kapat', psServerStatus:'Sunucu bağlantısı',
     readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
     accentLabel:'Vurgu rengi',
@@ -176,7 +176,7 @@ const STRINGS = {
     psFontSystem:'System font', psOn:'On', psOff:'Off', psMoreInfo:'Details',
     psNothingHere:'Nothing to configure on this page.', psResultCount:'%s results',
     psUnsavedN:'%s unsaved change(s)', psLoadFailed:'Could not load server settings.',
-    psRetry:'Retry', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
+    psRetry:'Retry', psAdvanced:'Advanced settings', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
     psUploadImage:'Upload image', psVoiceInput:'Voice input', psToggleMenu:'Toggle menu', psServerStatus:'Server connection',
     readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
     accentLabel:'Accent color',
@@ -2151,7 +2151,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   if(window._beacon) window._beacon({t:'init', step:'prep-done'});
   // Check if API key is needed
   try {
-    config = await api('GET','/config');
+    config = await _loadConfig();
   } catch(e){
     if(e.status === 503 || e.message === 'HTTP 503'){
       // Server is fail-closed but has no API_KEY configured (.env).
@@ -2163,7 +2163,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
     }
     if(e.status === 401 || e.message === 'HTTP 401'){
       // API key needed — prompt handled inside api()
-      try { config = await api('GET','/config'); } catch {}
+      try { config = await _loadConfig(); } catch {}
     }
   }
   if(window._beacon) window._beacon({t:'init', step:'config-done'});
@@ -2272,7 +2272,15 @@ async function loadSessions(animate=true){
 
 // Topbar sunucu durum göstergesi: only-server=yeşil (online), only-phone=amber (yerel),
   // bağlantı yok/offline=boş (gizli). Tıklayınca durum detayını toast ile gösterir.
-  async function refreshServerStatus(){
+  async function _loadConfig(){
+  // Single place that refreshes the bootstrap config AND the caller's role
+  // (settings.js reads window._isAdmin to pick PATCH vs PUT).
+  config = await api('GET','/config');
+  window.config = config;
+  window._isAdmin = config.is_admin !== false;
+  return config;
+}
+async function refreshServerStatus(){
     const el=document.getElementById('srv-status');
     if(!el) return;
     const mode = _serverMode || (_settingsData.SYNC_MODE && _settingsData.SYNC_MODE.value) || '';
@@ -4540,7 +4548,7 @@ async function obNextAction(){
       if(Object.keys(values).length){
         try{ await api('PUT','/config/my-settings',{values}); }
         catch(e){
-          try{ await api('PATCH','/config/settings',{values}); if(window.config) config = await api('GET','/config'); }catch(e2){}
+          try{ await api('PATCH','/config/settings',{values}); if(window.config) config = await _loadConfig(); }catch(e2){}
         }
       }
     }
@@ -5010,7 +5018,7 @@ async function autoDetectCity(){
       if(hint) hint.textContent = r.city;
       // Persist immediately so weather works even if the user skips the step.
       try{ await api('PATCH','/config/settings',{values:{DEFAULT_CITY:r.city}}); }catch(e){}
-      window.config = await api('GET','/config');
+      window.config = await _loadConfig();
     }
   }catch(e){}
 }

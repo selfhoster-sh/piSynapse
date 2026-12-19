@@ -92,6 +92,9 @@ async def get_config(request: Request = None):
         "auto_send_on_voice": await personal("AUTO_SEND_ON_VOICE", "off"),
         "auto_tts_on_voice": await personal("AUTO_TTS_ON_VOICE", "off"),
         "llm_title_enrichment": get("LLM_TITLE_ENRICHMENT", "on"),
+        # The settings screen needs the caller's role to decide between the
+        # admin PATCH and the personal PUT (and to hide the admin page).
+        "is_admin": bool(getattr(request.state, "is_admin", False)) if request is not None else True,
     }
 
 
