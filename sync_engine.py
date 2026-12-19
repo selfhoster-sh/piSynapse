@@ -631,8 +631,8 @@ def _dir_signature(path: Path) -> tuple:
     return tuple(out)
 
 
-async def embedded_watch_loop(interval: float = 3.0, sleep=asyncio.sleep):
-    """Near-instant bridge for the embedded CalDAV storage.
+async def embedded_watch_loop(interval: float = 5.0, sleep=asyncio.sleep):
+    """Near-instant bridge for the embedded CalDAV storage (5s poll + 1s debounce).
 
     Phones write straight to Radicale's files, so we notice a changed
     collection directory (or a local store write flagged by the router) and
@@ -655,6 +655,9 @@ async def embedded_watch_loop(interval: float = 3.0, sleep=asyncio.sleep):
                 sig = _dir_signature(path)
                 if seen.get(user_id) != sig or take_dirty(user_id):
                     seen[user_id] = sig
+                    # Let the phone finish its write burst before syncing once.
+                    await sleep(1.0)
+                    seen[user_id] = _dir_signature(path)
                     if not is_user_busy(user_id):
                         await sync_user(user_id)
         except asyncio.CancelledError:
