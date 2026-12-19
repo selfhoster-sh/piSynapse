@@ -1037,8 +1037,16 @@ async def export_data(request: Request):
 
 @router.post("/upload", tags=["media"])
 async def upload_image(file: UploadFile = File(...)):
-    """Upload an image as multipart/form-data. Returns base64 string for use in chat."""
+    """Upload an image as multipart/form-data. Returns base64 string for use in chat.
+
+    The incoming file is streamed into a bounded, owner-only temp file while
+    the magic bytes and the size cap are checked, so a large upload is never
+    buffered whole in RAM (the base64 response is the only full copy). The
+    temp file is always removed, on success and on rejection.
+    """
     import base64
+    import os
+    import tempfile
 
     from config import get as cfg
     try:
@@ -1050,28 +1058,40 @@ async def upload_image(file: UploadFile = File(...)):
     if not content_type.startswith("image/"):
         await file.close()
         raise HTTPException(status_code=415, detail=f"Only image/* uploads accepted (got {content_type or 'unknown'}).")
-    chunks: list[bytes] = []
-    total = 0
-    head = b""
-    while True:
-        chunk = await file.read(1024 * 1024)
-        if not chunk:
-            break
-        if not head:
-            head = chunk[:16]
-            if not _looks_like_image(head):
-                await file.close()
-                raise HTTPException(status_code=415, detail="File content is not a recognized image (JPEG/PNG/GIF/WebP/BMP/media).")
-        total += len(chunk)
-        if total > max_bytes:
-            await file.close()
-            raise HTTPException(status_code=413, detail=f"File too large (max {max_mb} MB).")
-        chunks.append(chunk)
-    await file.close()
-    data = b"".join(chunks)
-    if not data:
-        raise HTTPException(status_code=400, detail="Empty file.")
-    return {"ok": True, "base64": base64.b64encode(data).decode("utf-8"), "size_bytes": len(data)}
+    tmp = tempfile.NamedTemporaryFile(prefix="ps-upload-", suffix=".img", delete=False)
+    try:
+        total = 0
+        head = b""
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            if not head:
+                head = chunk[:16]
+                if not _looks_like_image(head):
+                    raise HTTPException(status_code=415, detail="File content is not a recognized image (JPEG/PNG/GIF/WebP/BMP/media).")
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(status_code=413, detail=f"File too large (max {max_mb} MB).")
+            tmp.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=400, detail="Empty file.")
+        tmp.flush()
+        tmp.seek(0)
+        # 3 MiB blocks (multiple of 3) so base64 chunks concatenate cleanly.
+        encoded = b"".join(
+            base64.b64encode(block) for block in iter(lambda: tmp.read(3 * 1024 * 1024), b"")
+        )
+        return {"ok": True, "base64": encoded.decode("utf-8"), "size_bytes": total}
+    finally:
+        try:
+            tmp.close()
+        finally:
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
+        await file.close()
 
 
 def _looks_like_image(head: bytes) -> bool:

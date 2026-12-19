@@ -184,6 +184,50 @@ def test_upload_requires_file_field(upload_client):
     assert r.status_code == 422
 
 
+def test_upload_streams_to_temp_file_and_cleans_up(upload_client, monkeypatch):
+    """O10: the body goes to a bounded temp file, never a whole-RAM buffer."""
+    import os
+    import tempfile
+
+    created = []
+    real = tempfile.NamedTemporaryFile
+
+    def spy(*a, **kw):
+        f = real(*a, **kw)
+        created.append(f.name)
+        return f
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", spy)
+    raw = b"\xff\xd8\xff\xe0" + b"x" * (2 * 1024 * 1024 + 7)
+    r = upload_client.post("/chat/upload", files={"file": ("p.jpg", raw, "image/jpeg")})
+    assert r.status_code == 200
+    assert base64.b64decode(r.json()["base64"]) == raw
+    assert created, "upload must stage through a temp file"
+    assert all(not os.path.exists(path) for path in created), "temp file leaked"
+
+
+def test_rejected_upload_leaves_no_temp_file(upload_client, monkeypatch):
+    import os
+    import tempfile
+
+    import config
+
+    created = []
+    real = tempfile.NamedTemporaryFile
+
+    def spy(*a, **kw):
+        f = real(*a, **kw)
+        created.append(f.name)
+        return f
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", spy)
+    real_get = config.get
+    monkeypatch.setattr(config, "get", lambda k, d=None: 1 if k == "MEDIA_MAX_MB" else real_get(k, d))
+    r = upload_client.post("/chat/upload", files={"file": ("big.jpg", b"\xff\xd8\xff" + b"x" * 1024 * 1024, "image/jpeg")})
+    assert r.status_code == 413
+    assert created and all(not os.path.exists(path) for path in created)
+
+
 # -- gemma4 transcription: Ollama hardening + Whisper fallback --
 
 class _FakeAsyncClient:
