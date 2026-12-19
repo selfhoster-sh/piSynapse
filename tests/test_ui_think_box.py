@@ -27,3 +27,14 @@ def test_duration_label_and_live_heading():
     assert "_latestThinkHeading(fullReasoning) || t('thinkingLive')" in js
     # On completion the label carries the measured seconds.
     assert "_thoughtFor(secs)" in js
+
+
+def test_live_label_fades_and_matches_stage_lines():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _setThinkLabel(box, txt)" in js
+    assert "lab.classList.add('fading')" in js
+    assert "_setThinkLabel(thinkBox, _latestThinkHeading(fullReasoning)" in js
+    # Numbered/bulleted stage lines also count as headings.
+    assert "\\d+[.)]" in js
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert ".think-box .think-head .lab.fading{opacity:0}" in css

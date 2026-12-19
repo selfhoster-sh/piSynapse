@@ -249,7 +249,6 @@ button,input,select,textarea{font-family:inherit}
 
 .sess-name{flex:1;font-size:var(--md-typescale-body-m-size);line-height:var(--md-typescale-body-m-lh);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;padding-right:20px;
   overflow:hidden;text-overflow:ellipsis;transition:color var(--md-motion-fast) var(--md-motion-easing-standard);user-select:none;-webkit-user-select:none}
-.sess-badge{display:inline-flex;align-items:center;color:var(--md-sys-color-outline);flex-shrink:0;margin-left:-2px}
 .sess-time{font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-outline);flex-shrink:0;transition:opacity var(--md-motion-fast) var(--md-motion-easing-standard)}
 .sess-snippet{flex-basis:100%;font-size:var(--md-typescale-label-s-size);color:var(--md-sys-color-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;line-height:1.2}
 .sess-snippet b{color:var(--md-sys-color-on-surface);font-weight:var(--md-typescale-weight-medium)}
@@ -918,6 +917,8 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .think-box .think-head{display:flex;align-items:center;gap:6px;cursor:pointer;
   user-select:none;font-size:var(--md-typescale-label-m-size);font-weight:var(--md-typescale-weight-medium);color:var(--md-sys-color-on-surface-variant);padding:2px 0}@media (hover:hover){
 .think-box .think-head:hover:not(:focus){color:var(--md-sys-color-on-surface)}}
+.think-box .think-head .lab{transition:opacity .16s var(--md-motion-easing-standard)}
+.think-box .think-head .lab.fading{opacity:0}
 .think-box .chev{transition:transform var(--md-motion-fast) var(--md-motion-easing-standard);font-size:11px}
 .think-box.open .think-head .chev{transform:rotate(90deg)}
 .think-box .think-body{padding:6px 0 0 20px;max-height:260px;overflow:auto;font-size:var(--md-typescale-body-s-size);opacity:.9}

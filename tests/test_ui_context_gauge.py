@@ -52,11 +52,12 @@ def test_summary_divider_logic():
     assert ".summary-sep{" in UI_CSS.read_text(encoding="utf-8")
 
 
-def test_sidebar_badge_for_summarized_sessions():
+def test_sidebar_summary_badge_removed_from_ui():
+    # The API still reports has_summary, but the row badge was confusing and
+    # collided with the row actions (user feedback 2026-12-19).
     js = UI_JS.read_text(encoding="utf-8")
-    assert "function _sessBadgeHtml(has)" in js
-    assert "_sessBadgeHtml(s.has_summary)" in js
-    assert ".sess-badge{" in UI_CSS.read_text(encoding="utf-8")
+    assert "sess-badge" not in js
+    assert "sess-badge" not in UI_CSS.read_text(encoding="utf-8")
 
 
 def test_sessions_list_marks_summarized(own_db):

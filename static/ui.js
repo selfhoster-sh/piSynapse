@@ -2283,10 +2283,6 @@ const _SESS_PIN_SVG='<svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 const _SESS_DOTS_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>';
 const _SESS_RENAME_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>';
 const _SESS_TRASH_SVG='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
-const _SESS_BADGE_SVG='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><polyline points="3 3 3 8 8 8"></polyline><polyline points="12 7 12 12 15 14"></polyline></svg>';
-function _sessBadgeHtml(has){
-  return has ? `<span class="sess-badge" title="${t('ctxSummary')}" aria-label="${t('ctxSummary')}">${_SESS_BADGE_SVG}</span>` : '';
-}
 function _sessActionsHtml(sid, pinned){
   const lbl = pinned ? t('unpin') : t('pin');
   return `<div class="sess-actions">`
@@ -2317,7 +2313,6 @@ function renderSessions(list, animate=true){
     const snippetHtml=rawSnippet?`<div class="sess-snippet">${esc(rawSnippet).replace(/&lt;b&gt;/g,'<b>').replace(/&lt;\/b&gt;/g,'</b>')}</div>`:"";
     return `<div class="sess-item${act}${s.pinned?' pinned':''}" data-sid="${sid}">
       <div class="sess-name" aria-label="${esc(name)}">${esc(name)}</div>
-      ${_sessBadgeHtml(s.has_summary)}
       <div class="sess-time">${tm}</div>
       ${snippetHtml}
       ${_sessActionsHtml(sid, !!s.pinned)}</div>`;
@@ -2378,12 +2373,6 @@ function patchRow(n, s){
     pinEl.setAttribute('aria-label', lbl); pinEl.title=lbl;
   }
   const nameEl=n.querySelector('.sess-name'), tmEl=n.querySelector('.sess-time');
-  const badgeEl=n.querySelector('.sess-badge');
-  if(!!s.has_summary !== !!badgeEl){
-    if(s.has_summary && nameEl) nameEl.insertAdjacentHTML('afterend', _sessBadgeHtml(1));
-    else if(badgeEl) badgeEl.remove();
-    touched=true;
-  }
   if(nameEl&&nameEl.textContent!==name){ nameEl.textContent=name; nameEl.title=nameHtml; touched=true; }
   if(tmEl&&tmEl.textContent!==tm){ tmEl.textContent=tm; touched=true; }
   const sn=n.querySelector('.sess-snippet');
@@ -2399,7 +2388,7 @@ function newSessItem(s, act){
   const n=document.createElement('div');
   n.className='sess-item'+(act?' active':'')+(s.pinned?' pinned':'');
   n.dataset.sid=sid;
-  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div>${_sessBadgeHtml(s.has_summary)}<div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
+  n.innerHTML=`<div class="sess-name" aria-label="${nameHtml}">${nameHtml}</div><div class="sess-time">${tm}</div>${snippetHtml}${_sessActionsHtml(sid, !!s.pinned)}`;
   return n;
 }
 function patchSessionList(el, list){
@@ -2583,10 +2572,26 @@ function toggleThinkBox(box){
 function _latestThinkHeading(text){
   const lines = String(text||'').split(/\n+/).map(l => l.trim()).filter(Boolean);
   for(let i = lines.length - 1; i >= 0; i--){
-    const m = lines[i].match(/^\*\*(.+?)\*\*/) || lines[i].match(/^#{1,6}\s+(.+)/);
-    if(m){ const v = m[1].replace(/\*\*/g,'').replace(/[::]\s*$/,'').trim(); if(v) return v.slice(0, 90); }
+    // Bold items, markdown headings, or numbered/bulleted stage lines -
+    // the model does not always bold its intermediate headings.
+    const m = lines[i].match(/^\*\*(.+?)\*\*/)
+      || lines[i].match(/^#{1,6}\s+(.+)/)
+      || lines[i].match(/^(?:\d+[.)]|[-*])\s+([^\n]{3,90}?)[::]?$/);
+    if(m){ const v = m[1].replace(/\*\*/g,'').split(':')[0].trim(); if(v) return v.slice(0, 90); }
   }
   return '';
+}
+// Fade the label out, swap the text, fade it back in.
+function _setThinkLabel(box, txt){
+  const lab = box && box.querySelector('.think-head .lab');
+  if(!lab || lab.textContent === txt) return;
+  if(lab._fadeT) clearTimeout(lab._fadeT);
+  lab.classList.add('fading');
+  lab._fadeT = setTimeout(() => {
+    lab.textContent = txt;
+    lab.classList.remove('fading');
+    lab._fadeT = null;
+  }, 160);
 }
 function _thoughtFor(secs){ return lang === 'tr' ? secs + 's düşündü' : 'Thought for ' + secs + 's'; }
 
@@ -2664,6 +2669,7 @@ async function sendMsg(opts){
     document.getElementById('sess-title').textContent=rakeTitle; setDocTitle(rakeTitle);
   }
   _pendingStream = { sid };
+  _autoScrollPaused = false;
   clearToolPills(); // fresh round: the CURRENT round's transient rows are dropped (settled rows persist)
   _roundGroup=null;
   el.value=''; el.style.height='auto'; pendingImages=[]; renderImagePreview();
@@ -2711,7 +2717,7 @@ async function sendMsg(opts){
             thinkBox.classList.add('collapsed');
             const head = thinkBox.querySelector('.think-head');
             const secs = thinkBox._startTs ? Math.max(1, Math.round((performance.now() - thinkBox._startTs) / 1000)) : 0;
-            head.querySelector('.lab').textContent = secs ? _thoughtFor(secs) : t('thinkingTitle');
+            _setThinkLabel(thinkBox, secs ? _thoughtFor(secs) : t('thinkingTitle'));
             head.onclick = e => { e.stopPropagation(); toggleThinkBox(thinkBox); };
           }
           if(!gotReply && !terminated){
@@ -2751,8 +2757,7 @@ async function sendMsg(opts){
           fullReasoning+=data.reasoning;
           renderThink(thinkBox.querySelector('.think-body'),
             withStreamCaret(renderMd(fullReasoning)));
-          const _lab = thinkBox.querySelector('.think-head .lab');
-          if(_lab) _lab.textContent = _latestThinkHeading(fullReasoning) || t('thinkingLive');
+          _setThinkLabel(thinkBox, _latestThinkHeading(fullReasoning) || t('thinkingLive'));
           scrollEnd(false);
         } else if(data.tool){
           if(currentSid !== sid) continue;
@@ -5150,17 +5155,24 @@ function railOpen(kind){
 // ── Utility Functions ───────────────────────────────────────────────────────────
 // Floating "jump to latest": shown once the reader is >160px away from the
 // bottom, hidden again when they arrive (or the chat is short).
+let _autoScrollPaused = false;
 function _updateScrollBtn(){
   const m = document.getElementById('messages'), b = document.getElementById('scroll-bottom-btn');
   if(!m || !b) return;
-  b.classList.toggle('hidden', m.scrollHeight - m.scrollTop - m.clientHeight <= 160);
+  const away = m.scrollHeight - m.scrollTop - m.clientHeight;
+  b.classList.toggle('hidden', away <= 160);
+  // While a reply streams, scrolling up must not fight the auto-follow
+  // (that read as screen shaking). Pause until the reader returns.
+  if(loading && away > 160) _autoScrollPaused = true;
+  else if(away <= 40) _autoScrollPaused = false;
 }
 function scrollToBottom(){
   const m = document.getElementById('messages'); if(!m) return;
+  _autoScrollPaused = false;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   m.scrollTo({ top: m.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
 }
-function scrollEnd(force = false){ const e = document.getElementById('messages'); if (force || (e.scrollHeight - e.scrollTop - e.clientHeight < 150)) { e.scrollTop = e.scrollHeight; } }
+function scrollEnd(force = false){ if(_autoScrollPaused && !force) return; const e = document.getElementById('messages'); if (force || (e.scrollHeight - e.scrollTop - e.clientHeight < 150)) { e.scrollTop = e.scrollHeight; } }
 function timeNow(){ return new Date().toLocaleTimeString(lang==='tr' ? 'tr-TR' : 'en-GB', {hour:'2-digit', minute:'2-digit'}); }
 function relTime(ts){
   if(!ts) return '';
