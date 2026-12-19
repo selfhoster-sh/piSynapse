@@ -650,7 +650,7 @@ function applyGlass(on){
 const _LG_TARGETS = [
   // Composer only: it is the one large translucent surface. Opaque-ish
   // controls (send, chips) would hide the refraction behind their fills.
-  {sel: '#input-container', id: 'lg-composer', depth: 8, radius: 28},
+  {sel: '#input-container', id: 'lg-composer', depth: 16, radius: 28},
 ];
 const _lgTimers = new Map();
 function _lgSupported(){
@@ -678,7 +678,7 @@ function _lgMap(w, h, radius, depth){
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(c.width, c.height);
   const hw = c.width / 2, hh = c.height / 2, r = Math.min(radius, hw, hh);
-  const band = Math.max(8, Math.min(18, Math.min(hw, hh) * 0.6));
+  const band = Math.max(10, Math.min(26, Math.min(hw, hh) * 0.7));
   const sdf = (x, y) => {
     const qx = Math.abs(x - hw) - (hw - r), qy = Math.abs(y - hh) - (hh - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
