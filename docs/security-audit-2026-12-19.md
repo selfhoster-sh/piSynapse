@@ -177,6 +177,17 @@ Commits on `audit/security-20261219`:
 4. `6e98447` — batch fan-out caps (sync/import/sync-items).
 5. `031d2f5` — ruff cleanup of the new test/docstring.
 
+Follow-up S3 fixes on `fix/security-s3` (one commit per item):
+
+| Item | Commit | Item | Commit |
+|---|---|---|---|
+| O1 cookie-only web auth + CSP | `bb9c0db` | O7 systemd sandbox | `74a20d1` |
+| O2 bounded log previews | `6492e88` | O8 minimal anonymous `/health` | `dc3a557` |
+| O3 TPM on `/chat/`, `/execute`, `/sync` | `922ab87` | O9 login lockout + dummy bcrypt | `87442dc` |
+| O4 dead key resolver removed | `1631d58` | O10 upload streams to a temp file | `2ff9e32` |
+| O5 owner-scoped `clear_*_map` | `3ed1434` | O11 session delete 404 | `6733203` |
+| O6 piServe hardening | `ac6f4a9` | O12 registration closed by default | `897698a` |
+
 Mutation checks (guard broken → test fails → restored):
 
 | Fix | Mutation | Result |
@@ -187,8 +198,21 @@ Mutation checks (guard broken → test fails → restored):
 | F3 Nextcloud URL | validator returns None | 9 URL tests FAILED |
 | F4 RRULE | back to `rule.between(...)` | bounded-expansion test FAILED (6 s) |
 | F6 session bucket | bare `session_id` | bucket test FAILED |
+| O2 log truncation | raw `message!r` restored | `test_intent_info_log_never_carries_the_full_message` FAILED |
+| O3 TPM pre-check (chat) | pre-check removed | `test_token_budget_denied_429` FAILED |
+| O3 TPM pre-check (sync) | pre-check removed | `test_sync_token_budget_denied_runs_nothing` FAILED |
+| O5 map scoping | unscoped `DELETE` | `test_clear_maps_is_owner_scoped` FAILED |
+| O6 body cap | limit check disabled | `test_oversized_body_rejected_413` FAILED |
+| O6 chat auth | always authorized | token + non-loopback tests FAILED |
+| O8 health detail | always return payload | 2 anonymous health tests FAILED |
+| O9 lockout | pre-check removed | 2 lockout tests FAILED |
+| O9 dummy bcrypt | early return for unknown user | `test_unknown_user_still_pays_one_bcrypt_check` FAILED |
+| O11 delete ownership | ownership guard removed | `test_delete_session_404_for_foreign_or_unknown` FAILED |
 
 Full suite after all changes: **`1251 passed in 119.29s`**
+
+Follow-up on `fix/security-s3` (all 12 S3 items): **`1349 passed`**
+(33 new regression tests; baseline `1316 passed`).
 (`venv/bin/python -m pytest -q`).
 
 ## 6. Tests: coverage vs gaps
