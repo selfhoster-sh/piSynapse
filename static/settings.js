@@ -154,6 +154,9 @@ const SETTING_HINTS = {
 // ── Local (client-only) descriptors: applied immediately, never "saved".
 //    Including them here is what makes search cover the whole screen.
 const PS_LOCAL = [
+  { page:'connection', section:'Connection', id:'creds', control:'creds', labelKey:'credsTitle',
+    keywords:'hesap account mail nextcloud e-posta kimlik credential şifre password' },
+
   { page:'appearance', section:'Appearance', id:'accent', control:'swatches', labelKey:'accentLabel',
     keywords:'renk color accent vurgu tema theme',
     get:()=>theme, set:v=>applyTheme(v) },                     // eslint-disable-line no-undef
@@ -176,10 +179,6 @@ const PS_LOCAL = [
   { page:'connection', section:'Connection', id:'server_origin', control:'readonly',
     labelKey:'psServerAddress', descKey:'psServerAddressDesc', keywords:'sunucu server adres origin url',
     valueText:()=>window.location.origin },
-
-  { page:'account', section:'Identity', id:'api_key', control:'apikey',
-    labelKey:'setApiKeyLabel', descKey:'setApiKeyDesc', keywords:'anahtar api key token giriş login',
-    },
 
   { page:'account', section:'Identity', id:'identity', control:'identity',
     labelKey:'signedInAs', keywords:'hesap account kullanıcı user çıkış logout',
@@ -337,6 +336,15 @@ function psLocalRowHtml(d){
       <button type="button" class="ps-btn ghost" data-ps-action="logout">${esc(t('logout'))}</button>`;
     return psRowShell(d, label, body, { search });
   }
+  if (d.control === 'creds') {
+    return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('credsTitle') + ' ' + t('credsDesc') + ' mail nextcloud')}">
+      <div class="ps-block">
+        <div class="ps-block-title">${esc(t('credsTitle'))}</div>
+        <div class="ps-desc">${esc(t('credsDesc'))}</div>
+        <div id="creds-box" class="creds-box"><div class="ps-muted">${esc(t('loading'))}</div></div>
+      </div>
+    </div>`;
+  }
   if (d.control === 'admin') {
     return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(psTxt('navAdmin') + ' ' + psTxt('adminReview') + ' ' + psTxt('adminAudit'))}">
       <div id="admin-review-box" hidden>
@@ -442,6 +450,7 @@ function psRenderAll(){
   psSyncLocal();
   psSyncValueBadges();
   psWire();
+  if (document.getElementById('creds-box')) loadCredsBox();
 }
 
 function psBuildNav(){
@@ -897,6 +906,72 @@ async function refreshReviewList(){
   }).join('') : `<div class="ps-muted">${esc(t('adminReviewEmpty'))}</div>`;
 }
 
+// Per-user connected accounts: mail and the optional Nextcloud remote.
+// Secrets go to the encrypted store and are never rendered back.
+async function loadCredsBox(){
+  const box = document.getElementById('creds-box'); if (!box) return;
+  let creds = [];
+  try { creds = (await api('GET', '/users/me/credentials')).credentials || []; } catch (e) {}
+  const by = {}; creds.forEach(c => { by[c.provider] = c; });
+  const mail = by.gmail || by.proton;
+  const nc = by.nextcloud;
+  box.innerHTML = `
+    <div class="cred-block">
+      <div class="cred-head"><span>${esc(t('credMail'))}</span>
+        <span class="cred-state${mail ? ' on' : ''}">${mail ? esc(mail.account || '') : esc(t('credNone'))}</span></div>
+      <div class="cred-fields">
+        <select class="ps-select" id="cred-mail-provider">
+          <option value="gmail">Gmail</option><option value="proton">ProtonMail</option></select>
+        <input class="ps-text" id="cred-mail-account" maxlength="200" autocomplete="email" placeholder="${esc(t('mailAddress'))}">
+        <input class="ps-text" id="cred-mail-secret" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('mailSecret'))}">
+      </div>
+      <div class="cred-actions">
+        <button type="button" class="ps-btn small" onclick="saveCred('mail')">${esc(t('save'))}</button>
+        ${mail ? `<button type="button" class="ps-btn ghost small" onclick="delCred('${esc(mail.provider)}')">${esc(t('del'))}</button>` : ''}
+      </div>
+    </div>
+    <div class="cred-block">
+      <div class="cred-head"><span>${esc(t('credNc'))}</span>
+        <span class="cred-state${nc ? ' on' : ''}">${nc ? esc(nc.account || '') : esc(t('credNone'))}</span></div>
+      <div class="cred-fields">
+        <input class="ps-text" id="cred-nc-url" maxlength="500" placeholder="${esc(t('ncUrl'))}">
+        <input class="ps-text" id="cred-nc-user" maxlength="200" autocomplete="username" placeholder="${esc(t('ncUser'))}">
+        <input class="ps-text" id="cred-nc-pass" type="password" maxlength="500" autocomplete="off" placeholder="${esc(t('ncPass'))}">
+      </div>
+      <div class="cred-actions">
+        <button type="button" class="ps-btn small" onclick="saveCred('nc')">${esc(t('save'))}</button>
+        ${nc ? `<button type="button" class="ps-btn ghost small" onclick="delCred('nextcloud')">${esc(t('del'))}</button>` : ''}
+      </div>
+    </div>`;
+  if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
+}
+async function saveCred(kind){
+  try {
+    if (kind === 'mail') {
+      const provider = document.getElementById('cred-mail-provider').value;
+      const account = document.getElementById('cred-mail-account').value.trim();
+      const secret = document.getElementById('cred-mail-secret').value;
+      if (!account || !secret) { toast(t('needFields'), true); return; }
+      await api('POST', '/users/me/credentials', { provider, account, secret });
+    } else {
+      const url = document.getElementById('cred-nc-url').value.trim();
+      const user = document.getElementById('cred-nc-user').value.trim();
+      const pass = document.getElementById('cred-nc-pass').value;
+      if (!url || !user || !pass) { toast(t('needFields'), true); return; }
+      await api('POST', '/users/me/credentials', { provider: 'nextcloud', account: user, secret: pass, url });
+    }
+    toast(t('settingsSaved'));
+    loadCredsBox();
+  } catch (e) { toast(t('connErr'), true); }
+}
+async function delCred(provider){
+  try {
+    await api('DELETE', '/users/me/credentials/' + encodeURIComponent(provider));
+    toast(t('settingsSaved'));
+    loadCredsBox();
+  } catch (e) { toast(t('connErr'), true); }
+}
+
 async function loadAuditPanel(){
   const el = document.getElementById('admin-audit-list');
   const al = document.getElementById('admin-audit-alert');
@@ -918,18 +993,20 @@ async function loadAuditPanel(){
   const days = d.days || [];
   if (!days.length) { el.innerHTML = `<div class="ps-muted">${esc(t('adminAuditEmpty'))}</div>`; return; }
 
+  const nf = n => (n == null ? '—' : String(Math.round(n)));
   const row = dd => {
     const dur = dd.dur_ms || {};
-    const lat = dur.n ? `${esc(String(dur.avg != null ? dur.avg : '—'))} / ${esc(String(dur.p95 != null ? dur.p95 : '—'))}` : '—';
+    const lat = dur.n ? `${nf(dur.avg)} / ${nf(dur.p95)} ms` : '—';
     const src = dd.source === 'summary' ? t('adminAuditSrcSummary') : t('adminAuditSrcDetail');
     const csv = dd.source === 'summary'
-      ? ` <a href="/admin/audit/export/${encodeURIComponent(dd.day)}">${esc(t('adminAuditExport'))}</a>` : '';
+      ? ` · <a href="/admin/audit/export/${encodeURIComponent(dd.day)}">${esc(t('adminAuditExport'))}</a>` : '';
+    const day = (() => { try { return new Date(dd.day + 'T12:00:00').toLocaleDateString(lang === 'tr' ? 'tr-TR' : 'en-GB', { day:'numeric', month:'short' }); } catch (e) { return dd.day; } })();
     return `<div class="ps-audit-row">
-      <span class="ps-audit-day">${esc(dd.day)}</span>
+      <span class="ps-audit-day" title="${esc(dd.day)}">${esc(day)}</span>
       <span class="ps-audit-num">${dd.total}</span>
       <span class="ps-audit-num${dd.errors > 0 ? ' err' : ''}">${dd.errors}</span>
       <span class="ps-audit-lat">${lat}</span>
-      <span class="ps-muted">${esc(src)}</span>${csv}
+      <span class="ps-audit-src">${esc(src)}${csv}</span>
     </div>`;
   };
   el.innerHTML = `<div class="ps-audit-row ps-audit-head">
@@ -937,7 +1014,7 @@ async function loadAuditPanel(){
       <span class="ps-audit-num">${esc(t('adminAuditCalls'))}</span>
       <span class="ps-audit-num">${esc(t('adminAuditErr'))}</span>
       <span class="ps-audit-lat">${esc(t('adminAuditLat'))}</span>
-      <span>${esc(t('adminAuditSrc'))}</span>
+      <span class="ps-audit-src">${esc(t('adminAuditSrc'))}</span>
     </div>` + days.map(row).join('');
 }
 
