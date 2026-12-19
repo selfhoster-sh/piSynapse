@@ -140,3 +140,15 @@ def test_unknown_user_still_pays_one_bcrypt_check(monkeypatch):
     assert asyncio.run(dbmod.verify_password(None, "whatever")) is False
     assert asyncio.run(dbmod.verify_password("no-such-user", "whatever")) is False
     assert len(seen) == 2  # one dummy hash check each: no existence oracle
+
+
+# ── O12: registration closed by default ────────────────────────────────────
+
+
+def test_registration_closed_by_default():
+    import config
+    import install
+
+    assert config.SETTINGS_SCHEMA["REGISTRATION_OPEN"]["default"] == "off"
+    assert "REGISTRATION_OPEN=off" in Path(install.__file__).read_text(encoding="utf-8")
+    assert "REGISTRATION_OPEN=off" in (ROOT / "example.env").read_text(encoding="utf-8")

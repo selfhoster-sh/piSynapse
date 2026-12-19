@@ -15,8 +15,8 @@ Every person (and ideally every device) gets their **own API key**: register
 once per device at `POST /users/register` (or via the login screen), and
 never share keys. Per-user rate limits, memories, sessions, settings and
 summaries all key off it — a shared key merges everyone's data and quota.
-Admins manage users at `GET /users`; close open registration
-(`REGISTRATION_OPEN=off`) once the household is onboarded.
+Admins manage users at `GET /users`; registration is closed by default
+(`REGISTRATION_OPEN=off`) and can be opened for onboarding.
 
 ## Tier 1 — Same Wi-Fi, plain HTTP (easiest, limited)
 

@@ -48,8 +48,9 @@ concurrency before touching anything else.
 - Every user gets their own API key (`POST /users/register`); never share
   keys between people or devices — per-user rate limits, memories, sessions
   and settings all key off it. One key per device is the recommended pattern.
-- Registration is open by default; close it (`REGISTRATION_OPEN=off`) once
-  the household is onboarded. First user is admin.
+- Registration is closed by default (invite-only); the first account on a
+  fresh instance can always register and becomes admin. Open it
+  (`REGISTRATION_OPEN=on`) to invite more people.
 - Disk: conversations + FTS + embeddings grow ~1–2 MB per thousand
   turns; `backups/` keeps 7 daily generations; audit CSVs follow the
   retention window. Conversation/memory retention (`*_RETENTION_DAYS`,

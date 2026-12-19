@@ -109,9 +109,13 @@ async def register_user(req: RegisterRequest, response: Response, request: Reque
     """Create a user + API key. First user becomes admin."""
     from config import get
 
-    if str(get("REGISTRATION_OPEN", "on")).strip().lower() != "on":
+    from db import count_users, create_session, create_user, set_password
+
+    # Closed by default, but the first account is always allowed: a fresh
+    # instance must be able to bootstrap its admin. create_user decides
+    # first_admin atomically, so a race can never mint two admins.
+    if str(get("REGISTRATION_OPEN", "off")).strip().lower() != "on" and await count_users() > 0:
         raise HTTPException(status_code=403, detail="Registration is closed by the admin")
-    from db import create_session, create_user, set_password
 
     try:
         # first_admin is decided atomically inside the DB write lock: the

@@ -51,12 +51,16 @@ def test_register_second_user_is_not_admin(users_api):
     assert r.json()["user"]["is_admin"] is False
 
 
-def test_register_closed_is_403(users_api, monkeypatch):
+def test_register_closed_bootstraps_first_admin_then_403(users_api, monkeypatch):
+    """Closed registration must still let a fresh instance create its admin."""
     monkeypatch.setattr(config_module, "REGISTRATION_OPEN", "off")
     client, _ = users_api
+    first = client.post("/users/register", json={"name": "owner", "password": "s3cret!!"})
+    assert first.status_code == 201
+    assert first.json()["user"]["is_admin"] is True
     r = client.post("/users/register", json={"name": "mallory"})
     assert r.status_code == 403
-    assert asyncio.run(dbmod.count_users()) == 0
+    assert asyncio.run(dbmod.count_users()) == 1
 
 
 def test_register_validates_name(users_api):

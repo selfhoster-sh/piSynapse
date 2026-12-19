@@ -1502,8 +1502,9 @@ MAIL_CREDS_KEY={MAIL_CREDS_KEY}
 # Session cookie Secure flag: enable ONLY behind HTTPS (1/true/yes/on).
 # Plain-HTTP LAN installs must leave it off or browsers get locked out.
 SESSION_COOKIE_SECURE=off
-# Open user registration ("on"/"off"); admin toggles it post-install.
-REGISTRATION_OPEN=on
+# Open user registration ("on"/"off"); closed by default (invite-only),
+# the first browser account still bootstraps. Admin toggles it post-install.
+REGISTRATION_OPEN=off
 CORS_ORIGINS=
 # Comma-separated allowed Host header values (e.g. 192.168.1.X,myhost.local).
 # Empty = auto-allow this machine's local hostnames/IPs (safe default).

@@ -125,9 +125,10 @@ LLM_TITLE_ENRICHMENT = os.getenv("LLM_TITLE_ENRICHMENT", "on")
 
 # -- Security --
 API_KEY = os.getenv("API_KEY", "")
-# Open registration for new users ("on"/"off"). The admin toggles this;
-# "off" makes POST /users/register return 403. First-ever user is admin.
-REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "on")
+# Open registration for new users ("on"/"off"). Closed by default
+# (invite-only); the very first account can always register so a fresh
+# instance can bootstrap its admin. The admin toggles this.
+REGISTRATION_OPEN = os.getenv("REGISTRATION_OPEN", "off")
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 # Empty by default: main.py auto-allows this machine's local hostnames/IPs
 # and logs a warning. Set TRUSTED_HOSTS explicitly (e.g. your LAN IP or
@@ -478,7 +479,7 @@ SETTINGS_SCHEMA: dict = {
         {"value": "on",   "label": {"tr": "Açık (anlık + arka planda LLM başlık)", "en": "On (instant + background LLM title)"}},
         {"value": "off",  "label": {"tr": "Kapalı (sadece anlık başlık)", "en": "Off (instant title only)"}},
     ]},
-    "REGISTRATION_OPEN": {"type": "select", "default": "on", "label": {"tr": "Yeni Kayıtlar", "en": "Open Registration"}, "options": [
+    "REGISTRATION_OPEN": {"type": "select", "default": "off", "label": {"tr": "Yeni Kayıtlar", "en": "Open Registration"}, "options": [
         {"value": "on",   "label": {"tr": "Açık (herkes kaydolabilir)", "en": "On (anyone can register)"}},
         {"value": "off",  "label": {"tr": "Kapalı (yalnızca davetliler)", "en": "Off (invite-only)"}},
     ]},
