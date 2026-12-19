@@ -46,6 +46,18 @@ def test_create_rename_list_delete_session(own_db):
     assert sid not in {s["session_id"] for s in _run(rc.list_sessions(_req()))["sessions"]}
 
 
+def test_delete_session_404_for_foreign_or_unknown(own_db):
+    _run(dbmod.save_message("s1", "user", "alice msg", user_id="u1"))
+    with pytest.raises(HTTPException) as exc:
+        _run(rc.delete_session("s1", _req("u2")))
+    assert exc.value.status_code == 404
+    assert [m["content"] for m in _run(dbmod.get_history("s1", user_id="u1"))] == ["alice msg"]
+    with pytest.raises(HTTPException) as exc:
+        _run(rc.delete_session("never-existed", _req("u1")))
+    assert exc.value.status_code == 404
+    assert _run(rc.delete_session("s1", _req("u1")))["ok"] is True
+
+
 def test_create_session_default_name(own_db):
     created = _run(rc.create_session(None, _req()))
     assert created["name"] == "New Chat"

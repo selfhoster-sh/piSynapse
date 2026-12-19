@@ -856,9 +856,16 @@ async def get_session_summary(session_id: str, request: Request):
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, request: Request):
-    """Delete a session and all its messages, maps, and metadata."""
+    """Delete a session and all its messages, maps, and metadata.
+
+    A foreign or unknown session answers 404 exactly like the stream path:
+    deleting nothing must not look like success, and the status must not
+    reveal that someone else owns the id.
+    """
     _validate_session_id(session_id)
     uid = _uid(request)
+    if not await session_owned_by(session_id, uid):
+        raise HTTPException(status_code=404, detail="Session not found")
     await clear_history(session_id, user_id=uid)
     invalidate_litert_cache(user_id=uid, session_id=session_id)
     return {"ok": True, "message": f"Session '{session_id}' deleted."}
