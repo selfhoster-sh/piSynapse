@@ -1748,16 +1748,30 @@ function resetTTS(){
 // ── API Communication ───────────────────────────────────────────────────────────
 const API = window.location.origin;
 
+// Web shell: the HttpOnly session cookie is the credential and a key must
+// never be persisted in localStorage (XSS-readable). The key is kept in
+// memory only for the current page. The native shell keeps its bridge
+// storage (its WebView owns localStorage and talks to a remote server).
+let _memApiKey = '';
 function getApiKey(){
+  if(!_NATIVE) return _memApiKey;
   const sd = (typeof _settingsData !== 'undefined' && _settingsData) ? _settingsData : window._settingsData;
   const serverKey = (sd && sd.SERVER_API_KEY) ? (sd.SERVER_API_KEY.value || '') : '';
   return localStorage.getItem('ps_api_key') || serverKey || '';
 }
-function setApiKey(k){ localStorage.setItem('ps_api_key', k); }
+function setApiKey(k){
+  if(_NATIVE){ localStorage.setItem('ps_api_key', k || ''); return; }
+  _memApiKey = k || '';
+  // Purge a key left behind by older builds: web auth is cookie-only.
+  try{ localStorage.removeItem('ps_api_key'); }catch(e){}
+}
 
 // ── Yerel (Capacitor) köprüsü ─────────────────────────────────────────────
 // Web'de PiSynapse yokken _NATIVE null kalır; tüm bu olay akışı devre dışıdır.
 const _NATIVE = (()=>{ try{ if('PiSynapse' in window) return window.PiSynapse; if(typeof window.Capacitor!=='undefined' && window.Capacitor.Plugins && window.Capacitor.Plugins.PiSynapse) return window.Capacitor.Plugins.PiSynapse; return null; }catch(e){ return null; } })();
+// Web is cookie-only: drop any API key persisted by an older build so it can
+// never be read back by injected script.
+if(!_NATIVE){ try{ localStorage.removeItem('ps_api_key'); }catch(e){} }
 // Browser (MASTER) view overrides: the web root is the server console, so the
 // onboarding/welcome copy must describe the server, not the phone.
 if(!_NATIVE){

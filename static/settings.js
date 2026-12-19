@@ -321,7 +321,7 @@ function psLocalRowHtml(d){
     return psRowShell(d, label, `<div class="ps-readonly" id="ps-ro-${esc(d.id)}">${esc(val)}</div>`, { desc, search });
   }
   if (d.control === 'apikey') {
-    const key = (localStorage.getItem('ps_api_key') || '');
+    const key = (getApiKey() || '');
     return psRowShell(d, label,
       `<input type="password" class="setting-input ps-text" id="si-ps_api_key" maxlength="200" autocomplete="off"
         value="${esc(key)}" placeholder="${esc(t('setApiKeyPh'))}">`,
@@ -585,13 +585,13 @@ function _collectSettingValues(){
 function psApiKeyDirty(){
   const el = document.getElementById('si-ps_api_key');
   if (!el) return false;
-  return el.value.trim() !== (localStorage.getItem('ps_api_key') || '');
+  return el.value.trim() !== (getApiKey() || '');
 }
 
 function _snapshotSettings(){
   _psSnapshot = _collectSettingValues();
   const el = document.getElementById('si-ps_api_key');
-  if (el) el.dataset.saved = localStorage.getItem('ps_api_key') || '';
+  if (el) el.dataset.saved = getApiKey() || '';
   _markSettingsClean();
 }
 
@@ -728,7 +728,7 @@ function psSettingsRefresh(){
     else el.value = cur[k];
   });
   const apiEl = document.getElementById('si-ps_api_key');
-  if (apiEl) apiEl.value = localStorage.getItem('ps_api_key') || '';
+  if (apiEl) apiEl.value = getApiKey() || '';
   psSyncValueBadges();
   psSyncLocal();
   _markSettingsClean();

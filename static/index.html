@@ -28,11 +28,6 @@
     <div class="spin"></div>
     <div id="boot-msg">piSynapse yükleniyor…</div>
   </div>
-  <script>
-    (function () {
-      var app = window.PiSynapse || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PiSynapse);
-      location.replace(app ? 'app.html' : 'web.html');
-    })();
-  </script>
+  <script src="boot.js"></script>
 </body>
 </html>

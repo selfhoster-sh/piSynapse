@@ -740,12 +740,36 @@ async def trusted_host_middleware(request: Request, call_next):
 
 # ── Middleware: hardening response headers ─────────────────────────────────────
 
+# Content-Security-Policy for the web UI. Script elements must come from our
+# own files (the shells' inline blocks were moved to beacon.js / boot.js), so
+# an injected <script> cannot run. Inline event handlers (onclick=...) are
+# pervasive in the shells and are scoped separately via CSP3
+# script-src-attr. Styles stay inline-allowed (style attributes everywhere).
+_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "script-src-attr 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' data: blob:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "worker-src 'self'; "
+    "manifest-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+
+
 @app.middleware("http")
 async def hardening_headers_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Content-Security-Policy", _CSP)
     response.headers.setdefault(
         "Permissions-Policy",
         "geolocation=(), microphone=(), camera=(), payment=(), usb=()",

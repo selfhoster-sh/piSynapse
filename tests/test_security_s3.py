@@ -1,0 +1,67 @@
+"""S3 hardening regressions from the 2026-12-19 audit (O1-O12).
+
+Each test pins one item of docs/security-audit-2026-12-19.md §3 "Open /
+accepted residual". Kept in one module so the audit trail maps 1:1 to tests.
+"""
+
+import re
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+import main as mainmod
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+
+
+def _fn_body(src: str, name: str) -> str:
+    start = src.index("function " + name)
+    brace = src.index("{", start)
+    depth = 0
+    for i in range(brace, len(src)):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[brace:i + 1]
+    raise AssertionError(f"unterminated function {name}")
+
+
+# ── O1: no API key in web localStorage + CSP ────────────────────────────────
+
+
+def test_shells_have_no_inline_script_blocks():
+    for name in ("web.html", "app.html", "index.html"):
+        html = (STATIC / name).read_text(encoding="utf-8")
+        for m in re.finditer(r"<script\b[^>]*>", html):
+            assert "src=" in m.group(0), f"{name}: inline script block {m.group(0)!r}"
+
+
+def test_csp_header_present_and_strict():
+    client = TestClient(mainmod.app, base_url="http://localhost")
+    r = client.get("/static/web.html")
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self'" in csp
+    # Inline onclick= handlers stay allowed, injected <script> elements do not.
+    assert "script-src-attr 'unsafe-inline'" in csp
+    assert "object-src 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert "unsafe-eval" not in csp
+    assert "script-src 'self' 'unsafe-inline'" not in csp
+
+
+def test_web_shell_never_persists_api_key():
+    src = (STATIC / "ui.js").read_text(encoding="utf-8")
+    body = _fn_body(src, "setApiKey")
+    # Only the native branch may write the key to storage.
+    assert "if(_NATIVE)" in body
+    assert "localStorage.setItem('ps_api_key'" in body
+    # Web purges a key left by older builds.
+    assert "localStorage.removeItem('ps_api_key')" in body
+
+
+def test_web_shell_purges_legacy_stored_key_at_boot():
+    src = (STATIC / "ui.js").read_text(encoding="utf-8")
+    assert "if(!_NATIVE){ try{ localStorage.removeItem('ps_api_key'); }catch(e){} }" in src
