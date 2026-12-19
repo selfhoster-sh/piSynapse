@@ -97,3 +97,15 @@ def test_intent_info_log_never_carries_the_full_message(monkeypatch, caplog):
     # Routing signal kept, message body dropped beyond the bounded preview.
     assert "Multi-domain keyword hits" in text
     assert "GIZLI" * 10 not in text
+
+
+# ── O4: dead fail-open key→user resolver ────────────────────────────────────
+
+
+def test_fail_open_key_resolver_is_gone():
+    """Unknown keys must never resolve to the default user: the only key
+    resolver is the DB-backed resolve_user_by_key (fail-closed)."""
+    import config
+
+    assert not hasattr(config, "get_user_id_for_key")
+    assert not hasattr(config, "_API_KEY_USER_MAP")
