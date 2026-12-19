@@ -63,11 +63,13 @@ async def register_user(req: RegisterRequest, response: Response, request: Reque
 
     if str(get("REGISTRATION_OPEN", "on")).strip().lower() != "on":
         raise HTTPException(status_code=403, detail="Registration is closed by the admin")
-    from db import count_users, create_session, create_user, set_password
+    from db import create_session, create_user, set_password
 
-    is_first = await count_users() == 0
     try:
-        user, raw_key = await create_user(req.name, is_admin=is_first, approved=is_first)
+        # first_admin is decided atomically inside the DB write lock: the
+        # first user of an empty instance becomes admin exactly once even
+        # under concurrent registrations.
+        user, raw_key = await create_user(req.name, first_admin=True)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except Exception as e:
@@ -205,6 +207,11 @@ async def save_own_credential(req: CredentialRequest, request: Request):
     if provider == "nextcloud":
         if not req.url or not req.url.strip():
             raise HTTPException(status_code=400, detail="Nextcloud needs a server URL")
+        from credstore import validate_service_url
+
+        url_err = validate_service_url(req.url)
+        if url_err:
+            raise HTTPException(status_code=400, detail=url_err)
         payload = {"url": req.url.strip(), "user": req.account.strip(), "password": req.secret}
     elif provider == "gmail":
         payload = {"address": req.account.strip(), "app_password": req.secret}

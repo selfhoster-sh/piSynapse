@@ -1243,6 +1243,14 @@ async def save_credential(user_id: str, provider: str, payload: dict) -> bool:
         if any(not str(payload.get(k) or "").strip() for k in need):
             return False
         clean = {k: str(payload[k]).strip()[:500] for k in need}
+        if provider == "nextcloud":
+            # The server fetches this URL later (urllib/caldav): keep it to
+            # http(s) and off link-local/metadata hosts even if a caller
+            # bypasses the router-level validation.
+            from credstore import validate_service_url
+
+            if validate_service_url(clean.get("url", "")):
+                return False
         blob = encrypt_payload(clean)
         db = await get_db()
         async with _write_lock():
@@ -2405,6 +2413,16 @@ async def import_messages(session_id: str, messages: list[dict], client_key: str
     db = await get_db()
     inserted = 0
     async with _write_lock():
+        # Ownership guard (same contract as save_message): a session row owned
+        # by another user must not accept imported rows. Without this, any
+        # authenticated user could write into another user's session id
+        # (unreadable orphans that still pollute storage and FTS).
+        async with db.execute(
+            "SELECT 1 FROM sessions WHERE id = ? AND user_id <> ?",
+            (session_id, user_id),
+        ) as cur:
+            if await cur.fetchone() is not None:
+                return 0
         for i, m in enumerate(messages):
             role = (m.get("role") or "").strip()
             content = (m.get("content") or "").strip()
@@ -3100,13 +3118,16 @@ async def list_users() -> list[dict]:
 
 
 async def create_user(name: str, *, is_admin: bool = False, user_id: str | None = None,
-                      approved: bool = False) -> tuple[dict, str]:
+                      approved: bool = False, first_admin: bool = False) -> tuple[dict, str]:
     """Create a user with a fresh API key. Returns (user_dict, raw_key).
 
     The raw key is returned exactly once — only its hash is stored.
     Display names are unique case-insensitively (login is by name).
     `approved` gates quorum counting (collective learning); admins are
     always approved at creation.
+    `first_admin` makes the FIRST user of an empty instance an admin inside
+    the write lock: two concurrent registrations can never both win (the
+    caller's earlier count check is only a fast path, not the decision).
     """
     import uuid as _uuid
 
@@ -3122,6 +3143,13 @@ async def create_user(name: str, *, is_admin: bool = False, user_id: str | None 
         cur = await db.execute("SELECT 1 FROM users WHERE lower(name) = lower(?)", (clean,))
         if await cur.fetchone():
             raise ValueError(f"Name already taken: {clean}")
+        if first_admin and not is_admin:
+            # Atomic "first user becomes admin": decide under the same lock
+            # that serializes the INSERT, so the race is closed.
+            async with db.execute("SELECT COUNT(*) FROM users") as _c:
+                if (await _c.fetchone())[0] == 0:
+                    is_admin = True
+                    approved = True
         await db.execute(
             "INSERT INTO users (id, name, key_hash, is_admin, is_approved) VALUES (?, ?, ?, ?, ?)",
             (uid, clean[:100], hash_api_key(raw_key), 1 if is_admin else 0,
@@ -4205,6 +4233,9 @@ def _expand_event(row: dict, window_start, window_end) -> list[dict]:
     duration = end - start
     if duration < timedelta(0):
         duration = timedelta(0)
+    # Expansion is occurrence-capped below: a valid DAILY rule plus an
+    # arbitrarily wide window (the store API accepts any ISO start/end) can no
+    # longer materialize millions of occurrences on the event loop.
     rrule_text = (row.get("rrule") or "").strip()
     occs = []
     if not rrule_text:
@@ -4217,7 +4248,14 @@ def _expand_event(row: dict, window_start, window_end) -> list[dict]:
             rule = _rrule.rrulestr(rule_text, dtstart=start)
             # Start the scan one duration early so an occurrence that began
             # before the window but still overlaps it is included.
-            occs = rule.between(window_start - duration, window_end, inc=True)
+            lo = window_start - duration
+            # Hard occurrence cap: even a pathological legacy rule (e.g.
+            # MINUTELY) can only ever cost this many items per event.
+            occs = []
+            for occ in rule.xafter(lo, count=1000, inc=True):
+                if occ >= window_end:
+                    break
+                occs.append(occ)
         except Exception as e:
             logger.warning("Invalid RRULE %r on event %s: %s", rrule_text, row.get("uid"), e)
             if start < window_end and end > window_start:

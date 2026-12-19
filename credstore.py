@@ -8,6 +8,48 @@ decrypt and the IMAP/HTTP login call.
 
 VALID_PROVIDERS = ("gmail", "proton", "nextcloud")
 
+# Metadata/link-local targets an SSRF attempt aims for. Private/loopback
+# addresses stay allowed: a self-hosted Nextcloud on the LAN is the normal
+# deployment. Only the schemes and hosts that can never be a user's Nextcloud
+# are refused.
+_BLOCKED_URL_HOSTS = frozenset({"metadata", "metadata.google.internal",
+                               "metadata.goog", "instance-data"})
+
+
+def validate_service_url(url: str) -> str | None:
+    """Return an error string for an unacceptable service URL, else None.
+
+    Guards the user-supplied Nextcloud URL that the server later fetches
+    with urllib/caldav (SSRF surface): only http/https, a real host, and no
+    link-local/unspecified/multicast target (cloud metadata services).
+    """
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    raw = (url or "").strip()
+    if not raw:
+        return "URL must not be empty"
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return "Invalid URL"
+    if parts.scheme.lower() not in ("http", "https"):
+        return "URL must start with http:// or https://"
+    host = (parts.hostname or "").strip().lower()
+    if not host:
+        return "URL must include a host"
+    if host in _BLOCKED_URL_HOSTS:
+        return "URL host is not allowed"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and (ip.is_link_local or ip.is_multicast
+                          or ip.is_unspecified or ip.is_reserved):
+        return "URL host is not allowed"
+    return None
+
+
 # Required payload keys per provider (account = address/username, shown back
 # in listings; secret = never returned by any endpoint).
 PROVIDER_FIELDS = {
