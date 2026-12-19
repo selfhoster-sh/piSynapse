@@ -903,7 +903,9 @@ async def clear_chat_history(session_id: str = Query(...), request: Request = No
 
 class ImportHistoryRequest(BaseModel):
     session_id: str
-    messages: list[dict]
+    # Bounded: one request must not be able to insert an unbounded number of
+    # rows (the 4 MB body cap alone still allows thousands of tiny messages).
+    messages: list[dict] = Field(max_length=2000)
     client_key: str
 
 
@@ -1056,7 +1058,9 @@ class SyncCommand(BaseModel):
 
 
 class SyncRequest(BaseModel):
-    commands: list[SyncCommand]
+    # Each command runs a real tool (network/disk/LLM): one request must not
+    # fan out into an unbounded batch.
+    commands: list[SyncCommand] = Field(max_length=50)
 
 
 class SyncItem(BaseModel):
@@ -1072,7 +1076,7 @@ class SyncItem(BaseModel):
 
 class SyncItemsRequest(BaseModel):
     user_id: str = "default"
-    items: list[SyncItem]
+    items: list[SyncItem] = Field(max_length=1000)
 
 
 @router.post("/sync", tags=["sync"])

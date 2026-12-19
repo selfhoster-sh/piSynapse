@@ -101,6 +101,33 @@ def test_session_rate_limit_bucket_is_per_user(monkeypatch):
     assert seen == ["tester:s1"]
 
 
+# ── request fan-out caps ───────────────────────────────────────────────────
+
+
+def test_batch_requests_are_capped():
+    from pydantic import ValidationError
+
+    import routers.chat as rc
+
+    with pytest.raises(ValidationError):
+        rc.SyncRequest(commands=[
+            {"tool": "get_datetime", "params": {}, "timestamp": "2026-01-01"}
+        ] * 51)
+    with pytest.raises(ValidationError):
+        rc.ImportHistoryRequest(
+            session_id="s", client_key="k",
+            messages=[{"role": "user", "content": "x"}] * 2001,
+        )
+    with pytest.raises(ValidationError):
+        rc.SyncItemsRequest(items=[
+            {"uuid": f"u{i}", "updated_at": "2026-01-01T00:00:00Z"} for i in range(1001)
+        ])
+    # at the cap still accepted
+    assert rc.SyncRequest(commands=[
+        {"tool": "get_datetime", "params": {}, "timestamp": "2026-01-01"}
+    ] * 50)
+
+
 # ── IMAP mailbox injection ─────────────────────────────────────────────────
 
 
