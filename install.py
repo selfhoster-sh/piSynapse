@@ -1072,6 +1072,12 @@ EnvironmentFile=-{repo_dir}/.env
 ExecStart={python} {server_py}
 Restart=on-failure
 RestartSec=5
+# Sandbox: the server needs no privileges and writes only its own journal.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={repo_dir}
 
 [Install]
 WantedBy=multi-user.target
@@ -1786,6 +1792,14 @@ Environment=PATH={os.path.join(project_dir, VENV_DIR, "bin")}:/usr/local/sbin:/u
 ExecStart={uvicorn_path} main:app --host 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=5
+# Sandbox: the whole filesystem is read-only except the project dir (DB,
+# .env, caldav_data/, models/, logs) and a private /tmp. Home stays
+# readable (model caches) but not writable.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths={project_dir}
 
 [Install]
 WantedBy=multi-user.target
