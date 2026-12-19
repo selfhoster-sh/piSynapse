@@ -14,8 +14,7 @@ from datetime import datetime
 import pytest
 
 import db as dbmod
-from mail import MailClient, _safe_mailbox
-
+from mail import MailClient
 
 # ── import_messages: session ownership ──────────────────────────────────────
 

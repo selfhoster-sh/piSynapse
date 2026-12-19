@@ -22,7 +22,7 @@ _MAILBOX_MAX_LEN = 200
 
 
 def _safe_mailbox(name: Any) -> str:
-    """Validate a mailbox/folder name before it reaches imaplib.
+    r"""Validate a mailbox/folder name before it reaches imaplib.
 
     ``imaplib`` builds the raw command line from its arguments without
     quoting or rejecting CR/LF, so a model- or user-supplied folder name like
