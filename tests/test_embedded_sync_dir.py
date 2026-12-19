@@ -68,3 +68,25 @@ def test_dir_signature_detects_phone_writes(tmp_path):
     assert first
     f.write_text("xy", encoding="utf-8")
     assert _dir_signature(tmp_path) != first
+
+
+def test_embedded_notes_journal_roundtrip(own_db, monkeypatch):
+    monkeypatch.setattr(caldav_embed, "data_dir", lambda: own_db / "caldav")
+    from sync_engine import ensure_embedded_accounts, sync_user
+
+    user, _key = _run(dbmod.create_user("bob"))
+    uid = user["id"]
+    _run(ensure_embedded_accounts())
+    _run(dbmod.create_local_note(uid, "Not başlık", "içerik"))
+    _run(sync_user(uid))
+    ndir = own_db / "caldav" / "collection" / "collection-root" / "bob" / "pisynapse-notes"
+    files = list(ndir.glob("*.ics"))
+    assert files and any("VJOURNAL" in f.read_text(encoding="utf-8") and "içerik" in f.read_text(encoding="utf-8") for f in files)
+
+    (ndir / "j1.ics").write_text(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VJOURNAL\r\nUID:j1\r\n"
+        "DTSTAMP:20261220T120000Z\r\nSUMMARY:Telefon notu\r\nDESCRIPTION:uzaktan\r\n"
+        "END:VJOURNAL\r\nEND:VCALENDAR\r\n", encoding="utf-8")
+    _run(sync_user(uid))
+    titles = {n["title"] for n in _run(dbmod.list_local_notes(uid))}
+    assert "Telefon notu" in titles

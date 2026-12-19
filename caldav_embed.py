@@ -243,11 +243,12 @@ def ensure_default_calendar(directory: Path | str, username: str, calendar_id: s
 async def ensure_default_calendars(directory: Path) -> int:
     made = 0
     for name, _hash in await db_users():
-        try:
-            if ensure_default_calendar(directory, name):
-                made += 1
-        except OSError as e:
-            logger.warning("Default calendar for %s failed: %s", name, e)
+        for cal_id in ("pisynapse", "pisynapse-notes"):
+            try:
+                if ensure_default_calendar(directory, name, cal_id):
+                    made += 1
+            except OSError as e:
+                logger.warning("Default calendar for %s failed: %s", name, e)
     return made
 
 

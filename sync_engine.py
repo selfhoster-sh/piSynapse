@@ -24,8 +24,10 @@ from sync_ics import (
     event_to_ics,
     ics_last_modified,
     ics_to_event,
+    note_to_vjournal,
     task_to_vtodo,
     vtodo_to_task,
+    vjournal_to_note,
 )
 
 logger = logging.getLogger("piSynapse")
@@ -33,7 +35,9 @@ logger = logging.getLogger("piSynapse")
 # Bounded work per run: a huge remote must not stall a request or a loop.
 MAX_ITEMS = 500
 # Entities the engine understands, with the local row kind they map to.
-ENTITIES = ("event", "task")
+ENTITIES = ("event", "task", "note")
+_REMOTE_LIST = {"event": "events", "task": "todos", "note": "journals"}
+_REMOTE_SAVE = {"event": "save_event", "task": "save_todo", "note": "save_journal"}
 
 _locks: dict = {}
 
@@ -123,6 +127,23 @@ class _RealCollection:
     async def todos(self):
         def run():
             return [_RealItem(o) for o in (self._cal.todos() or [])]
+        return await asyncio.to_thread(run)
+
+    async def journals(self):
+        def run():
+            fn = getattr(self._cal, "journals", None)
+            return [_RealItem(o) for o in (fn() or [])] if fn else []
+        return await asyncio.to_thread(run)
+
+    async def save_journal(self, ics: str, href: str | None = None):
+        def run():
+            if href:
+                obj = self._cal.object_by_url(href)
+                obj.data = ics
+                obj.save()
+            else:
+                obj = self._cal.save_journal(ics)
+            return _RealItem(obj)
         return await asyncio.to_thread(run)
 
     async def save_event(self, ics: str, href: str | None = None):
@@ -217,10 +238,10 @@ class _DirCollection:
     """Collection-shaped view over one Radicale collection directory."""
 
     href = "embedded"
-    supports = {"VEVENT", "VTODO"}
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, supports=frozenset({"VEVENT", "VTODO"})):
         self.path = path
+        self.supports = set(supports)
 
     def _items(self) -> list[_DirItem]:
         if not self.path.is_dir():
@@ -232,6 +253,9 @@ class _DirCollection:
 
     async def todos(self):
         return [i for i in self._items() if "BEGIN:VTODO" in i.data]
+
+    async def journals(self):
+        return [i for i in self._items() if "BEGIN:VJOURNAL" in i.data]
 
     async def _save(self, ics: str, href: str | None) -> _DirItem:
         self.path.mkdir(parents=True, exist_ok=True)
@@ -247,6 +271,9 @@ class _DirCollection:
     async def save_todo(self, ics: str, href: str | None = None):
         return await self._save(ics, href)
 
+    async def save_journal(self, ics: str, href: str | None = None):
+        return await self._save(ics, href)
+
     async def delete(self, href: str):
         try:
             (self.path / href).unlink()
@@ -257,19 +284,25 @@ class _DirCollection:
 class EmbeddedDirRemote:
     """Remote adapter for the embedded server: user's default collection dir."""
 
-    def __init__(self, username: str, calendar_id: str = "pisynapse"):
+    def __init__(self, username: str, calendar_id: str = "pisynapse", notes_id: str = "pisynapse-notes"):
         self.username = username or ""
         self.calendar_id = calendar_id
+        self.notes_id = notes_id
 
-    def collection_path(self) -> Path:
+    def _base(self) -> Path:
         from caldav_embed import data_dir
 
-        return data_dir() / "collection" / "collection-root" / self.username / self.calendar_id
+        return data_dir() / "collection" / "collection-root" / self.username
+
+    def collection_path(self) -> Path:
+        return self._base() / self.calendar_id
 
     async def discover(self):
-        path = self.collection_path()
-        path.mkdir(parents=True, exist_ok=True)
-        return [_DirCollection(path)]
+        cal = self.collection_path()
+        cal.mkdir(parents=True, exist_ok=True)
+        notes = self._base() / self.notes_id
+        notes.mkdir(parents=True, exist_ok=True)
+        return [_DirCollection(cal, {"VEVENT", "VTODO"}), _DirCollection(notes, {"VJOURNAL"})]
 
 
 async def ensure_embedded_accounts() -> int:
@@ -343,7 +376,7 @@ async def sync_account(user_id: str, account: dict, remote_factory=None,
                                              last_error=None)
             if any(result[k] for k in ("pulled", "imported", "pushed", "deleted", "conflicts")):
                 from store_events import publish
-                publish(user_id, ("events", "tasks"))
+                publish(user_id, ("events", "tasks", "notes"))
         except Exception as e:
             logger.warning("CalDAV sync failed for account %s: %s", account_id, e)
             result["error"] = str(e)[:500]
@@ -359,39 +392,48 @@ async def sync_account(user_id: str, account: dict, remote_factory=None,
 def _supports(collection, entity: str) -> bool:
     if not getattr(collection, "supports", None):
         return True
-    return ("VEVENT" if entity == "event" else "VTODO") in collection.supports
+    want = {"event": "VEVENT", "task": "VTODO", "note": "VJOURNAL"}[entity]
+    return want in collection.supports
 
 
 def _serialize(entity: str, row: dict) -> str:
-    return event_to_ics(row) if entity == "event" else task_to_vtodo(row)
+    return {"event": event_to_ics, "task": task_to_vtodo, "note": note_to_vjournal}[entity](row)
 
 
 def _parse(entity: str, ics: str) -> dict | None:
-    return ics_to_event(ics) if entity == "event" else vtodo_to_task(ics)
+    return {"event": ics_to_event, "task": vtodo_to_task, "note": vjournal_to_note}[entity](ics)
 
 
 async def _get_local(entity: str, user_id: str, uid: str) -> dict | None:
     if entity == "event":
         return await db.get_sync_local_event(user_id, uid)
-    return await db.get_sync_local_task(user_id, uid)
+    if entity == "task":
+        return await db.get_sync_local_task(user_id, uid)
+    return await db.get_sync_local_note(user_id, uid)
 
 
 async def _upsert_local(entity: str, user_id: str, parsed: dict) -> str:
     if entity == "event":
         return await db.sync_upsert_event(user_id, parsed)
-    return await db.sync_upsert_task(user_id, parsed)
+    if entity == "task":
+        return await db.sync_upsert_task(user_id, parsed)
+    return await db.sync_upsert_note(user_id, parsed)
 
 
 async def _delete_local(entity: str, user_id: str, uid: str) -> bool:
     if entity == "event":
         return await db.sync_delete_event(user_id, uid)
-    return await db.sync_delete_task(user_id, uid)
+    if entity == "task":
+        return await db.sync_delete_task(user_id, uid)
+    return await db.sync_delete_note(user_id, uid)
 
 
 async def _list_local(entity: str, user_id: str) -> list[dict]:
     if entity == "event":
         return await db.list_sync_local_events(user_id)
-    return await db.list_sync_local_tasks(user_id)
+    if entity == "task":
+        return await db.list_sync_local_tasks(user_id)
+    return await db.list_sync_local_notes(user_id)
 
 
 def _same_local(entity: str, local: dict | None, parsed: dict) -> bool:
@@ -399,6 +441,8 @@ def _same_local(entity: str, local: dict | None, parsed: dict) -> bool:
         return False
     if entity == "event":
         keys = ("summary", "start_time", "end_time", "all_day", "location", "description", "rrule")
+    elif entity == "note":
+        keys = ("title", "content", "category")
     else:
         keys = ("summary", "due", "priority", "notes", "completed")
     return all((local.get(k) or ("" if k not in ("all_day", "completed", "priority") else 0))
@@ -416,6 +460,8 @@ async def _copy_local_as_conflict(entity: str, user_id: str, local: dict) -> Non
             all_day=local.get("all_day", False), location=local.get("location", ""),
             description=local.get("description", ""), rrule=local.get("rrule", ""),
         )
+    elif entity == "note":
+        await db.create_local_note(user_id, summary, local.get("content", ""), local.get("category", ""))
     else:
         await db.create_local_task(
             user_id, summary, due=local.get("due", ""),
@@ -468,7 +514,7 @@ async def _sync_entity(user_id: str, account: dict, entity: str,
     for collection in usable:
         if len(remote_items) >= MAX_ITEMS:
             break
-        items = await _call(collection.events if entity == "event" else collection.todos)
+        items = await _call(getattr(collection, _REMOTE_LIST[entity]))
         for item in items or []:
             href = getattr(item, "href", "") or ""
             if href and href not in remote_items:
@@ -558,7 +604,7 @@ async def _sync_entity(user_id: str, account: dict, entity: str,
             await db.delete_sync_state(account_id, user_id, entity, state["local_uid"])
             continue
         saved = await _call(
-            collection.save_event if entity == "event" else collection.save_todo,
+            getattr(collection, _REMOTE_SAVE[entity]),
             _serialize(entity, local), state.get("remote_href") or None,
         )
         await db.upsert_sync_state(

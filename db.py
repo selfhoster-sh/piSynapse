@@ -205,6 +205,7 @@ MIGRATIONS: list[tuple[str, str, str]] = [
     ("sync_items", "origin", "TEXT NOT NULL DEFAULT ''"),
     ("tool_audit_log", "stats_json", "TEXT"),
     ("sessions", "pinned", "INTEGER DEFAULT 0"),
+    ("notes", "uid", "TEXT"),
 ]
 
 
@@ -314,6 +315,7 @@ async def init_db():
     await db.execute("""
         CREATE TABLE IF NOT EXISTS notes (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            uid        TEXT,
             user_id    TEXT NOT NULL DEFAULT 'default',
             title      TEXT NOT NULL DEFAULT '',
             content    TEXT NOT NULL DEFAULT '',
@@ -323,6 +325,9 @@ async def init_db():
         )
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_notes_user ON notes(user_id, updated_at DESC)")
+    # Stable sync identity for rows created before the column existed.
+    await db.execute("UPDATE notes SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL OR uid = ''")
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_notes_uid ON notes(user_id, uid)")
 
     # Local tasks (VTODO fields kept flat; the CalDAV sync phase maps them).
     await db.execute("""
@@ -4024,21 +4029,22 @@ async def get_all_memories(user_id: str | None = None) -> list[dict]:
 # interface the Nextcloud client had. A later phase syncs them to an
 # optional remote CalDAV/WebDAV endpoint.
 
-_NOTE_COLS = "id, user_id, title, content, category, created_at, updated_at"
+_NOTE_COLS = "id, uid, user_id, title, content, category, created_at, updated_at"
 
 
 def _note_row(r) -> dict:
-    return {"id": r[0], "user_id": r[1], "title": r[2], "content": r[3],
-            "category": r[4], "created_at": r[5], "updated_at": r[6]}
+    return {"id": r[0], "uid": r[1], "user_id": r[2], "title": r[3], "content": r[4],
+            "category": r[5], "created_at": r[6], "updated_at": r[7]}
 
 
 async def create_local_note(user_id: str, title: str, content: str = "", category: str = "") -> int:
     user_id = user_id or "default"
     db = await get_db()
+    import uuid
     async with _write_lock():
         cur = await db.execute(
-            "INSERT INTO notes (user_id, title, content, category) VALUES (?, ?, ?, ?)",
-            (user_id, (title or "")[:200], content or "", (category or "")[:100]),
+            "INSERT INTO notes (uid, user_id, title, content, category) VALUES (?, ?, ?, ?, ?)",
+            (uuid.uuid4().hex, user_id, (title or "")[:200], content or "", (category or "")[:100]),
         )
         await _commit_with_retry(db)
         return int(cur.lastrowid)
@@ -4827,5 +4833,61 @@ async def sync_delete_task(user_id: str, uid: str) -> bool:
     db = await get_db()
     async with _write_lock():
         cur = await db.execute("DELETE FROM tasks WHERE user_id = ? AND uid = ?", (user_id, uid or ""))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def get_sync_local_note(user_id: str, uid: str) -> dict | None:
+    """Note by its stable sync uid (owner-scoped)."""
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_NOTE_COLS} FROM notes WHERE user_id = ? AND uid = ? ORDER BY id LIMIT 1",
+        (user_id, str(uid or "")),
+    ) as cur:
+        row = await cur.fetchone()
+    return _note_row(row) if row else None
+
+
+async def list_sync_local_notes(user_id: str) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_NOTE_COLS} FROM notes WHERE user_id = ? ORDER BY id", (user_id,)
+    ) as cur:
+        return [_note_row(r) for r in await cur.fetchall()]
+
+
+async def sync_upsert_note(user_id: str, parsed: dict) -> str:
+    """Insert or update a note from a remote VJOURNAL; returns its uid."""
+    import uuid
+    user_id = user_id or "default"
+    uid = str(parsed.get("uid") or "") or uuid.uuid4().hex
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("SELECT id FROM notes WHERE user_id = ? AND uid = ?", (user_id, uid))
+        row = await cur.fetchone()
+        if row:
+            await db.execute(
+                "UPDATE notes SET title = ?, content = ?, category = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND user_id = ?",
+                ((parsed.get("title") or "")[:200], parsed.get("content") or "",
+                 (parsed.get("category") or "")[:100], row[0], user_id),
+            )
+        else:
+            await db.execute(
+                "INSERT INTO notes (uid, user_id, title, content, category) VALUES (?, ?, ?, ?, ?)",
+                (uid, user_id, (parsed.get("title") or "")[:200], parsed.get("content") or "",
+                 (parsed.get("category") or "")[:100]),
+            )
+        await _commit_with_retry(db)
+    return uid
+
+
+async def sync_delete_note(user_id: str, uid: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("DELETE FROM notes WHERE user_id = ? AND uid = ?", (user_id, str(uid or "")))
         await _commit_with_retry(db)
         return cur.rowcount > 0

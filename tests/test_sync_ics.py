@@ -154,3 +154,17 @@ def test_garbage_task_payload_returns_none():
 def test_event_and_task_are_not_confused():
     assert vtodo_to_task(event_to_ics(_event())) is None
     assert ics_to_event(task_to_vtodo(_task())) is None
+
+
+def test_note_vjournal_roundtrip():
+    from sync_ics import note_to_vjournal, vjournal_to_note
+
+    row = {"uid": "n1", "title": "Alışveriş", "content": "süt\nekmek", "category": "günlük",
+           "updated_at": "2026-12-19 10:00:00"}
+    ics = note_to_vjournal(row)
+    assert "BEGIN:VJOURNAL" in ics
+    parsed = vjournal_to_note(ics)
+    assert parsed["uid"] == "n1"
+    assert parsed["title"] == "Alışveriş"
+    assert parsed["content"] == "süt\nekmek"
+    assert parsed["category"] == "günlük"

@@ -8,7 +8,7 @@ remote clients write wildly different payloads.
 
 from datetime import date, datetime, timedelta, timezone
 
-from icalendar import Calendar, Event, Todo, vRecur
+from icalendar import Calendar, Event, Journal, Todo, vRecur
 
 PRODID = "-//piSynapse//CalDAV sync//EN"
 
@@ -103,7 +103,7 @@ def ics_uid(ics: str) -> str:
     cal = _parse_calendar(ics)
     if cal is None:
         return ""
-    for name in ("VEVENT", "VTODO"):
+    for name in ("VEVENT", "VTODO", "VJOURNAL"):
         comp = _master(cal.walk(name))
         if comp is not None:
             return str(comp.get("uid") or "").strip()
@@ -115,7 +115,7 @@ def ics_last_modified(ics: str) -> datetime | None:
     cal = _parse_calendar(ics)
     if cal is None:
         return None
-    for name in ("VEVENT", "VTODO"):
+    for name in ("VEVENT", "VTODO", "VJOURNAL"):
         comp = _master(cal.walk(name))
         if comp is not None:
             return _last_modified(comp)
@@ -250,5 +250,51 @@ def vtodo_to_task(ics: str) -> dict | None:
         "notes": str(todo.get("description") or ""),
         "completed": completed,
         "status": status or ("COMPLETED" if completed else "NEEDS-ACTION"),
+        "last_modified": modified.isoformat() if modified else "",
+    }
+
+
+# ── Notes (VJOURNAL) ──────────────────────────────────────────────────────
+# jtx Board and other CalDAV journal clients read these, so piSynapse notes
+# reach the phone without any proprietary API.
+
+def note_to_vjournal(row: dict) -> str:
+    """Local note row -> one VJOURNAL."""
+    cal = _new_calendar()
+    journal = Journal()
+    journal.add("uid", str(row.get("uid") or ""))
+    journal.add("summary", str(row.get("title") or ""))
+    if row.get("content"):
+        journal.add("description", str(row["content"]))
+    if row.get("category"):
+        journal.add("categories", [str(row["category"])])
+    dtstamp = _as_utc(row.get("updated_at")) or datetime.now(timezone.utc)
+    journal.add("dtstamp", dtstamp)
+    journal.add("last-modified", dtstamp)
+    cal.add_component(journal)
+    return cal.to_ical().decode("utf-8")
+
+
+def vjournal_to_note(ics: str) -> dict | None:
+    """VJOURNAL payload -> local note fields (tolerant of missing properties)."""
+    cal = _parse_calendar(ics)
+    if cal is None:
+        return None
+    journal = _master(cal.walk("VJOURNAL"))
+    if journal is None:
+        return None
+    categories = journal.get("categories")
+    if hasattr(categories, "cats"):            # icalendar vCategory
+        category = ", ".join(str(c) for c in categories.cats)
+    elif isinstance(categories, list):
+        category = ", ".join(str(c) for c in categories)
+    else:
+        category = str(categories or "")
+    modified = _last_modified(journal)
+    return {
+        "uid": str(journal.get("uid") or "").strip(),
+        "title": str(journal.get("summary") or ""),
+        "content": str(journal.get("description") or ""),
+        "category": category,
         "last_modified": modified.isoformat() if modified else "",
     }
