@@ -2512,7 +2512,9 @@ function triggerDelSession(sid){
 // ── Session row actions: pin / rename / delete menu ────────────────────
 let _sessMenuEl = null;
 let _sessMenuRow = null;
+let _sessMenuAnchor = null;
 function closeSessMenu(){
+  _sessMenuAnchor = null;
   if(_sessMenuRow){ _sessMenuRow.classList.remove('menu-open'); _sessMenuRow = null; }
   if(_sessMenuEl){ _sessMenuEl.remove(); _sessMenuEl = null; }
   document.removeEventListener('click', _sessMenuOutside);
@@ -2524,6 +2526,8 @@ function _sessMenuOutside(e){
 function _sessMenuKey(e){ if(e.key === 'Escape') closeSessMenu(); }
 
 function openSessMenu(sid, anchor){
+  // Same trigger clicked again = toggle closed (it used to close and reopen).
+  if(_sessMenuEl && _sessMenuAnchor === anchor){ closeSessMenu(); return; }
   closeSessMenu();
   const s = sessionList.find(x=>x.session_id===sid) || {};
   const pinned = !!s.pinned;
@@ -2552,7 +2556,7 @@ function openSessMenu(sid, anchor){
     else if(act === 'rename') renameSession(sid);
     else if(act === 'delete') triggerDelSession(sid);
   });
-  _sessMenuEl = m;
+  _sessMenuEl = m; _sessMenuAnchor = anchor;
   // Keep the trigger row in its hover state while the pointer is over the
   // menu (which lives outside the row) so the time label cannot pop back
   // under the action icons.

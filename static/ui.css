@@ -1166,7 +1166,7 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
      Mobile keeps the in-topbar button that opens the drawer. */
   #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
   /* New chat now lives in the collapsed rail; the topbar widget takes the space. */
-  .top-new-btn{display:none}
+  #topbar .top-new-btn{display:none} /* id+class beats the coarse-pointer sizing rule */
   #logo-btn{position:fixed;left:10px;top:6px;z-index:60;margin-right:0}
   .sb-head .sb-top-controls{padding-left:40px} /* clear the corner toggle, not the full-width new-chat button */
   /* Collapsed = 64px icon rail instead of a fully hidden sidebar. */
