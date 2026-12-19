@@ -119,3 +119,12 @@ def test_summary_endpoint_empty_when_no_summary(own_db):
     asyncio.run(seed())
     out = asyncio.run(rc.get_session_summary("s2", _req()))
     assert out["summary"] == "" and out["folded_msgs"] == 0
+
+
+def test_gauge_survives_reload_with_numbers_only():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _ctxLoad()" in js and "function _ctxSave()" in js
+    assert "_ctxInfo = _ctxLoad()" in js
+    assert "slice(0, 50)" in js  # bounded
+    # Only numeric fields are stored.
+    assert "used: usage.prompt_tokens, ctx: ctx, reserve: reserve, ts: Date.now()" in js

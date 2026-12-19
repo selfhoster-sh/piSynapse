@@ -1026,7 +1026,16 @@ document.addEventListener('keydown', ev => {
 // Numbers come from the backend usage block (piServe tokenizer / ollama
 // prompt_eval_count) plus the context budget sent with it. Nothing is
 // estimated and no message content ever reaches these surfaces.
-const _ctxInfo = {};       // session_id -> {used, ctx, reserve}
+// Numbers only (never content), bounded to the 50 most recent chats, so the
+// gauge survives a reload instead of going blank until the next reply.
+function _ctxLoad(){ try{ const raw = localStorage.getItem('ps_ctx_map'); return raw ? JSON.parse(raw) : {}; }catch(e){ return {}; } }
+function _ctxSave(){
+  try{
+    const top = Object.entries(_ctxInfo).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0)).slice(0, 50);
+    localStorage.setItem('ps_ctx_map', JSON.stringify(Object.fromEntries(top)));
+  }catch(e){}
+}
+const _ctxInfo = _ctxLoad(); // session_id -> {used, ctx, reserve, ts}
 const _ctxBannerDismissed = {}; // session_id -> 1 once the heads-up was closed
 let _ctxSummaryOpen = false;
 function _fmtK(n){
@@ -1037,7 +1046,8 @@ function _setCtxUsage(sid, usage, context){
   if(!sid || !usage || usage.prompt_tokens == null) return;
   const ctx = (context && context.ctx) || 8192;
   const reserve = (context && context.reserve) || Math.min(2048, Math.floor(ctx/4));
-  _ctxInfo[sid] = { used: usage.prompt_tokens, ctx: ctx, reserve: reserve };
+  _ctxInfo[sid] = { used: usage.prompt_tokens, ctx: ctx, reserve: reserve, ts: Date.now() };
+  _ctxSave();
   if(currentSid === sid) _renderCtxChip();
 }
 function _ctxLevel(pct){ return pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'; }
