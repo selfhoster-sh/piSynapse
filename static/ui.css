@@ -393,9 +393,10 @@ button,input,select,textarea{font-family:inherit}
 .mc-actions .mc-today{margin-top:0}
 .mc-add{gap:4px}
 .mc-form{display:flex;flex-direction:column;gap:6px;padding:8px 0 4px}
-.mc-form-row{display:flex;align-items:center;gap:6px}
-.mc-form-row .ob-input{flex:1;min-width:0;padding:7px 9px}
-.mc-save{flex-shrink:0;padding:8px 14px;border:none;border-radius:var(--md-shape-full);
+.mc-form-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* Narrow sidebar: time + duration share the first line, Add takes the second. */
+.mc-form-row .ob-input{flex:1 1 44%;min-width:0;padding:7px 9px}
+.mc-save{flex:1 1 100%;padding:8px 14px;border:none;border-radius:var(--md-shape-full);
   background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);font:inherit;
   font-size:var(--md-typescale-label-m-size);font-weight:var(--md-typescale-weight-medium);cursor:pointer}
 .mc-today{margin-top:6px;padding:5px 12px;border-radius:var(--md-shape-full);border:none;
