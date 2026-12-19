@@ -78,6 +78,8 @@ async def register_user(req: RegisterRequest, response: Response, request: Reque
         raise
     if req.password:
         await set_password(user["id"], req.password)
+    from caldav_embed import refresh_auth_file
+    await refresh_auth_file()
     # Signup auto-login: the browser never needs the API key afterwards.
     _, raw_session = await create_session(user["id"], req.device or "browser")
     _set_session_cookie(response, raw_session, request)
@@ -164,6 +166,8 @@ async def set_own_password(body: PasswordRequest, request: Request):
         if not body.current or not await verify_password(uid, body.current):
             raise HTTPException(status_code=401, detail="Current password is wrong")
     await set_password(uid, body.new)
+    from caldav_embed import refresh_auth_file
+    await refresh_auth_file()
     await revoke_other_sessions(uid, request.cookies.get(SESSION_COOKIE_NAME, ""))
     return {"ok": True}
 
@@ -304,6 +308,8 @@ async def delete_one_user(user_id: str, request: Request):
         if len(admins) <= 1:
             raise HTTPException(status_code=409, detail="Cannot delete the last admin")
     await delete_user(user_id)
+    from caldav_embed import refresh_auth_file
+    await refresh_auth_file()
     return {"ok": True, "deleted": user_id}
 
 

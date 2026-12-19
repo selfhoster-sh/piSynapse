@@ -272,3 +272,12 @@ async def sync_now(request: Request) -> dict:
 async def sync_state(request: Request) -> dict:
     """Last sync timestamp / error per account plus the conflict count."""
     return await sync_status(current_user(request))
+
+
+@router.get("/caldav")
+async def caldav_embedded(request: Request) -> dict:
+    """Embedded CalDAV endpoint state for phone sync (URL + running flag)."""
+    current_user(request)  # owner-scoped: same auth as every /stores route
+    from caldav_embed import status
+
+    return status(request.url.hostname)

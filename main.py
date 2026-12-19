@@ -445,6 +445,14 @@ async def lifespan(app: FastAPI):
         from sync_engine import periodic_sync_loop
         sync_task = asyncio.create_task(periodic_sync_loop())
 
+    # Embedded CalDAV server (Radicale) for phone sync: managed child process,
+    # htpasswd regenerated from the users table. Off under pytest (see module).
+    try:
+        from caldav_embed import start_embedded
+        await start_embedded()
+    except Exception as e:
+        logger.warning(f"Embedded CalDAV server skipped: {e}")
+
     # Warm up active LLM model in background
     async def _warmup():
         try:
@@ -547,6 +555,12 @@ async def lifespan(app: FastAPI):
             await task
         except asyncio.CancelledError:
             pass
+
+    try:
+        from caldav_embed import stop_embedded
+        await stop_embedded()
+    except Exception as e:
+        logger.warning(f"Embedded CalDAV shutdown skipped: {e}")
 
     await close_db()
     logger.info("Database connection closed.")

@@ -236,6 +236,13 @@ AUDIT_ERROR_RATE_ALERT = _safe_float("AUDIT_ERROR_RATE_ALERT", 0.2)
 FEEDER_AUTO_INTERVAL_HOURS = _safe_int("FEEDER_AUTO_INTERVAL_HOURS", 168)
 # Two-way CalDAV sync loop: minutes between runs, 0 = manual only.
 SYNC_INTERVAL_MINUTES = _safe_int("SYNC_INTERVAL_MINUTES", 15)
+# Embedded CalDAV server (Radicale) so phones sync straight to piSynapse.
+# CALDAV_DATA_DIR holds the generated config, htpasswd file, collections and
+# the child log; it is gitignored and never ships.
+CALDAV_EMBEDDED = os.getenv("CALDAV_EMBEDDED", "on").strip().lower()
+CALDAV_HOST = os.getenv("CALDAV_HOST", "0.0.0.0")
+CALDAV_PORT = _safe_int("CALDAV_PORT", 5232)
+CALDAV_DATA_DIR = Path(os.getenv("CALDAV_DATA_DIR", str(_REPO_ROOT / "caldav_data")))
 EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/paraphrase-multilingual-mpnet-base-v2")
 
 # -- Weather --
