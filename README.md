@@ -15,9 +15,9 @@ piSynapse runs entirely on your own machines — no subscriptions, no cloud, no 
 
 ## Why piSynapse
 
-piSynapse is a personal AI assistant that lives on your own machine — a home server, a Raspberry Pi (enough to start), any Linux box. It chats, remembers, and uses tools (email, calendar, tasks, notes, weather) on your behalf. No account, no subscription, no cloud in the middle.
+piSynapse is a personal AI assistant that lives on your own machine — a home server, a Raspberry Pi (enough to start), any Linux box. It chats, remembers, and uses tools (email, calendar, tasks, notes, weather) on your behalf. No cloud account, no subscription, no cloud in the middle.
 
-- **Your data stays home.** Conversations, memories, and tool data live in a local database on your hardware. The model runs locally too. The only traffic that ever leaves is the one you explicitly connect: your Gmail, your Nextcloud, a weather lookup for your city.
+- **Your data stays home.** Conversations, memories, and tool data live in a local database on your hardware. The model runs locally too. The only traffic that ever leaves is the one you explicitly connect: your mail provider, an optional Nextcloud/CalDAV remote, a weather lookup for your city.
 - **It remembers.** Every session is searchable by keyword and by meaning; long conversations fold into rolling summaries so context survives small context windows; follow-ups like "keep going" resolve to what you meant. Memory is a store, not a prompt trick.
 - **It verifies before it trusts.** Small models get things wrong — the system is built on that assumption. Tool calls are re-read to confirm they did what they claim; destructive actions ask first; every call lands in an audit log; thumbs up/down feed corrections back into routing. The loop exists because perfection doesn't.
 - **Many people, no mixing.** Each user's sessions, settings, and files are invisible to the others — enforced in every query and tested both directions. Yet feedback improves routing for everyone: corrections become anonymous, quorum-gated patterns, never shared sentences.
@@ -47,7 +47,7 @@ piSynapse is designed to work **100% locally**. All external service integration
 | **Nominatim** | City → coordinates geocoding | City name only |
 | **Gmail SMTP/IMAP** | Email read/send | Email content (requires your credentials) |
 | **ProtonBridge** | ProtonMail read/send | Email content (runs locally, bridge talks to Proton servers) |
-| **Nextcloud** | Calendar, notes, tasks | Data stays on your Nextcloud server (self-hosted or trusted provider) |
+| **Nextcloud / CalDAV** (optional) | Sync calendar, tasks (and notes) with a remote you choose | Data stays on your Nextcloud server (self-hosted or trusted provider); by default everything is local |
 
 When you disable all external integrations, **zero data leaves your device**. No telemetry, no analytics, no phone-home.
 
@@ -122,13 +122,22 @@ piSynapse/
 ├── prompt.py            # System prompt builder (per-request)
 ├── db.py                # SQLite with WAL mode and auto-reconnect
 ├── embedding.py         # Semantic embeddings (FastEmbed ONNX)
-├── mail.py              # Gmail and ProtonMail clients
-├── calendar_ops.py      # CalDAV calendar events (singleton)
-├── nextcloud_notes.py   # Nextcloud Notes REST API client
-├── nextcloud_tasks.py   # Nextcloud Tasks CalDAV client
+├── mail.py              # Gmail and ProtonMail clients (per-user credentials)
+├── local_notes.py       # Notes store tool layer (local-first)
+├── local_tasks.py       # Tasks store tool layer
+├── local_calendar.py    # Calendar store tool layer (RRULE expansion)
+├── sync_engine.py       # Two-way CalDAV sync: pull/push/delete/conflict + embedded dir adapter
+├── sync_ics.py          # Pure VEVENT/VTODO/VJOURNAL <-> local row mapping
+├── caldav_embed.py      # Embedded CalDAV server (Radicale) for phone sync
+├── store_events.py      # Store change fan-out (SSE) + sync dirty flags
+├── credstore.py         # Per-user encrypted credential store
+├── auth.py              # API key + session-cookie authentication
+├── calendar_ops.py      # Nextcloud CalDAV client (optional sync remote)
+├── nextcloud_notes.py   # Nextcloud Notes REST client (optional sync remote)
+├── nextcloud_tasks.py   # Nextcloud Tasks CalDAV client (optional sync remote)
 ├── weather.py           # Open-Meteo + Nominatim geocoding
 ├── utils.py             # Retry decorator, text helpers
-├── install.py           # Interactive setup wizard
+├── install.py           # Setup wizard (resumable, logged)
 ├── litert_serve/        # piServe — OpenAI-compatible LiteRT-LM server
 │   ├── server.py        # SSE streaming, tool-schema passthrough, MTP decoding
 │   └── config.example.json  # Model + context settings (installer generates config.json from it)
@@ -152,6 +161,7 @@ piSynapse/
 │   ├── web.html         # MASTER view (server dashboard)
 │   ├── app.html         # SLAVE view (phone app shell)
 │   ├── ui.js / ui.css   # Shared SPA code + styles (no build step)
+│   ├── settings.js/css  # Registry-driven settings screen
 │   ├── sw.js            # Service worker for PWA
 │   ├── manifest.json    # PWA manifest
 │   ├── piSynapse_Icon.svg
@@ -159,6 +169,8 @@ piSynapse/
 │   └── *.png            # PWA icons
 └── routers/
     ├── chat.py          # Chat, session, memory, execute endpoints
+    ├── local_stores.py  # /stores REST API, SSE stream, CalDAV sync endpoints
+    ├── users.py         # Registration, sessions, per-user credentials
     ├── media.py         # Transcription and TTS endpoints
     ├── config.py        # Settings API with file locking
     ├── tools.py         # Tool taxonomy endpoint (/tools/groups)
@@ -184,7 +196,7 @@ The installer:
 3. Creates a Python virtual environment and installs dependencies.
 4. Lets you choose an LLM backend: **LiteRT-LM** (recommended — imports models from HuggingFace) or **Ollama** (downloads via `ollama pull`).
 5. Downloads Piper TTS voices (optional — Turkish and English).
-6. Writes server defaults and secrets (API key, credential-encryption key); personal setup — name, city, mail, Nextcloud — happens per-user in the browser onboarding after first launch.
+6. Writes server defaults and secrets (API key, credential-encryption key); personal setup — name, city, and optional mail/Nextcloud connections — happens per-user in the browser onboarding after first launch. The embedded CalDAV server (port 5232) starts automatically for phone sync.
 7. Optionally creates systemd services for auto-start on boot (`pisynapse.service`, plus `piserve.service` when you pick the LiteRT backend).
 
 ### Manual Setup
@@ -231,7 +243,7 @@ python3 -m uvicorn main:app --host 0.0.0.0 --port 8765
 
 Then open `http://<your-pi-ip>:8765` in your browser. The installer can also create a `pisynapse.service` systemd unit that runs on port 8765 and starts on boot.
 
-> **Remote access & voice input:** plain HTTP works on your home LAN for chat, but browser microphone needs HTTPS. See [`docs/remote-access.md`](docs/remote-access.md) for the three tiers (same-WiFi, Tailscale HTTPS, own domain + reverse proxy).
+> **Remote access & voice input:** plain HTTP works on your home LAN for chat, but browser microphone and PWA install need HTTPS. See [`docs/remote-access.md`](docs/remote-access.md) for the three tiers (same-WiFi, Tailscale HTTPS, own domain + reverse proxy). Expose the embedded CalDAV port (5232) through the same TLS proxy, never directly.
 
 ---
 
@@ -254,7 +266,13 @@ All settings are in `.env`. See [`example.env`](example.env) for the full list w
 | `GMAIL_APP_PASSWORD` | Gmail App Password (16 chars, no spaces) | — |
 | `PROTON_USER` | ProtonMail address | — |
 | `PROTON_PASSWORD` | ProtonBridge password | — |
-| `NEXTCLOUD_URL` | Nextcloud server URL | — |
+| `CALDAV_EMBEDDED` | Embedded CalDAV server for phone sync (`on`/`off`) | `on` |
+| `CALDAV_HOST` / `CALDAV_PORT` | Embedded server bind address/port | `0.0.0.0` / `5232` |
+| `CALDAV_DATA_DIR` | Embedded server runtime data (config, htpasswd, collections) | `caldav_data/` |
+| `SYNC_INTERVAL_MINUTES` | Background CalDAV sync interval (0 = manual only) | `15` |
+| `SUMMARY_TOKEN_TRIGGER_PCT` | Context-pressure summary trigger (% of usable window) | `75` |
+| `SUMMARY_PRESSURE_KEEP` | Messages kept verbatim when summarizing under pressure | `6` |
+| `NEXTCLOUD_URL` | Optional Nextcloud/CalDAV remote URL (per-user via settings) | — |
 | `NEXTCLOUD_USER` | Nextcloud username | — |
 | `NEXTCLOUD_PASSWORD` | Nextcloud app password | — |
 | `ASSISTANT_USER` | Your name | `default` |
@@ -266,7 +284,7 @@ All settings are in `.env`. See [`example.env`](example.env) for the full list w
 **piServe:** When `LLM_BACKEND=litert`, piServe serves at `LITERT_BASE_URL` (`:9379`) and is configured via `litert_serve/config.json` (model, context window, MTP). The installer generates it automatically.
 **Gmail:** Enable 2FA and generate an [App Password](https://myaccount.google.com/apppasswords).
 **ProtonMail:** Install [ProtonBridge](https://proton.me/mail/bridge), enable bridge, set SMTP credentials in `.env`.
-**Nextcloud:** Create a dedicated [App Password](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#app-passwords) in Security settings.
+**Nextcloud (optional):** notes, tasks and calendar are stored locally now. To sync with a remote, each user connects their own account in Settings → Connection (encrypted credential store); Nextcloud remains one possible remote. Create an [App Password](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#app-passwords) there.
 
 ---
 
@@ -315,20 +333,43 @@ curl -X DELETE "http://localhost:8765/chat/memories?user_id=default" \
 curl "http://localhost:8765/chat/search?q=your+query" \
   -H "X-API-Key: YOUR_API_KEY"
 
+# Local stores (per-user notes / tasks / calendar events)
+curl http://localhost:8765/stores/notes -H "X-API-Key: YOUR_API_KEY"
+curl -X POST http://localhost:8765/stores/events \
+  -H "Content-Type: application/json" -H "X-API-Key: YOUR_API_KEY" \
+  -d '{"summary": "Dentist", "start_time": "2026-12-21T10:00:00", "duration_minutes": 45}'
+
+# Live store updates (SSE; browser clients use the session cookie)
+curl -N http://localhost:8765/stores/stream -H "X-API-Key: YOUR_API_KEY"
+
+# Trigger a CalDAV sync / read the embedded endpoint
+curl -X POST http://localhost:8765/stores/sync -H "X-API-Key: YOUR_API_KEY"
+curl http://localhost:8765/stores/caldav -H "X-API-Key: YOUR_API_KEY"
+
+# Rolling summary of a chat (numbers + text, on demand)
+curl http://localhost:8765/chat/sessions/SESSION_ID/summary -H "X-API-Key: YOUR_API_KEY"
+
+# Per-user connected accounts (secrets are never returned)
+curl http://localhost:8765/users/me/credentials -H "X-API-Key: YOUR_API_KEY"
+
 # Health check (no auth required)
 curl http://localhost:8765/health
 ```
 
 ## Security Notes
 
-- The server is intended for **trusted home LAN use**. API key auth protects the
-  endpoints, but traffic is plain HTTP — the API key and all credentials the
-  assistant relays (Proton mail, Nextcloud) travel in cleartext on the wire
-  (the `/debug` beacon now sends its key in the POST body, not the URL). Do
-  **not** expose the server to the public internet or an untrusted network
-  without a TLS reverse proxy (e.g. Caddy/nginx) in front.
-- Keep `.env` permissions locked down (`chmod 600 .env`) — it contains mail,
-  Nextcloud and API secrets.
+- The server is intended for **trusted home LAN use**. Authentication is per-user
+  (API keys and HttpOnly session cookies), every data path is owner-scoped, and
+  external-account secrets live in a Fernet-encrypted per-user store. Plain HTTP
+  still means credentials travel in cleartext on the wire: do **not** expose the
+  server to the public internet without a TLS reverse proxy (Caddy/nginx).
+- The embedded CalDAV endpoint (port 5232) authenticates phones with each user's
+  piSynapse name/password (bcrypt htpasswd, owner-only collections). Expose it
+  through the same TLS proxy, never directly.
+- A full audit lives in [`docs/security-audit-2026-12-19.md`](docs/security-audit-2026-12-19.md)
+  (no critical/high findings; five medium issues fixed with regression tests).
+- Keep `.env` permissions locked down (`chmod 600 .env`) - it contains API and
+  encryption secrets.
 - Rate limiting keys on the client IP. Behind a reverse proxy, set
   `TRUST_X_FORWARDED_FOR=1` so proxy-forwarded IPs are used; leave it unset
   (default) for direct access so clients cannot spoof their IP.
@@ -343,8 +384,11 @@ curl http://localhost:8765/health
 - [x] **Image Upload** — Drag-drop, paste, attach images
 - [x] **PWA** — Installable on mobile and desktop
 - [x] **Security** — API key auth, CORS, rate limiting, trusted-host enforcement
-- [x] **Nextcloud Notes** — Create/read/update/delete/search
-- [x] **Nextcloud Tasks** — CalDAV VTODO create/list/complete/delete/search
+- [x] **Local-first stores** — Notes, tasks and calendar in piSynapse's own DB (per user) with a REST API and sidebar views
+- [x] **CalDAV sync** — Two-way sync engine + embedded CalDAV server for phones (DAVx5, KashCal, jtx Board); Nextcloud as an optional remote
+- [x] **Context gauge** — Exact context usage per reply, threshold banner, rolling-summary visibility
+- [x] **Settings v3** — Registry-driven screen, five pages, advanced folded, phone drill-down
+- [x] **Liquid Glass** — L1 frost everywhere, L2 refraction on the composer (Chromium)
 - [x] **Intent Classification** — LLM + embedding + keyword fallback routing
 - [x] **Tool Confirmation Cards** — Destructive actions require user approval
 - [x] **Tool-Call Indicators** — Real-time status pills during tool execution
@@ -377,11 +421,11 @@ curl http://localhost:8765/health
 ```bash
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q          # full suite (~750 tests, ~60s)
+python -m pytest -q          # full suite (~1300 tests, ~2 min)
 ruff check .                 # lint (CI gates on this too)
 ```
 
-Conventions: one item = one commit + `py_compile` + green suite; user-facing strings go through the `messages` catalog (tr/en, default EN — never hardcoded); `docs/` holds the audit report, fix plan, port contract, and operational guides (`remote-access.md`, `backup-restore.md`).
+Conventions: one item = one commit + `py_compile` + green suite; user-facing strings go through the `messages` catalog (tr/en, default EN — never hardcoded); `docs/` holds the security audit (`security-audit-2026-12-19.md`), the installer analysis (`installer-analysis.md`), the store/sync design (`local-stores-caldav-sync.md`, `calendar-sync-design.md`) and operational guides (`remote-access.md`, `backup-restore.md`).
 
 ---
 

@@ -1,0 +1,330 @@
+================================================================================
+piSynapse - complete project overview
+Self-hosted, multi-user personal AI assistant
+Version: v2.2.0 (2026-12-19)   License: GNU GPLv3
+================================================================================
+
+This document describes the project honestly and in full detail so another
+engineer or AI can understand it without the repo. It covers the purpose,
+architecture, data model, LLM pipeline, tools, UI, deployment, testing,
+security posture (including open items) and known limitations.
+
+--------------------------------------------------------------------------------
+1. WHAT IT IS
+--------------------------------------------------------------------------------
+piSynapse is a personal AI assistant that runs entirely on your own hardware
+(a Raspberry Pi 5 is the reference device; any Linux box works). It is a
+FastAPI web application with:
+- a small local language model (Gemma 4 E2B/E4B via LiteRT/piServe, or Ollama),
+- a tool-calling orchestration layer (calendar, tasks, notes, email, weather,
+  memory) over local-first SQLite stores,
+- a vanilla-JS web UI + an optional Capacitor phone shell,
+- multi-user accounts with per-user data isolation,
+- an embedded CalDAV server so phones can sync calendar/tasks/notes.
+
+The name: "pi" = private intelligence; a "synapse" is where neurons connect -
+your data, memory and tools in one private place.
+
+Design principles:
+- Privacy first: no telemetry, no cloud account, no data leaves the device
+  unless the user explicitly connects an external service.
+- Honesty over promises: the model is small and can misroute/hallucinate;
+  the system is built around that (verification, confirmations, audit logs,
+  recoverable retries) instead of pretending it does not happen.
+- One process, few moving parts: SQLite + FastAPI + a local model server.
+
+--------------------------------------------------------------------------------
+2. TECH STACK
+--------------------------------------------------------------------------------
+- Language: Python >= 3.10 (CI covers 3.11 and 3.12)
+- Web: FastAPI, Uvicorn, SSE streaming (no WebSocket)
+- DB: SQLite via aiosqlite, WAL mode, FTS5 (unicode61) for message search
+- Embeddings: FastEmbed (local ONNX model, e.g. multilingual mpnet)
+- LLM serving: piServe (our OpenAI-compatible LiteRT-LM server, litert_serve/)
+  or Ollama; client code in llm/
+- Mail: Gmail IMAP/SMTP, Proton via a local bridge (IMAP/SMTP)
+- Calendar/tasks/notes: local SQLite stores; CalDAV client kept for optional
+  sync; embedded CalDAV server = Radicale (pure Python)
+- STT: faster-whisper, Gemma4 native audio, or browser Web Speech
+- TTS: Piper (local) or browser speech synthesis
+- Frontend: static/web.html (server view), static/app.html (phone shell),
+  static/ui.js + ui.css (shared, no build step), settings.js/css, sw.js (PWA)
+- Installer: install.py (stdlib only, resumable, logged)
+
+--------------------------------------------------------------------------------
+3. ARCHITECTURE AT A GLANCE
+--------------------------------------------------------------------------------
+Browser / phone
+   |  HTTP + SSE (session cookie or X-API-Key)
+   v
+FastAPI app (main.py)
+   |-- auth middleware (API key -> user, session cookie -> user)
+   |-- routers/: chat, local_stores, users, config, media, tools, widgets
+   |-- llm/: intent classification, prompt assembly, stream + non-stream loops
+   |-- tools/: definitions.py (schemas, groups), dispatcher.py (execution)
+   |-- prompt.py: per-request system prompt (rules, tool group, contexts,
+   |              rolling summary, memories, time/place)
+   |-- db.py: all SQLite access (owner-scoped queries, migrations)
+   |-- local_notes / local_tasks / local_calendar: tool-facing store layers
+   |-- sync_engine / sync_ics / caldav_embed / store_events: CalDAV sync,
+   |      .ics mapping, embedded Radicale, SSE fan-out
+   v
+piServe (LiteRT) on :9379     Ollama (:11434, alternative)
+   + Radicale (embedded CalDAV) on :5232
+
+Single uvicorn process by default (SQLite + in-process state). The embedded
+CalDAV server is a managed child process started from the FastAPI lifespan.
+
+--------------------------------------------------------------------------------
+4. DATA MODEL (SQLite, one file per deployment)
+--------------------------------------------------------------------------------
+Core chat:
+- conversations: messages (session_id, role, content, images, reasoning,
+  embedding, timestamp, client_key, user_id)
+- sessions: chat threads (id, name, summary, summarized_until, pinned, user_id)
+- conversations_fts: FTS5 index over message content
+- message_feedback: thumbs up/down + note per assistant message
+
+Identity & settings:
+- users (name, bcrypt password_hash, is_admin, is_approved, ...)
+- user_api_keys (hashed per-device keys)
+- user_sessions (browser session tokens, expiry)
+- user_settings (per-user key/value; personal keys only)
+- user_credentials (Fernet-encrypted mail / Nextcloud payloads)
+
+Local stores (owner-scoped; the assistant's data):
+- notes (id, uid, title, content, category, timestamps)
+- tasks (uid, summary, due, priority, notes, completed, timestamps)
+- events (uid, summary, start/end, all_day, location, description, rrule)
+- *_session_map tables: map the model's list numbers to real ids per session
+
+Sync:
+- sync_accounts (per user/remote, enabled, last_sync_at, last_error)
+- sync_state (per account/entity/uid: remote_href, etag, local_dirty, deleted)
+- sync_conflicts (both versions preserved on a conflict)
+
+Memory & learning:
+- memories (content, category, importance, embedding)
+- tool_audit_log (every tool call: tool, success, error, verification_status,
+  expected_tool/group, conversation_id, user_id, latency stats)
+- pattern_approvals / feedback_votes (anonymous quorum-gated routing patterns)
+
+Migrations: an append-only MIGRATIONS list guarded by PRAGMA user_version;
+new tables use CREATE TABLE IF NOT EXISTS. Every user-scoped query carries an
+owner guard (tested in both directions).
+
+--------------------------------------------------------------------------------
+5. MULTI-USER & AUTH
+--------------------------------------------------------------------------------
+- Registration with name + password (first user becomes admin atomically).
+  REGISTRATION_OPEN can be closed by the admin.
+- Login: POST /users/session -> HttpOnly session cookie (30-day sliding
+  expiry); per-device API keys are hashed and returned once.
+- Middleware accepts either the cookie or X-API-Key (explicit header wins).
+- Roles: admin (system settings, user approval, review queue) vs regular
+  (personal settings only: PUT /config/my-settings; admin is PATCH).
+- Approval gate: users.is_approved with admin approve/unapprove.
+- Per-user external accounts: mail and Nextcloud credentials are stored
+  encrypted per user and resolved per request; no user ever uses another's.
+- Rate limiting per user/IP; request body size limits.
+
+--------------------------------------------------------------------------------
+6. LLM PIPELINE
+--------------------------------------------------------------------------------
+Per request:
+1. Intent classification (small LLM call + embedding similarity + keyword
+   fallback) -> tool group or pure chat.
+2. Prompt assembly (prompt.py): static rules (call tools instead of
+   describing, keep original list numbers, never invent data...), the active
+   tool-group prompt, email/notes/tasks/calendar context caches, memories,
+   rolling summary, current date/time/place.
+3. Tool loop (llm/stream.py and llm/chat.py, parity required):
+   - the model emits native tool calls; the dispatcher validates the name
+     against the names offered this turn (allow-list -> injection guard),
+     executes, audits, verifies, and feeds a tool message back.
+   - bounded rounds (LLM_MAX_TOOL_ITERATIONS), dedup of identical calls.
+4. Recovery nets (both paths):
+   - leaked tool-call text recovery, suppression of leak syntax,
+   - tool-need hint/hatch (escalation is hint-gated to avoid an injection
+     gadget), think-mode retry on leaks,
+   - continuation-aware truncation retry (anchor the partial answer + a
+     continuation note; single retry, tools off),
+   - information-preserving overflow recovery (head+tail compaction with an
+     explicit elision marker, JSON-boundary aware, one shrink+retry),
+   - empty-after-tool recovery, finalize nudge, localized fallbacks,
+   - post-tool continuation reminder (echoes the user request; forbids a
+     restart/greeting).
+5. Rolling summary: message-count ladder plus a token-pressure trigger
+   (SUMMARY_TOKEN_TRIGGER_PCT of the usable window), keeping recent messages
+   verbatim. The full history stays in the DB; the model sees summary + tail.
+
+Token accounting: piServe counts content-exact prompt tokens with the
+engine's tokenizer (including tool-call arguments and tool_response blocks)
+plus a small per-message template overhead; Ollama reports
+prompt_eval_count. The UI's context gauge consumes that number.
+
+--------------------------------------------------------------------------------
+7. TOOLS
+--------------------------------------------------------------------------------
+Groups: weather, calendar, tasks, notes, email, memory (plus get_datetime).
+Each group has its own prompt and schema subset; multi-domain requests get a
+combined toolset. Execution is client-side (the canonical loop): the model
+emits structured calls, piSynapse executes them, confirmation cards gate
+destructive/sending tools (send_email, delete_*, complete_task,
+update_calendar_event...). Every call is audited and, where possible,
+re-read to verify it really did what it claims.
+
+Tool results are wrapped for litert-lm >= 0.20 as canonical tool_response
+blocks (older runtimes get the legacy plain string).
+
+--------------------------------------------------------------------------------
+8. LOCAL-FIRST STORES
+--------------------------------------------------------------------------------
+Notes, tasks and calendar events are rows in our own DB, one set per user.
+local_notes.py / local_tasks.py / local_calendar.py expose the same
+tool-facing contract the Nextcloud clients had (numbered lists, raw items,
+same messages), so the model and the list-number resolution are unchanged.
+Nextcloud clients remain in the tree only for the optional sync phases.
+
+REST API (routers/local_stores.py, prefix /stores, owner-scoped):
+  GET/POST /stores/notes, PATCH/DELETE /stores/notes/{id}
+  GET/POST /stores/tasks(?show_completed), PATCH/DELETE /stores/tasks/{uid}
+  GET/POST /stores/events(?days_ahead | ?start&end), PATCH/DELETE /stores/events/{uid}
+  GET /stores/stream (SSE), POST /stores/sync, GET /stores/sync/status,
+  GET /stores/caldav
+
+--------------------------------------------------------------------------------
+9. CALDAV SYNC + EMBEDDED SERVER
+--------------------------------------------------------------------------------
+Goal: phones keep syncing through standard CalDAV without Nextcloud.
+
+- Embedded server: Radicale started as a managed child by the app lifespan
+  (0.0.0.0:5232 by default, CALDAV_* settings). Auth = htpasswd generated
+  from our users table (the stored bcrypt hashes; file 0600), rights
+  owner_only. Every user gets a default "pisynapse" calendar and a
+  "pisynapse-notes" journal collection. Phones (DAVx5, KashCal, jtx Board,
+  iOS) connect with the piSynapse name/password.
+- Sync engine (sync_engine.py): two-way per account under a lock.
+  Pull (import/update), push (create/update), delete both directions,
+  conflicts resolved last-write-wins BUT the losing version is preserved
+  (sync_conflicts table / copy row). RRULE series stay one row. Never raises
+  into a chat turn; errors land in sync_accounts.last_error.
+- .ics mapping (sync_ics.py): pure VEVENT <-> event, VTODO <-> task,
+  VJOURNAL <-> note (jtx Board reads notes on the phone).
+- Storage adapter: besides HTTP CalDAV, the engine can sync directly on
+  Radicale's collection directory (no credentials, no HTTP hop) - this is
+  how the app and the phone converge.
+- Reactivity: a 5s watcher (debounced) detects phone writes (directory
+  signature) and local writes (dirty flags); GET /stores/stream is a
+  per-user SSE fan-out so open views refresh without a reload.
+
+Design doc: docs/calendar-sync-design.md. Next: optional live sync against a
+user's own Nextcloud over HTTPS.
+
+--------------------------------------------------------------------------------
+10. WEB UI
+--------------------------------------------------------------------------------
+- web.html = server dashboard (master), app.html = phone shell (slave),
+  index.html boots the right one. No framework, no build step, no CDN.
+- Material 3 Expressive design tokens (CSS custom properties), a single
+  true-black dark scheme (light mode removed in 2.2.0), 6 accent colors.
+- Liquid Glass mode (opt-in): L1 = layered frost + specular rim everywhere;
+  L2 = real SVG displacement-map refraction on the composer, Chromium-only
+  (@supports-gated; other engines keep L1).
+- Sidebar: chats, labelled feature rows (notes/tasks/calendar), a collapsed
+  64px icon rail on desktop, overlay drawer <= 720px.
+- Settings v3 (settings.js): registry-driven, five pages + admin, advanced
+  server keys folded behind an expander, phone drill-down list.
+- Composer: + sheet (phone bottom sheet / desktop popover) for photos,
+  camera (only where capture really works), and the think-effort slider;
+  context gauge chip; jump-to-latest.
+- Assistant replies are unboxed; only user messages are bubbles.
+- PWA manifest + service worker (install needs HTTPS).
+
+--------------------------------------------------------------------------------
+11. INSTALLER (install.py)
+--------------------------------------------------------------------------------
+Stdlib-only, 7 steps: python check, system packages, venv, LLM backend
+(LiteRT via uv/litert-lm or Ollama), Piper voices, .env generation, owner
+provisioning, optional systemd units (pisynapse.service + piserve.service).
+v2 hardening: timestamped install log (0600, ANSI stripped), atomic resumable
+state file with --resume/--no-resume (auto in --yes), CalDAV runtime keys and
+directories, recovery hints. Analysis and UX options (CLI now, web wizard
+next) in docs/installer-analysis.md.
+
+--------------------------------------------------------------------------------
+12. TESTING
+--------------------------------------------------------------------------------
+- ~1300 pytest tests (about 2 minutes on a laptop CPU), deterministic (frozen
+  clock or relative times; no absolute date literals), tmp DBs only - the
+  live database is never touched by tests.
+- Coverage style: behavior tests with mutation checks for critical guards
+  (break the guard, confirm a test fails).
+- Playwright e2e specs exist in tests/e2e (hermetic boot servers); static UI
+  guards in tests/test_ui_*.py.
+- Conventions: one item = one commit + py_compile + full suite; append-only
+  migrations; owner guards tested both directions.
+
+--------------------------------------------------------------------------------
+13. SECURITY POSTURE (honest)
+--------------------------------------------------------------------------------
+Full report: docs/security-audit-2026-12-19.md (whole codebase read, model
+adversarial tests).
+- No S0 (critical) or S1 (high) findings.
+- 5 S2 (medium) found and FIXED with regression tests: cross-user write via
+  /chat/history/import; IMAP command injection via the mailbox parameter;
+  SSRF via a user-supplied Nextcloud URL; unbounded RRULE expansion (event
+  loop DoS); first-admin race on registration. +2 S3 fixed (session
+  rate-limit quota burn, unbounded batch fan-out).
+- 12 S3 (low/hardening) items were open: localStorage API key + no CSP, raw
+  messages at INFO logs, token budget only on /chat/stream, dead fail-open
+  helper, unscoped clear_*_map helpers, piServe hardening, systemd sandboxing,
+  /health details, login lockout/timing, upload RAM buffering, foreign-session
+  delete returns 200, open registration default. (A fix branch addresses them.)
+- Model tests: confirmation gating and the tool allow-list held against
+  hostile prompts (fake tool calls, "execute without confirmation", injected
+  tool results); the model could reproduce its own system prompt on direct
+  request (no secrets, no other users' data) - a known weakness.
+- Deployment assumption: trusted home LAN or behind a TLS reverse proxy.
+  Plain HTTP exposes credentials on the wire.
+
+--------------------------------------------------------------------------------
+14. KNOWN LIMITATIONS (no marketing)
+--------------------------------------------------------------------------------
+- Small-model reasoning: misroutes, hallucinated tools, occasional restarts
+  after tool results, wrong list numbers - mitigated, not eliminated.
+- Speed: a heavy answer can take up to a minute on a Pi.
+- Phone PWA install and microphone need HTTPS.
+- CalDAV: no per-instance RRULE overrides; notes sync over CalDAV only via
+  VJOURNAL clients; a live smoke against a real Nextcloud still pending.
+- Nextcloud is optional; CardDAV contacts and RSS news are not implemented.
+- Headless screenshot capture in the development WSL environment is broken
+  (environment issue, not the app), so README images are not freshly recaptured.
+- No JWT, no Redis, no Docker in the primary install path (deliberate).
+
+--------------------------------------------------------------------------------
+15. ROADMAP / OPEN WORK
+--------------------------------------------------------------------------------
+- Fix the remaining S3 security items (in progress on fix/security-s3).
+- HTTPS deployment guide + reverse proxy for both 8765 and 5232.
+- Notes sync on the phone beyond jtx Board; one-time migration from legacy
+  Nextcloud config.
+- Cross-user sharing design (assets, granularity, permissions) - undecided.
+- Design variants (Apple-style, GNOME-style) for the UI.
+- Liquid Glass L3 (chromatic aberration, pointer-following specular) - optional.
+- Web installer wizard (analysis recommends it after the CLI hardening).
+
+--------------------------------------------------------------------------------
+16. REPOSITORY CONVENTIONS
+--------------------------------------------------------------------------------
+- Branches: main is the trunk; feature branches merge after a full suite.
+- Commits: one item = one commit with an English message that explains the
+  why and the verification.
+- NOTES.md: the development journal. Reverse chronological, English, no
+  personal data, always verify statements against the code, strike through
+  stale entries instead of deleting them, check for swallowed headings
+  before committing.
+- docs/: design notes, reports and operational guides.
+- No architectural changes without the owner's approval; no new dependencies
+  without a reason; UI changes must keep the e2e selector contracts.
+================================================================================
