@@ -4028,7 +4028,6 @@ function calAddForm(){
   if(!host) return;
   if(host.innerHTML){ host.innerHTML = ''; return; }
   host.innerHTML = `<div class="mc-form">
-    <input class="ob-input" id="mc-f-summary" maxlength="200" placeholder="${esc(t('mcSummaryPh'))}">
     <div class="mc-form-row">
       <input class="ob-input" id="mc-f-time" type="time" value="10:00" step="300">
       <select class="ob-input" id="mc-f-dur">
@@ -4036,9 +4035,10 @@ function calAddForm(){
         <option value="60" selected>60 ${esc(t('mcMinutes'))}</option>
         <option value="120">120 ${esc(t('mcMinutes'))}</option>
       </select>
-      <button class="mc-save" onclick="calAddSave()">${esc(t('mcAddBtn'))}</button>
     </div>
+    <input class="ob-input" id="mc-f-summary" maxlength="200" placeholder="${esc(t('mcSummaryPh'))}">
     <textarea class="ob-input" id="mc-f-desc" rows="2" maxlength="4000" placeholder="${esc(t('eventDesc'))}"></textarea>
+    <button class="mc-save" onclick="calAddSave()">${esc(t('mcAddBtn'))}</button>
     <div class="ob-err" id="mc-f-err" role="alert"></div>
   </div>`;
   document.getElementById('mc-f-summary')?.focus();
