@@ -21,6 +21,18 @@ uses [Semantic Versioning](https://semver.org/).
 - **CalDAV sync engine.** Two-way sync of calendar events and tasks with an optional remote
   (per-user account, pull/push/delete, conflicts keep both versions, jittered background loop,
   and a Settings row with "Şimdi senkronize et" plus last-sync status).
+- **Embedded CalDAV server.** A lightweight built-in CalDAV server (Radicale) lets phones
+  (DAVx5, KashCal, jtx Board, iOS Calendar) sync with the piSynapse account: htpasswd from the
+  users table, owner-only rights, a default calendar per user, notes published as `VJOURNAL`.
+- **Near-instant sync + live UI.** A 5-second watcher (with debounce) bridges local stores and
+  the embedded server, and an SSE stream (`/stores/stream`) refreshes open views and widgets
+  without a reload.
+- **Installer v2.** Timestamped install log, resumable state file (`--resume`/`--no-resume`,
+  automatic in `--yes`), CalDAV runtime keys and directories, and an installer analysis
+  (`docs/installer-analysis.md`).
+- **Security audit 2026-12-19** (`docs/security-audit-2026-12-19.md`): every source file read,
+  five S2 findings fixed with regression tests (cross-user import write, IMAP command injection,
+  SSRF via user URL, unbounded RRULE expansion, first-admin race), plus adversarial model tests.
 
 ### Changed
 - One true-black dark scheme: light mode removed and the AMOLED/dark split merged (legacy stored preferences migrate automatically).
