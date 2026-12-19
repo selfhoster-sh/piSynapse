@@ -64,16 +64,7 @@
 #ps-banner .ps-banner-msg{flex:1;min-width:0;margin:0;padding:0;background:none}
 #ps-banner .ps-btn{flex-shrink:0}
 
-.ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 20px 20px;overscroll-behavior:contain;
-  /* Our own thin scrollbar, not the browser's default slab. */
-  scrollbar-width:thin;
-  scrollbar-color:color-mix(in srgb, var(--md-sys-color-on-surface-variant) 40%, transparent) transparent}
-.ps-scroll::-webkit-scrollbar{width:6px;height:6px}
-.ps-scroll::-webkit-scrollbar-track{background:transparent}
-.ps-scroll::-webkit-scrollbar-thumb{
-  background:color-mix(in srgb, var(--md-sys-color-on-surface-variant) 40%, transparent);
-  border-radius:var(--md-shape-full)}
-.ps-scroll::-webkit-scrollbar-thumb:hover{background:var(--md-sys-color-outline)}
+.ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 20px 20px;overscroll-behavior:contain}
 
 .ps-page{max-width:640px}
 .ps-page[hidden]{display:none}

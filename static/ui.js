@@ -3912,7 +3912,7 @@ function _storeEditBtn(){
 }
 function _startStoreEdit(kind, card){
   const existing = card.querySelector('.store-edit-form');
-  card.classList.add('open');
+  card.classList.add('open', 'editing');
   if(existing){ existing.querySelector('input,textarea')?.focus(); return; }
   const detail = card.querySelector('.store-detail');
   if(!detail) return;
@@ -3928,7 +3928,7 @@ function _startStoreEdit(kind, card){
       <button class="se-save" type="button">${t('save')}</button>
     </div>`;
   detail.after(form);
-  form.querySelector('.se-cancel').onclick = (e) => { e.stopPropagation(); form.remove(); };
+  form.querySelector('.se-cancel').onclick = (e) => { e.stopPropagation(); form.remove(); card.classList.remove('editing'); };
   form.querySelector('.se-save').onclick = async (e) => {
     e.stopPropagation();
     const ttl = form.querySelector('.se-title').value.trim();

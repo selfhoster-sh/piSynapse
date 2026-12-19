@@ -52,8 +52,8 @@ def test_phone_drilldown():
 
 
 def test_app_scrollbar():
-    css = SETTINGS_CSS.read_text(encoding="utf-8")
-    # Thin themed bar instead of the browser's default slab.
+    # One themed thin bar globally (ui.css), not the browser's wide slab.
+    css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
     assert "scrollbar-width:thin" in css
-    assert ".ps-scroll::-webkit-scrollbar{width:6px" in css
+    assert "::-webkit-scrollbar{width:8px;height:8px}" in css
     assert "::-webkit-scrollbar-track{background:transparent}" in css

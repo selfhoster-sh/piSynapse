@@ -408,6 +408,8 @@ button,input,select,textarea{font-family:inherit}
   display:flex;align-items:center;justify-content:center}
 .store-card .store-edit{top:50%;right:40px;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:var(--md-shape-full);
   display:flex;align-items:center;justify-content:center}
+/* While the edit form is open its own actions replace the card icons. */
+.store-card.editing .store-edit,.store-card.editing .store-del{display:none}
 .store-edit-form{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--md-sys-color-outline-variant)}
 .store-edit-form .ob-input{padding:8px 10px;font-size:var(--md-typescale-body-m-size);border-radius:var(--md-shape-sm)}
 .store-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
@@ -767,6 +769,15 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
   font-family:inherit;transition:border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),background var(--md-motion-fast) var(--md-motion-easing-standard),box-shadow var(--md-motion-fast) var(--md-motion-easing-standard)}@media (hover:hover){
 .w-start:hover:not(:focus){background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface));
   box-shadow:0 2px 10px color-mix(in srgb,var(--md-sys-color-primary) 28%,transparent)}}
+
+/* One scrollbar look everywhere: thin, rounded, themed thumb on a
+   transparent track (the browser defaults are wide and ugly). */
+*{scrollbar-width:thin;scrollbar-color:rgba(140,140,155,.45) transparent}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(140,140,155,.45);border-radius:var(--md-shape-full)}
+::-webkit-scrollbar-thumb:hover{background:rgba(170,170,185,.6)}
+::-webkit-scrollbar-corner{background:transparent}
 
 /* ── Input Area ────────────────────────────────────────────────────────────── */
 .hidden{display:none!important}
