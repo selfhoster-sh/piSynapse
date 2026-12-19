@@ -450,6 +450,11 @@ async def lifespan(app: FastAPI):
     try:
         from caldav_embed import start_embedded
         await start_embedded()
+        try:
+            from sync_engine import ensure_embedded_accounts
+            await ensure_embedded_accounts()
+        except Exception as _e:  # never block startup
+            logger.warning("Embedded sync accounts failed: %s", _e)
     except Exception as e:
         logger.warning(f"Embedded CalDAV server skipped: {e}")
 

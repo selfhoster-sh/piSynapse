@@ -12,9 +12,12 @@ so tests run against an in-process fake. ``CalDAVRemote`` adapts the real
 """
 
 import asyncio
+import hashlib
 import inspect
 import logging
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 import db
 from sync_ics import (
@@ -192,6 +195,103 @@ class CalDAVRemote:
         return await asyncio.to_thread(run)
 
 
+# ── Embedded Radicale storage adapter ─────────────────────────────────────
+# The embedded CalDAV server keeps each collection as plain .ics files under
+# <data>/collection/collection-root/<user>/<calendar>/. Syncing straight on
+# that directory needs no credentials and no HTTP hop, while phones keep
+# talking HTTP to Radicale.
+
+EMBEDDED_URL = "embedded://caldav"
+
+
+class _DirItem:
+    def __init__(self, path: Path):
+        self.path = path
+        self.href = path.name
+        data = path.read_text(encoding="utf-8", errors="replace")
+        self.data = data
+        self.etag = '"%s"' % hashlib.sha1(data.encode("utf-8")).hexdigest()
+
+
+class _DirCollection:
+    """Collection-shaped view over one Radicale collection directory."""
+
+    href = "embedded"
+    supports = {"VEVENT", "VTODO"}
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def _items(self) -> list[_DirItem]:
+        if not self.path.is_dir():
+            return []
+        return [_DirItem(p) for p in sorted(self.path.glob("*.ics")) if not p.name.startswith(".")]
+
+    async def events(self):
+        return [i for i in self._items() if "BEGIN:VEVENT" in i.data]
+
+    async def todos(self):
+        return [i for i in self._items() if "BEGIN:VTODO" in i.data]
+
+    async def _save(self, ics: str, href: str | None) -> _DirItem:
+        self.path.mkdir(parents=True, exist_ok=True)
+        target = self.path / (href or (uuid.uuid4().hex + ".ics"))
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(ics, encoding="utf-8")
+        tmp.replace(target)
+        return _DirItem(target)
+
+    async def save_event(self, ics: str, href: str | None = None):
+        return await self._save(ics, href)
+
+    async def save_todo(self, ics: str, href: str | None = None):
+        return await self._save(ics, href)
+
+    async def delete(self, href: str):
+        try:
+            (self.path / href).unlink()
+        except FileNotFoundError:
+            pass
+
+
+class EmbeddedDirRemote:
+    """Remote adapter for the embedded server: user's default collection dir."""
+
+    def __init__(self, username: str, calendar_id: str = "pisynapse"):
+        self.username = username or ""
+        self.calendar_id = calendar_id
+
+    def collection_path(self) -> Path:
+        from caldav_embed import data_dir
+
+        return data_dir() / "collection" / "collection-root" / self.username / self.calendar_id
+
+    async def discover(self):
+        path = self.collection_path()
+        path.mkdir(parents=True, exist_ok=True)
+        return [_DirCollection(path)]
+
+
+async def ensure_embedded_accounts() -> int:
+    """One built-in sync account per user pointing at the embedded storage."""
+    made = 0
+    try:
+        users = await db.list_users()
+    except Exception as e:
+        logger.warning("Embedded account fan-out failed: %s", e)
+        return 0
+    for u in users:
+        name = (u.get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            await db.ensure_sync_account(u["id"], EMBEDDED_URL, name)
+            made += 1
+        except Exception as e:
+            logger.warning("Embedded account for %s failed: %s", name, e)
+    return made
+
+
 # ── Public entry points ────────────────────────────────────────────────────
 
 async def sync_user(user_id: str, remote_factory=None, entities=ENTITIES) -> list[dict]:
@@ -220,14 +320,19 @@ async def sync_account(user_id: str, account: dict, remote_factory=None,
               "pulled": 0, "imported": 0, "pushed": 0, "deleted": 0, "conflicts": 0}
     async with _lock_for(account_id):
         try:
-            cred = await db.get_credential(user_id, "nextcloud") or await db.get_credential(user_id, "caldav")
-            if not cred or not cred.get("url"):
-                raise RuntimeError("No CalDAV credential for this account")
-            if remote_factory is not None:
-                remote = remote_factory(account, cred)
+            embedded = str(account.get("url") or "").startswith("embedded://")
+            if embedded:
+                remote = (remote_factory(account, {}) if remote_factory is not None
+                          else EmbeddedDirRemote(account.get("username", "")))
             else:
-                remote = CalDAVRemote(account["url"], account.get("username", ""),
-                                      cred.get("password", ""))
+                cred = await db.get_credential(user_id, "nextcloud") or await db.get_credential(user_id, "caldav")
+                if not cred or not cred.get("url"):
+                    raise RuntimeError("No CalDAV credential for this account")
+                if remote_factory is not None:
+                    remote = remote_factory(account, cred)
+                else:
+                    remote = CalDAVRemote(account["url"], account.get("username", ""),
+                                          cred.get("password", ""))
             collections = await _call(remote.discover) or []
             for entity in entities:
                 counts = await _sync_entity(user_id, account, entity, collections)
