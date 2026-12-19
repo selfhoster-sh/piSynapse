@@ -283,6 +283,8 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
+    from sync_engine import turn_finished, turn_started
+    turn_started(user_id)
     try:
         await save_message(req.session_id, "user", req.message, images=req.images or None, user_id=user_id)
 
@@ -344,6 +346,8 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
     except Exception as e:
         logger.error("Chat endpoint error: %s\n%s", e, traceback.format_exc())
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
+    finally:
+        turn_finished(user_id)
 
 
 @router.post("/stream")
@@ -365,6 +369,8 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
     if req.session_id in _busy_sessions:
         raise HTTPException(status_code=409, detail="A reply is already being generated for this session.")
     _busy_sessions.add(req.session_id)
+    from sync_engine import turn_finished as _turn_finished, turn_started as _turn_started
+    _turn_started(user_id)
 
     # Token budget pre-check (OWASP LLM10): bound the unbounded user input
     # BEFORE it reaches the model. Actual usage (history + output) is debited
@@ -372,6 +378,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
     from main import _token_limiter, estimate_tokens
     if not _token_limiter.check(user_id, estimate_tokens(req.message) + _TPM_OUTPUT_ALLOWANCE)[0]:
         _busy_sessions.discard(req.session_id)
+        _turn_finished(user_id)
         raise HTTPException(status_code=429, detail="Token budget exceeded. Try again in a minute.")
 
     # Ownership: a session id owned by another user answers exactly like a
@@ -380,6 +387,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
     # burns model compute on a reply that could not be persisted anyway.
     if await session_foreign(req.session_id, user_id):
         _busy_sessions.discard(req.session_id)
+        _turn_finished(user_id)
         raise HTTPException(status_code=404, detail="Session not found")
 
     try:
@@ -411,6 +419,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
         # Setup failed before generate() ran, so its finally never fires —
         # release the session turn slot here.
         _busy_sessions.discard(req.session_id)
+        _turn_finished(user_id)
         logger.error("Chat stream setup error: %s\n%s", e, traceback.format_exc())
         raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
 
@@ -527,8 +536,9 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
             if not pump_task.done():
                 pump_task.cancel()
             _abort_events.pop(req.session_id, None)
-            # Release the one-turn-per-session slot.
+            # Release the one-turn-per-session slot and the sync busy marker.
             _busy_sessions.discard(req.session_id)
+            _turn_finished(user_id)
             # Debit actual token usage (input history + message + output).
             # Estimate-only, guarded — never let accounting break the turn.
             try:

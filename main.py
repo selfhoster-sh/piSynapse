@@ -436,6 +436,15 @@ async def lifespan(app: FastAPI):
     if FEEDER_AUTO_INTERVAL_HOURS > 0:
         feeder_task = asyncio.create_task(periodic_feeder_loop())
 
+    # Two-way CalDAV sync: jittered first run after boot, then every
+    # SYNC_INTERVAL_MINUTES (0 = manual only). Skips users mid-chat and
+    # records failures in sync_accounts.last_error.
+    from config import SYNC_INTERVAL_MINUTES
+    sync_task = None
+    if SYNC_INTERVAL_MINUTES > 0:
+        from sync_engine import periodic_sync_loop
+        sync_task = asyncio.create_task(periodic_sync_loop())
+
     # Warm up active LLM model in background
     async def _warmup():
         try:
@@ -529,6 +538,8 @@ async def lifespan(app: FastAPI):
     _loops = [rollup_task, cleanup_task]
     if feeder_task is not None:
         _loops.append(feeder_task)
+    if sync_task is not None:
+        _loops.append(sync_task)
     for task in (*_loops, *background_tasks):
         task.cancel()
     for task in (*_loops, *background_tasks):

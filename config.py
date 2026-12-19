@@ -234,6 +234,8 @@ AUDIT_ERROR_RATE_ALERT = _safe_float("AUDIT_ERROR_RATE_ALERT", 0.2)
 # Corpus-feeder automation (data flywheel): spawn corpus_feeder.py as a
 # sandboxed subprocess every N hours. 0 = manual-only.
 FEEDER_AUTO_INTERVAL_HOURS = _safe_int("FEEDER_AUTO_INTERVAL_HOURS", 168)
+# Two-way CalDAV sync loop: minutes between runs, 0 = manual only.
+SYNC_INTERVAL_MINUTES = _safe_int("SYNC_INTERVAL_MINUTES", 15)
 EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/paraphrase-multilingual-mpnet-base-v2")
 
 # -- Weather --
