@@ -313,6 +313,7 @@ button,input,select,textarea{font-family:inherit}
   border-radius:var(--md-shape-md);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;gap:1px;
   animation:sessMenuIn var(--md-motion-fast) var(--md-motion-easing-emphasized)}
 @keyframes sessMenuIn{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
+.sess-menu-meta{padding:4px 10px 5px;font-size:10px;letter-spacing:.02em;color:var(--md-sys-color-outline)}
 .sess-menu-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:none;background:none;
   color:var(--md-sys-color-on-surface);font-family:inherit;font-size:var(--md-typescale-body-m-size);
   border-radius:var(--md-shape-sm);cursor:pointer;text-align:left;
@@ -383,7 +384,7 @@ button,input,select,textarea{font-family:inherit}
 .mc-day.today span{width:23px;height:23px;border-radius:var(--md-shape-full);background:var(--md-sys-color-primary);
   color:var(--md-sys-color-on-primary);display:flex;align-items:center;justify-content:center}
 .mc-day.sel{box-shadow:inset 0 0 0 1.5px var(--md-sys-color-primary)}
-.mc-dot{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:4px;height:4px;
+.mc-dot{position:absolute;top:3px;right:5px;width:4px;height:4px;
   border-radius:50%;background:var(--md-sys-color-primary);font-style:normal}
 .mc-today{margin-top:6px;padding:5px 12px;border-radius:var(--md-shape-full);border:none;
   background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface);

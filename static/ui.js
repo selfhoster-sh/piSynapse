@@ -1166,7 +1166,10 @@ function openMobSheet(){
   closeMobSheet(true);
   // Phones get the bottom sheet; desktop gets a compact popover anchored
   // above the + button (ChatGPT-style, user request 2026-12-18).
-  const isPhone = window.matchMedia('(max-width:720px)').matches;
+  // Phone = touch-first (or a very narrow viewport). A narrow DESKTOP window
+  // keeps the anchored popover (user report 2026-12-19).
+  const isPhone = window.matchMedia('(pointer:coarse)').matches
+    || window.matchMedia('(max-width:480px)').matches;
   const el = document.createElement('div');
   el.id = 'mob-sheet';
   el.className = isPhone ? 'is-sheet' : 'is-pop';
@@ -2522,6 +2525,12 @@ function openSessMenu(sid, anchor){
     + `<div class="sess-menu-sep"></div>`
     + `<button class="sess-menu-item danger" role="menuitem" data-act="delete">${_SESS_TRASH_SVG}<span>${t('del')}</span></button>`;
   document.body.appendChild(m);
+  const age = relTime(s.last_active);
+  if(age){
+    const meta = document.createElement('div');
+    meta.className = 'sess-menu-meta'; meta.textContent = age;
+    m.prepend(meta);
+  }
   // Anchor under the trigger, right-aligned, clamped to the viewport.
   const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
   m.style.left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8)) + 'px';
