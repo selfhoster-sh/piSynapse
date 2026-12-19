@@ -779,6 +779,10 @@ function applyLang(l){
   if(storeView){
     const storeLabel = document.getElementById('sb-store-label');
     if(storeLabel) storeLabel.textContent = t(STORE_META[storeView].label);
+  Object.keys(STORE_META).forEach(k => {
+    const el = document.getElementById('lbl-sb-' + k);
+    if(el) el.textContent = t(STORE_META[k].label);
+  });
     loadStoreView();
   }
   document.getElementById('msg-input').placeholder = t('ph');

@@ -217,6 +217,19 @@ button,input,select,textarea{font-family:inherit}
 .top-new-btn:active,.top-new-btn.tap-flash{transform:scale(.98)}
 
 #sidebar-scroll-container{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:10px}
+/* Feature entries under New chat, Gemini-style: icon + label rows instead of
+   a row of tiny icons. */
+.sb-feature-nav{display:flex;flex-direction:column;gap:1px;padding:6px 8px 2px}
+.sb-feature-btn{display:flex;align-items:center;gap:12px;width:100%;padding:9px 12px;
+  border:none;border-radius:var(--md-shape-full);background:none;
+  color:var(--md-sys-color-on-surface-variant);font:inherit;
+  font-size:var(--md-typescale-body-m-size);font-weight:var(--md-typescale-weight-medium);
+  text-align:left;cursor:pointer;
+  transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard)}
+.sb-feature-btn svg{flex-shrink:0}
+@media (hover:hover){.sb-feature-btn:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
+.sb-feature-btn.active{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+.sb-feature-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-label{padding:12px 12px 6px;font-size:var(--md-typescale-label-s-size);font-weight:var(--md-typescale-weight-medium);
   letter-spacing:.08em;text-transform:uppercase;color:var(--md-sys-color-on-surface-variant);
   display:flex;align-items:center;justify-content:space-between;gap:6px}

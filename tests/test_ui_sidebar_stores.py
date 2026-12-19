@@ -17,14 +17,18 @@ def _shell(name):
     return (ROOT / "static" / name).read_text(encoding="utf-8")
 
 
-def test_store_buttons_live_in_chats_label_row():
+def test_store_buttons_are_labelled_rows_under_new_chat():
+    # Gemini-style feature entries (user request 2026-12-19), not tiny icons.
     for shell in ("web.html", "app.html"):
         html = _shell(shell)
+        nav = html[html.index('class="sb-feature-nav"'):]
+        nav = nav[:nav.index("</div>")]
+        for kind, btn in (("notes", 'id="sb-notes-btn"'), ("tasks", 'id="sb-tasks-btn"'), ("events", 'id="sb-events-btn"')):
+            assert btn in nav
+            assert f'id="lbl-sb-{kind}"' in nav
         start = html.index('class="sb-label sb-chats-label"')
         row = html[start:html.index("</div>", start)]
-        for btn in ('id="sb-notes-btn"', 'id="sb-tasks-btn"', 'id="sb-events-btn"'):
-            assert btn in row
-        assert 'data-i18n-title="notesTitle"' in row
+        assert 'id="sb-notes-btn"' not in row
 
 
 def test_store_panel_markup_in_both_shells():
