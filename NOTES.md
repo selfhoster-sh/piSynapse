@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Installer v2: analysis, CalDAV keys, log + resume (branch feat/installer-v2)
+
+- **Why**: `install.py` (1857 lines) is the weakest part: no log, no resume, inconsistent fatal-vs-degraded policy, hand-maintained `.env` template and a tangled LLM backend step.
+- **Analysis** (`docs/installer-analysis.md`): structure today, concrete risks (sudo coupling, non-declared idempotency, backend branch tangle, template/preserved_keys drift, untested orchestration), and a UX comparison. Recommendation: harden the CLI now, then add a local web wizard (`install.py --web`) over the same decision functions; a curses TUI is rejected (poor fit for SSH/automation).
+- **Architecture**: embedded-CalDAV keys (`CALDAV_EMBEDDED`, `CALDAV_HOST`, `CALDAV_PORT`) added to the installer `.env` template, `example.env` and `preserved_keys`; `caldav_data/` is created 0700 next to the other runtime dirs. The app unit keeps the repo working dir writable (no read-only hardening), asserted by a test.
+- **Robustness**: install log at `install-logs/install-<timestamp>.log` (0600, ANSI stripped -- only helper output is teed, so the one-time owner API key never lands in the log); `.install-state.json` (0600, atomic) records per-step status with an explicit resume policy per step; `--resume` / `--no-resume`, auto-resume in `--yes`, and recovery hints on failure.
+- **Tests**: `tests/test_install_runtime.py` covers log path/permissions/redaction, state roundtrip, corrupt/old state, resume decision and step policies; template tests pin the CalDAV keys across install.py, example.env and config.py. Full suite green (1308 passed).
+
 ## 2026-12-19 — Embedded CalDAV server for phone sync (branch feat/embedded-caldav)
 
 - **Why**: one install should give phones a sync endpoint, so users connect with their piSynapse name/password instead of running a separate CalDAV service.
