@@ -914,6 +914,8 @@ async function loadCredsBox(){
   try { creds = (await api('GET', '/users/me/credentials')).credentials || []; } catch (e) {}
   let sync = { accounts: [], conflicts: 0 };
   try { sync = await api('GET', '/stores/sync/status') || sync; } catch (e) {}
+  let dav = { enabled: false, url: '', running: false };
+  try { dav = await api('GET', '/stores/caldav') || dav; } catch (e) {}
   const by = {}; creds.forEach(c => { by[c.provider] = c; });
   const mail = by.gmail || by.proton;
   const nc = by.nextcloud;
@@ -957,6 +959,14 @@ async function loadCredsBox(){
         </div>
         ${sync.conflicts ? `<div class="ps-muted">${esc(t('syncConflicts').replace('{n}', sync.conflicts))}</div>` : ''}
       </div>
+    </div>
+    <div class="cred-block">
+      <div class="cred-head"><span>${esc(t('caldavTitle'))}</span>
+        <span class="cred-state${dav.running ? ' on' : ''}">${esc(dav.running ? t('caldavRunning') : t('caldavOff'))}</span></div>
+      ${dav.enabled ? `<div class="cred-fields">
+        <input class="ps-text" id="cred-dav-url" readonly value="${esc(dav.url)}" onclick="this.select()">
+      </div>` : ''}
+      <div class="ps-muted">${esc(t('caldavHowTo'))}</div>
     </div>`;
   if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
 }
