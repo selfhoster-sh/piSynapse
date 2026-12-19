@@ -122,3 +122,21 @@ def test_litert_auth_headers_follow_config(monkeypatch):
     assert litert_auth_headers() == {}
     monkeypatch.setattr(config, "PISERVE_ADMIN_TOKEN", "tok-123")
     assert litert_auth_headers() == {"X-Admin-Token": "tok-123"}
+
+
+# ── O9: constant-time user lookup on login ─────────────────────────────────
+
+
+def test_unknown_user_still_pays_one_bcrypt_check(monkeypatch):
+    import asyncio
+
+    import bcrypt
+
+    import db as dbmod
+
+    seen = []
+    real = bcrypt.checkpw
+    monkeypatch.setattr(bcrypt, "checkpw", lambda pw, h: seen.append(h) or real(pw, h))
+    assert asyncio.run(dbmod.verify_password(None, "whatever")) is False
+    assert asyncio.run(dbmod.verify_password("no-such-user", "whatever")) is False
+    assert len(seen) == 2  # one dummy hash check each: no existence oracle

@@ -23,7 +23,11 @@ def users_api(tmp_path, monkeypatch):
     from routers.users import router as users_router
 
     app.include_router(users_router)
+    from routers import users as users_module
+
+    users_module._login_failures.clear()
     yield TestClient(app, base_url="http://localhost"), mainmod
+    users_module._login_failures.clear()
     asyncio.run(dbmod.close_db())
 
 
@@ -167,3 +171,36 @@ def test_reserved_usernames_rejected(users_api):
     assert client.post("/users/register", json={"name": "system"}).status_code == 409
     # Ordinary names (incl. near-misses) still work.
     assert client.post("/users/register", json={"name": "Admira"}).status_code == 201
+
+
+# ── Login lockout / backoff (O9) ────────────────────────────────────────────
+
+
+def test_login_lockout_after_repeated_failures(users_api):
+    client, _ = users_api
+    client.post("/users/register", json={"name": "eve", "password": "s3cret!!"})
+    for _ in range(5):
+        assert client.post("/users/login", json={"name": "eve", "password": "bad"}).status_code == 401
+    r = client.post("/users/login", json={"name": "eve", "password": "s3cret!!"})
+    assert r.status_code == 429
+    assert r.headers.get("retry-after")
+    # Keyed per name+IP: another account is not dragged into the lockout.
+    assert client.post("/users/login", json={"name": "bob", "password": "bad"}).status_code == 401
+
+
+def test_session_login_shares_the_lockout(users_api):
+    client, _ = users_api
+    client.post("/users/register", json={"name": "eve", "password": "s3cret!!"})
+    for _ in range(5):
+        client.post("/users/session", json={"name": "eve", "password": "bad"})
+    assert client.post("/users/session", json={"name": "eve", "password": "s3cret!!"}).status_code == 429
+
+
+def test_successful_login_resets_failure_window(users_api):
+    client, _ = users_api
+    client.post("/users/register", json={"name": "eve", "password": "s3cret!!"})
+    for _ in range(3):
+        client.post("/users/login", json={"name": "eve", "password": "bad"})
+    assert client.post("/users/login", json={"name": "eve", "password": "s3cret!!"}).status_code == 200
+    for _ in range(3):
+        assert client.post("/users/login", json={"name": "eve", "password": "bad"}).status_code == 401

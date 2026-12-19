@@ -1,12 +1,15 @@
 """User identity endpoints (multi-user M1c).
 
 Registration is open by default and closable by the admin via the
-REGISTRATION_OPEN env toggle (standard self-hosted pattern). The first
-registered user becomes admin; on upgraded single-user installs the
-pre-existing `.env` key holder is already admin via bootstrap.
+REGISTRATION_OPEN env toggle (standard self-hosted pattern; closed by
+default, open only for the very first account so a fresh instance can
+bootstrap its admin). The first registered user becomes admin; on upgraded
+single-user installs the pre-existing `.env` key holder is already admin
+via bootstrap.
 API keys are returned exactly once (creation/rotation) and stored hashed.
 """
 
+import time
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -37,6 +40,51 @@ def _set_session_cookie(response: Response, raw_token: str, request: Request | N
     )
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+# ── Login lockout / backoff (per submitted name + client IP) ──────────────
+# Sliding failure window: after LOGIN_MAX_FAILURES failures the pair is
+# locked for LOGIN_LOCKOUT_S with a Retry-After. Keyed by name+IP (not name
+# alone) so one attacker cannot lock a legitimate user out from elsewhere;
+# the global per-IP RPM limiter still bounds name rotation. In-memory and
+# per-process: a restart clears it.
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_S = 15 * 60
+LOGIN_LOCKOUT_S = 15 * 60
+_login_failures: dict[str, list[float]] = {}
+
+
+def _login_key(name: str, request: Request) -> str:
+    ip = request.client.host if request.client else "unknown"
+    return f"{(name or '').strip().lower()}:{ip}"
+
+
+def _prune_logins(now: float) -> None:
+    if len(_login_failures) < 1000:
+        return
+    for key in [k for k, v in _login_failures.items() if not v or now - v[-1] > LOGIN_WINDOW_S]:
+        _login_failures.pop(key, None)
+
+
+def _login_precheck(key: str) -> None:
+    now = time.monotonic()
+    _prune_logins(now)
+    fails = [t for t in _login_failures.get(key, []) if now - t < LOGIN_WINDOW_S]
+    _login_failures[key] = fails
+    if len(fails) >= LOGIN_MAX_FAILURES:
+        retry = max(1, int(LOGIN_LOCKOUT_S - (now - fails[-1])))
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed logins. Try again later.",
+            headers={"Retry-After": str(retry)},
+        )
+
+
+def _login_failed(key: str) -> None:
+    _login_failures.setdefault(key, []).append(time.monotonic())
+
+
+def _login_succeeded(key: str) -> None:
+    _login_failures.pop(key, None)
 
 
 class RegisterRequest(BaseModel):
@@ -87,18 +135,23 @@ async def register_user(req: RegisterRequest, response: Response, request: Reque
 
 
 @router.post("/login")
-async def login_user(req: LoginRequest):
+async def login_user(req: LoginRequest, request: Request):
     """Verify name+password and issue a per-device API key.
 
-    Identical 401 for unknown name vs wrong password (no enumeration).
-    The returned key is shown once; other devices are unaffected.
+    Identical 401 for unknown name vs wrong password (no enumeration) and
+    one lockout bucket per name+IP. The returned key is shown once; other
+    devices are unaffected.
     """
     from db import create_device_key, get_user_by_name, verify_password
 
+    key = _login_key(req.name, request)
+    _login_precheck(key)
     user = await get_user_by_name(req.name)
-    ok = await verify_password(user["id"], req.password) if user else False
+    ok = await verify_password(user["id"] if user else None, req.password)
     if not user or not ok:
+        _login_failed(key)
         raise HTTPException(status_code=401, detail="Invalid name or password")
+    _login_succeeded(key)
     row, raw_key = await create_device_key(
         user["id"], req.device or f"login {date.today().isoformat()}")
     public = await _public_user(user["id"])
@@ -115,10 +168,14 @@ async def open_session(req: LoginRequest, response: Response, request: Request):
     """
     from db import create_session, get_user_by_name, verify_password
 
+    key = _login_key(req.name, request)
+    _login_precheck(key)
     user = await get_user_by_name(req.name)
-    ok = await verify_password(user["id"], req.password) if user else False
+    ok = await verify_password(user["id"] if user else None, req.password)
     if not user or not ok:
+        _login_failed(key)
         raise HTTPException(status_code=401, detail="Invalid name or password")
+    _login_succeeded(key)
     _, raw = await create_session(user["id"], req.device or "browser")
     _set_session_cookie(response, raw, request)
     return {"user": await _public_user(user["id"])}
