@@ -380,10 +380,10 @@ button,input,select,textarea{font-family:inherit}
   display:flex;align-items:center;justify-content:center}
 .mc-day:hover{background:var(--md-state-hover-color)}
 .mc-day.other{color:color-mix(in srgb, var(--md-sys-color-on-surface) 30%, transparent)}
-.mc-day.today span{width:26px;height:26px;border-radius:var(--md-shape-full);background:var(--md-sys-color-primary);
+.mc-day.today span{width:23px;height:23px;border-radius:var(--md-shape-full);background:var(--md-sys-color-primary);
   color:var(--md-sys-color-on-primary);display:flex;align-items:center;justify-content:center}
 .mc-day.sel{box-shadow:inset 0 0 0 1.5px var(--md-sys-color-primary)}
-.mc-dot{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);width:4px;height:4px;
+.mc-dot{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:4px;height:4px;
   border-radius:50%;background:var(--md-sys-color-primary);font-style:normal}
 .mc-today{margin-top:6px;padding:5px 12px;border-radius:var(--md-shape-full);border:none;
   background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface);
