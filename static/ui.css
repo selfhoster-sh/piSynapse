@@ -178,6 +178,10 @@ button,input,select,textarea{font-family:inherit}
 .rail-btn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:none;border-radius:var(--md-shape-full);
   background:none;color:var(--md-sys-color-on-surface-variant);cursor:pointer;
   transition:background var(--md-motion-fast) var(--md-motion-easing-standard),color var(--md-motion-fast) var(--md-motion-easing-standard),transform var(--md-motion-fast) var(--md-motion-easing-spatial)}
+/* The new-chat glyph is moved as-is from the topbar: same 28px compose
+   mark in the accent color. */
+#rail-new{color:var(--md-sys-color-primary)}
+#rail-new svg{width:28px;height:28px}
 @media (hover:hover){
 .rail-btn:hover:not(:focus){background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
 .rail-btn:active{transform:scale(.93)}
