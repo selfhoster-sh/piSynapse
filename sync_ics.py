@@ -6,7 +6,7 @@ deliberately tolerant (a missing SUMMARY/DUE/RRULE is not an error) because
 remote clients write wildly different payloads.
 """
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from icalendar import Calendar, Event, Todo, vRecur
 
