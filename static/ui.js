@@ -287,7 +287,8 @@ function enhanceSelect(sel){
   menu.addEventListener('click',e=>{
     const d=e.target.closest('.sel-opt'); if(!d) return;
     sel.value=d.dataset.v;
-    sel.dispatchEvent(new Event('change'));
+    // Must bubble: settings delegates its change handling on document.
+    sel.dispatchEvent(new Event('change', {bubbles:true}));
     buildMenu();
     wrap.classList.remove('open');
   });
