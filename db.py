@@ -2690,12 +2690,19 @@ async def get_email_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_email_map(session_id: str):
-    """Drop the stored email listing for a session (used on history clear)."""
+async def clear_email_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored email listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM email_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM email_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Notes Session Map --
@@ -2749,12 +2756,19 @@ async def get_notes_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_notes_map(session_id: str):
-    """Drop the stored note listing for a session (used on history clear)."""
+async def clear_notes_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored note listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM notes_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM notes_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Tasks Session Map --
@@ -2807,12 +2821,19 @@ async def get_tasks_map(session_id: str, user_id: str = "default") -> list[dict]
     ]
 
 
-async def clear_tasks_map(session_id: str):
-    """Drop the stored task listing for a session (used on history clear)."""
+async def clear_tasks_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored task listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM tasks_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM tasks_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Sync Items (two-way device sync) --
@@ -3002,12 +3023,19 @@ async def get_calendar_map(session_id: str, user_id: str = "default") -> list[di
     ]
 
 
-async def clear_calendar_map(session_id: str):
-    """Drop the stored calendar listing for a session (used on history clear)."""
+async def clear_calendar_map(session_id: str, user_id: str = "default"):
+    """Drop one user's stored calendar listing for a session (owner-scoped).
+
+    A session id is not a capability: clearing by session alone would let a
+    caller wipe another user's list-number mapping.
+    """
     if not session_id:
         return
     db = await get_db()
-    await _write_with_retry(db, "DELETE FROM calendar_session_map WHERE session_id = ?", (session_id,))
+    await _write_with_retry(
+        db, "DELETE FROM calendar_session_map WHERE session_id = ? AND user_id = ?",
+        (session_id, user_id or "default"),
+    )
 
 
 # -- Sessions --
