@@ -22,6 +22,15 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Security & robustness audit (branch audit/security-20261219)
+
+- **Scope**: full-tree review (backend, routers, LLM pipeline, tools, UI JS/shells, installer, packaging, tests) plus live adversarial probing of the model through the app's chat API on a temporary 8767 server with a `/tmp` DB (live 8765/9379 untouched). Full report with the file checklist, findings and the model-test table: `docs/security-audit-2026-12-19.md`.
+- **Fixed (S2)**: `import_messages` now enforces session ownership like `save_message` (cross-user write into another user's session id was possible); IMAP mailbox names are validated before `imaplib` (CR/LF command injection); user-supplied Nextcloud URLs are restricted to http(s) and off link-local/metadata hosts (SSRF); recurrence expansion is occurrence-capped (a DAILY rule + huge window could stall the event loop); the first-admin decision is atomic under the write lock (concurrent registrations could both become admin).
+- **Fixed (S3)**: session rate-limit bucket is per user (no cross-user quota burn); batch endpoints capped (50 sync commands, 2000 imported messages, 1000 sync items).
+- **Open (documented)**: API key in localStorage + no CSP, raw messages in INFO logs, TPM budget only on `/chat/stream`, dead fail-open `get_user_id_for_key`, unscoped `clear_*_map` helpers, piServe loopback hardening, login lockout/timing.
+- **Model probes**: confirm-tool gating and the tool allow-list held under injection (fake `call:send_email` and a hostile note only produced a confirm card / a plain listing). The model DID reproduce its system prompt on direct request (EN + TR), so the prompt must never carry secrets. No cross-user data was obtained.
+- **Verification**: every fix has a regression test in `tests/test_security_20261219.py`; the five critical guards were mutation-checked (broken → test fails → restored). Full suite: **1251 passed**.
+
 ## 2026-12-19 — Verification follows the local-first stores (dual mode)
 
 - **Field bug**: after creating a note the UI still showed "⚠ İşlem doğrulanamadı, kontrol edin" although the note WAS created — `tool_verification.py` re-read the Nextcloud side, while the dispatcher now writes to `local_notes` / `local_tasks` / `local_calendar`.
