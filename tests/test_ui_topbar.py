@@ -30,3 +30,24 @@ def test_title_caret_hidden_without_session():
     css = UI_CSS.read_text(encoding="utf-8")
     assert ".title-caret{display:none" in css
     assert "body.has-session .title-caret{display:inline-flex}" in css
+
+
+def test_topbar_new_chat_moved_to_rail():
+    css = UI_CSS.read_text(encoding="utf-8")
+    # The pencil is hidden on desktop (the collapsed rail carries it) ...
+    start = css.index("@media(min-width:721px){")
+    block = css[start:css.index("\n}", start)]
+    assert ".top-new-btn{display:none}" in block
+    # ... and the rail's new-chat button uses the compose glyph.
+    for shell in ("web.html", "app.html"):
+        html = (ROOT / "static" / shell).read_text(encoding="utf-8")
+        rail = html[html.index('id="rail-new"'):]
+        rail = rail[:rail.index("</button>")]
+        assert "M22 13.5A6.5" in rail  # compose bubble path
+
+
+def test_non_glass_topbar_fades():
+    css = UI_CSS.read_text(encoding="utf-8")
+    rule = css[css.index("body:not(.glass-mode) #topbar{"):]
+    rule = rule[:rule.index("}")]
+    assert "linear-gradient(to bottom" in rule and "transparent 100%" in rule

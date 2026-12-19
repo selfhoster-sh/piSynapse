@@ -1095,6 +1095,8 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
      of the sidebar state; the sidebar header and topbar make room for it.
      Mobile keeps the in-topbar button that opens the drawer. */
   #topbar{z-index:70;padding-left:56px} /* above the fixed sidebar so the corner toggle stays clickable */
+  /* New chat now lives in the collapsed rail; the topbar widget takes the space. */
+  .top-new-btn{display:none}
   #logo-btn{position:fixed;left:10px;top:6px;z-index:60;margin-right:0}
   .sb-head .sb-top-controls{padding-left:40px} /* clear the corner toggle, not the full-width new-chat button */
   /* Collapsed = 64px icon rail instead of a fully hidden sidebar. */
@@ -1269,6 +1271,11 @@ body.glass-mode::after{
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size:140px 140px;
 }
+
+/* Non-glass topbar fades into the page (ChatGPT-style): no solid bar, the
+   content dissolves under the controls. Glass keeps its tinted pane. */
+body:not(.glass-mode) #topbar{
+  background:linear-gradient(to bottom, var(--md-sys-color-surface) 0%, var(--md-sys-color-surface) 55%, transparent 100%)}
 
 /* Glass recipe for surfaces & panels */
 body.glass-mode #sidebar,
