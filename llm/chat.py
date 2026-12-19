@@ -33,6 +33,7 @@ from .utils import (
     _THINKING_STRIP_RE,
     _TOOL_ASK_HINT,
     CONTINUATION_NOTE,
+    append_continuation_reminder,
     TRUNCATION_RETRY_NOTE,
     _bare_tool_name,
     _check_tool_leak,
@@ -285,6 +286,8 @@ async def chat_with_ollama(
     parse_recovery_count = 0
     parse_error_reply = "Tool call could not be parsed (LiteRT). Retry or use the memory panel."
 
+    _user_request = next((m.get("content") for m in reversed(full_msgs or [])
+                         if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     for iteration in range(get("LLM_MAX_TOOL_ITERATIONS", 5)):
         if truncation_retried or final_nudge_used:
             use_tools = False
@@ -543,6 +546,9 @@ async def chat_with_ollama(
                 if is_mutation_tool(tn):
                     mutation_executed = True
 
+        if non_confirm_calls:
+            # Keep the model on the same answer after tool results.
+            append_continuation_reminder(current_msgs, _user_request)
         for call in confirm_calls:
             tn = call.get("function", {}).get("name", "")
             if tn not in allowed_names:

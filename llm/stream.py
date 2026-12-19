@@ -31,6 +31,7 @@ from .payload import (
 from .utils import (
     _TOOL_ASK_HINT,
     CONTINUATION_NOTE,
+    append_continuation_reminder,
     TRUNCATION_RETRY_NOTE,
     _bare_tool_name,
     _check_tool_leak,
@@ -262,6 +263,8 @@ async def chat_with_ollama_stream(
     mutation_executed = False
     continuation_noted = False
 
+    _user_request = next((m.get("content") for m in reversed(full_msgs or [])
+                         if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)), "")
     for iteration in range(get("LLM_MAX_TOOL_ITERATIONS", 5)):
         if abort_event is not None and abort_event.is_set():
             logger.info("Stream aborted before round %d — stopping", iteration)
@@ -717,6 +720,9 @@ async def chat_with_ollama_stream(
                     tool_msg["tool_call_id"] = call["id"]
                 current_msgs.append(tool_msg)
 
+        if non_confirm_calls:
+            # Keep the model on the same answer after tool results.
+            append_continuation_reminder(current_msgs, _user_request)
         for call in confirm_calls:
             tn = call.get("function", {}).get("name", "")
             if tn not in allowed_names:

@@ -608,3 +608,22 @@ def chip_clarify_response(origin: str, think: bool, tool_group: str | None, last
     if (origin or "").strip().lower() == "chip" and not think:
         return _chip_clarify_question(tool_group or "", last_user_msg or "")
     return None
+
+
+# Post-tool continuation reminder (2026-12-19): small models sometimes restart
+# the whole answer (or greet again) after seeing tool results. The reminder
+# echoes the user's request and forbids a restart; it is replaced in place, not
+# accumulated, and lives only in the in-turn message list.
+_CONT_MARK = "[System note: continue the SAME answer"
+
+
+def append_continuation_reminder(msgs: list, user_text: str) -> None:
+    req = (user_text or "").strip().replace("\n", " ")[:300]
+    note = (_CONT_MARK + " for the user's request below. Do not greet again, "
+            "do not restart, do not repeat the plan.\nUser's request: " + req + "]")
+    for i in range(len(msgs) - 1, -1, -1):
+        c = msgs[i].get("content") if isinstance(msgs[i], dict) else None
+        if isinstance(c, str) and c.startswith(_CONT_MARK):
+            msgs[i]["content"] = note
+            return
+    msgs.append({"role": "user", "content": note})
