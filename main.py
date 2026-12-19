@@ -977,8 +977,30 @@ async def service_worker():
 
 
 @app.get("/health")
-async def health_check():
-    return await collect_health()
+async def health_check(request: Request):
+    """Liveness probe. Minimal by default; detail only for trusted callers.
+
+    The endpoint is exempt from auth so probes/monitoring work, but the
+    model name and startup error are deployment detail: they are returned
+    only to an authenticated caller or when HEALTH_DEBUG is enabled.
+    """
+    payload = await collect_health()
+    if await _health_details_allowed(request):
+        return payload
+    return {"status": payload["status"]}
+
+
+async def _health_details_allowed(request: Request) -> bool:
+    from config import get as _get
+
+    if _get("HEALTH_DEBUG", False):
+        return True
+    from db import SESSION_COOKIE_NAME, resolve_session, resolve_user_by_key
+
+    if await resolve_user_by_key(request.headers.get("x-api-key", "")) is not None:
+        return True
+    raw = request.cookies.get(SESSION_COOKIE_NAME, "")
+    return bool(raw) and await resolve_session(raw) is not None
 
 
 async def _check_db() -> str:
