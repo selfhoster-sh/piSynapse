@@ -4,6 +4,32 @@ All notable changes to piSynapse will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/). This project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-19
+
+### Added
+- **Local-first stores.** Notes, tasks and calendar events now live in piSynapse's own database (owner-scoped) behind the same tool interface, with a REST API for the UI (`/stores/notes`, `/stores/tasks`, `/stores/events`, range windows for the month view). Nextcloud becomes an optional remote instead of a requirement.
+- **Per-user connected accounts.** Everyone can connect their own mail (Gmail/Proton) and Nextcloud account from Settings; secrets go to the encrypted per-user credential store and are never returned.
+- **Context-usage gauge.** Ring chip with the exact prompt usage of the last turn, a detail popover (used/free/reply reserve/model context + on-demand rolling summary), a heads-up banner at 70/75%, a summary divider in the transcript, a sidebar summary badge and `GET /chat/sessions/{id}/summary`.
+- **Thinking control.** The 5-level effort picker (minimal..xhigh) is back with an explicit off switch; per-level thinking budgets verified on litert-lm 0.20.1.
+- **Richer sidebar.** Month calendar with event dots and manual event creation, notes/tasks/calendar views with inline editing, task sections (in progress / completed), labelled feature rows and a collapsed icon rail on desktop.
+- **Compose sheet.** The `+` button opens a sheet on phones and an anchored popover on desktop (Photos, camera where capture really works, Thinking).
+- **Shorter onboarding (web).** Four steps: account (sign-in/register tabs with inline validation and the server address to copy), key ceremony, optional connections (city/mail/Nextcloud), tour.
+- **Settings v3.** Five pages instead of seven, rare server keys folded behind one "Advanced settings" expander, a phone drill-down list and a thin themed scrollbar.
+- **Chat polish.** Jump-to-latest button, day dividers, minimal view by default, unboxed assistant replies (only user messages keep a bubble), swipe-down to dismiss the phone sheet.
+- **Liquid Glass L1 + L2.** Specular frost for glass mode plus real SVG displacement refraction on the composer (Chromium/Android WebView; other engines keep the frost).
+- **Accurate piServe usage.** Prompt-token counting includes tool-call arguments and tool_response blocks (a 1040-char tool result now counts ~698 tokens instead of 4).
+
+### Changed
+- One true-black dark scheme: light mode removed and the AMOLED/dark split merged (legacy stored preferences migrate automatically).
+- Every user points at their own services; there is no global Nextcloud in the settings UI.
+- After tool results the model is reminded to continue the same answer (prompt rule + in-turn note) instead of restarting.
+
+### Fixed
+- Glass think control looked permanently pressed (stacked backdrop filters), row menus closed and reopened instead of toggling, the mobile sheet footer sat under the browser bar, the calendar range query rejected UTC `Z` bounds, the event dot hid under today's circle, store action icons were off-center, and other field reports.
+
+### Removed
+- Light theme, the sidebar compact toggle, the minimal-view toggle, per-message timestamps and the old paperclip attach button (superseded by the `+` sheet).
+
 ## [2.1.0] - 2026-11-16
 
 ### Added

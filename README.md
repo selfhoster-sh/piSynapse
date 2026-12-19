@@ -58,16 +58,18 @@ The name is aspirational, not a sharing channel. "Collective learning" mines **y
 
 - 💬 **Web UI** — Clean chat interface with session management, **hybrid titles (instant + LLM)**, **regenerate**, memory panel, think mode (opt-in), and multi-language support (EN/TR)
 - 🔍 **Search** — **Hybrid FTS5 + semantic** (keyword + meaning, cross-language, offline fallback) over all sessions with highlighted snippets
-- 📅 **Calendar** — Nextcloud CalDAV integration for schedule management
-- 📧 **Email** — Gmail and ProtonMail (via ProtonBridge) read/send/search
-- 📝 **Notes** — Nextcloud Notes create/read/update/delete/search with offline cache
-- ✅ **Tasks** — Nextcloud Tasks via CalDAV VTODO — create/list/complete/delete/search
+- 📅 **Calendar** — local month view with event dots, manual events and inline editing (Nextcloud CalDAV stays as an optional sync remote)
+- 📧 **Email** — Gmail and ProtonMail (via ProtonBridge) read/send/search; per-user accounts
+- 📝 **Notes** — create/read/update/delete/search, stored locally per user with an optional Nextcloud remote
+- ✅ **Tasks** — create/list/complete/delete/search with in-progress/completed sections, stored locally per user
 - 🌤️ **Weather** — Real-time forecasts via Open-Meteo (no tracking)
 - 🧠 **Long-Term Memory** — Semantic search and deduplication using local embeddings
 - 🎤 **Voice Input** — Whisper (fast/accurate), Gemma4 native audio, or browser Web Speech transcription
 - 🔊 **Voice Output** — Piper TTS (local/offline) or browser Web Speech API
 - 🖼️ **Image Upload** — Drag-and-drop, paste, or attach images to send to the model
-- 🎨 **Themes** — 6 accent colors on a dark UI
+- 🎨 **Themes** — 6 accent colors on one true-black scheme, Liquid Glass mode (real refraction on Chromium)
+- 📊 **Context gauge** — exact context usage per reply, threshold banner, rolling-summary visibility
+- 🧩 **First-class settings** — per-user connected accounts, a phone drill-down layout, search and advanced-folded server keys
 - 🔐 **Accounts & Auth** — Password login with browser sessions (HttpOnly cookies), per-device API keys, multi-user accounts with an admin panel, approval-gated onboarding, rate limiting
 - 📱 **PWA** — Installable on mobile and desktop with offline caching
 - 🤖 **Local LLM** — LiteRT or Ollama backend with intent classification and tool calling
@@ -86,8 +88,7 @@ The name is aspirational, not a sharing channel. "Collective learning" mines **y
 | **Search** | Hybrid FTS5 (BM25) + semantic (FastEmbed, cosine) |
 | **Embeddings** | FastEmbed (local ONNX) |
 | **Email** | Gmail IMAP/SMTP, ProtonMail via ProtonBridge |
-| **Calendar/Tasks** | Nextcloud CalDAV (python-caldav) |
-| **Notes** | Nextcloud REST API |
+| **Calendar/Tasks/Notes** | Local SQLite stores (per user); Nextcloud clients kept for optional CalDAV/WebDAV sync |
 | **TTS** | Piper (local), Web Speech API (browser) |
 | **STT** | Whisper, Gemma4 native audio |
 | **Weather** | Open-Meteo API |
@@ -359,9 +360,12 @@ curl http://localhost:8765/health
 
 ## Screenshots
 
-![Mobile UI](static/piSynapseui-mobile.jpeg)
 ![Desktop UI](static/piSynapseui-1.png)
 ![Desktop Chat](static/piSynapseui-2.png)
+![Session list with the pin and options menu](static/piSynapseui-sidebar.png)
+![Context gauge](static/piSynapseui-gauge.png)
+![Compose menu](static/piSynapseui-compose.png)
+![Mobile](static/piSynapseui-mobile.png)
 
 ---
 
