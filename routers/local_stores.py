@@ -197,6 +197,8 @@ async def list_events(request: Request, days_ahead: int = Query(7, ge=1, le=365)
             we = we.astimezone().replace(tzinfo=None)
         if we <= ws:
             raise HTTPException(status_code=400, detail="end must be after start")
+        if we - ws > timedelta(days=366 * 5):
+            raise HTTPException(status_code=400, detail="start/end range too wide (max 5 years)")
     else:
         ws, we = now, now + timedelta(days=days_ahead)
     return await list_local_events(current_user(request), ws, we)

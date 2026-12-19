@@ -18,6 +18,23 @@ from utils import clean_body_text, decode_email_header, retry, sanitize_imap_que
 
 logger = logging.getLogger("piSynapse")
 
+_MAILBOX_MAX_LEN = 200
+
+
+def _safe_mailbox(name: Any) -> str:
+    r"""Validate a mailbox/folder name before it reaches imaplib.
+
+    ``imaplib`` builds the raw command line from its arguments without
+    quoting or rejecting CR/LF, so a model- or user-supplied folder name like
+    ``INBOX\\r\\nDELETE 1`` would inject an extra IMAP command into the
+    authenticated session. Reject control characters (and cap the length)
+    instead of trying to escape them.
+    """
+    mailbox = str(name if name is not None else "INBOX") or "INBOX"
+    if len(mailbox) > _MAILBOX_MAX_LEN or any(ord(c) < 32 or ord(c) == 127 for c in mailbox):
+        raise ValueError("invalid mailbox name")
+    return mailbox
+
 
 class MailClient(ABC):
     """Abstract base for all mail providers."""
@@ -135,7 +152,7 @@ class MailClient(ABC):
     # -- Async wrappers for FastAPI compatibility --
 
     async def get_messages(self, account_id: int, mailbox_id: Any, limit: int = 10) -> list[dict]:
-        return await asyncio.to_thread(self._list_emails, limit, mailbox_id or "INBOX")
+        return await asyncio.to_thread(self._list_emails, limit, _safe_mailbox(mailbox_id))
 
     async def get_message(self, account_id: int, mailbox_id: Any, message_id) -> dict | None:
         return await asyncio.to_thread(self._read_email, str(message_id))
@@ -144,7 +161,7 @@ class MailClient(ABC):
         return await asyncio.to_thread(self._send_email, to, subject, body, cc, bcc)
 
     async def search_messages(self, account_id: int, query: str, limit: int = 10, mailbox_id: Any = None) -> list[dict]:
-        return await asyncio.to_thread(self._search_emails, query, limit, mailbox_id or "INBOX")
+        return await asyncio.to_thread(self._search_emails, query, limit, _safe_mailbox(mailbox_id))
 
 
 # -- Gmail Implementation --

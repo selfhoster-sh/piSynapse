@@ -277,7 +277,9 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
 
     # Per-session rate limit (20 req/min per session)
     from main import _session_limiter
-    allowed, _ = _session_limiter.allow(req.session_id)
+    # Bucket key includes the caller: a session id is not a capability, so a
+    # foreign user must not be able to burn (or observe) another user's quota.
+    allowed, _ = _session_limiter.allow(f"{user_id}:{req.session_id}")
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
@@ -353,7 +355,9 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
 
     # Per-session rate limit (20 req/min per session)
     from main import _session_limiter
-    allowed, _ = _session_limiter.allow(req.session_id)
+    # Bucket key includes the caller: a session id is not a capability, so a
+    # foreign user must not be able to burn (or observe) another user's quota.
+    allowed, _ = _session_limiter.allow(f"{user_id}:{req.session_id}")
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
@@ -899,7 +903,9 @@ async def clear_chat_history(session_id: str = Query(...), request: Request = No
 
 class ImportHistoryRequest(BaseModel):
     session_id: str
-    messages: list[dict]
+    # Bounded: one request must not be able to insert an unbounded number of
+    # rows (the 4 MB body cap alone still allows thousands of tiny messages).
+    messages: list[dict] = Field(max_length=2000)
     client_key: str
 
 
@@ -1052,7 +1058,9 @@ class SyncCommand(BaseModel):
 
 
 class SyncRequest(BaseModel):
-    commands: list[SyncCommand]
+    # Each command runs a real tool (network/disk/LLM): one request must not
+    # fan out into an unbounded batch.
+    commands: list[SyncCommand] = Field(max_length=50)
 
 
 class SyncItem(BaseModel):
@@ -1068,7 +1076,7 @@ class SyncItem(BaseModel):
 
 class SyncItemsRequest(BaseModel):
     user_id: str = "default"
-    items: list[SyncItem]
+    items: list[SyncItem] = Field(max_length=1000)
 
 
 @router.post("/sync", tags=["sync"])
