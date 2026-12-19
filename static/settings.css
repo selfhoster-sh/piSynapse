@@ -55,10 +55,14 @@
   background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant);cursor:pointer}
 .ps-set-close:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}
 .ps-set-close svg{width:18px;height:18px}
-.ps-banner-msg{margin:0 20px 6px;padding:9px 12px;border-radius:var(--md-shape-md);
-  background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface-variant);
-  font-size:var(--md-typescale-label-m-size);line-height:1.4}
-.ps-banner-msg:empty{display:none}
+/* Load-error banner: message + retry on one line, never overlapping. */
+#ps-banner{display:flex;align-items:center;gap:10px;margin:0 20px 8px;padding:8px 8px 8px 12px;
+  border-radius:var(--md-shape-md);
+  background:color-mix(in srgb, var(--md-sys-color-error) 12%, var(--md-sys-color-surface-container-highest));
+  color:var(--md-sys-color-on-surface);font-size:var(--md-typescale-label-m-size);line-height:1.4}
+#ps-banner[hidden]{display:none}
+#ps-banner .ps-banner-msg{flex:1;min-width:0;margin:0;padding:0;background:none}
+#ps-banner .ps-btn{flex-shrink:0}
 
 .ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 20px 20px;scrollbar-width:thin}
 .ps-scroll::-webkit-scrollbar{width:8px}
@@ -189,7 +193,7 @@
 /* ── Narrow screens: full-screen sheet with a horizontal page strip ─────── */
 @media (max-width:680px){
   #settings-modal{padding:0;align-items:stretch;justify-content:stretch}
-  .ps-set-box{width:100%;height:100%;max-height:none;border-radius:0;flex-direction:column}
+  .ps-set-box{width:100%;height:100dvh;max-height:100dvh;border-radius:0;flex-direction:column}
   .ps-rail{width:100%;padding:8px 10px 0;border-right:none;flex-direction:column}
   .ps-rail-head{padding:6px 8px 8px}
   .ps-nav{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:8px;scrollbar-width:none}
@@ -200,6 +204,8 @@
   .ps-head{padding:10px 14px 8px;flex-wrap:wrap}
   .ps-banner-msg{margin:0 14px 6px}
   .ps-scroll{padding:2px 14px 16px}
+  .ps-page-title{display:none} /* the page chip already names it */
+  #ps-banner{margin:0 14px 8px}
   .ps-foot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
 }
 
