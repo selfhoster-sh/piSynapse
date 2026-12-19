@@ -277,7 +277,9 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
 
     # Per-session rate limit (20 req/min per session)
     from main import _session_limiter
-    allowed, _ = _session_limiter.allow(req.session_id)
+    # Bucket key includes the caller: a session id is not a capability, so a
+    # foreign user must not be able to burn (or observe) another user's quota.
+    allowed, _ = _session_limiter.allow(f"{user_id}:{req.session_id}")
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 
@@ -353,7 +355,9 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
 
     # Per-session rate limit (20 req/min per session)
     from main import _session_limiter
-    allowed, _ = _session_limiter.allow(req.session_id)
+    # Bucket key includes the caller: a session id is not a capability, so a
+    # foreign user must not be able to burn (or observe) another user's quota.
+    allowed, _ = _session_limiter.allow(f"{user_id}:{req.session_id}")
     if not allowed:
         raise HTTPException(status_code=429, detail="Session rate limit exceeded. Try again later.")
 

@@ -80,6 +80,27 @@ def test_first_admin_flag_is_one_shot():
     assert later["is_admin"] is False
 
 
+# ── per-user session rate-limit bucket ─────────────────────────────────────
+
+
+def test_session_rate_limit_bucket_is_per_user(monkeypatch):
+    import sys
+    import types
+
+    from tests.test_chat_endpoint import _call, _install_fakes, _req
+
+    _install_fakes(monkeypatch)
+    seen = []
+    fake_main = sys.modules["main"]
+    fake_main._session_limiter = types.SimpleNamespace(
+        allow=lambda key: (seen.append(key) or (True, None))
+    )
+    _call(_req())
+    # The bucket key carries the authenticated user, not the bare session id
+    # (a foreign session id must not be able to burn another user's quota).
+    assert seen == ["tester:s1"]
+
+
 # ── IMAP mailbox injection ─────────────────────────────────────────────────
 
 
