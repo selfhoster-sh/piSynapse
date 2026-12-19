@@ -365,6 +365,59 @@ async def init_db():
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id, start_time)")
 
+    # Two-way CalDAV sync (docs/calendar-sync-design.md): one row per remote
+    # account the owner connected, one row per local item tracked against it,
+    # and every conflict that was auto-resolved so no version is ever lost.
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS sync_accounts (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id      TEXT NOT NULL DEFAULT 'default',
+            kind         TEXT NOT NULL DEFAULT 'caldav',
+            url          TEXT NOT NULL,
+            username     TEXT NOT NULL DEFAULT '',
+            enabled      INTEGER NOT NULL DEFAULT 1,
+            last_sync_at DATETIME,
+            last_error   TEXT,
+            created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, url, username)
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_sync_accounts_user ON sync_accounts(user_id)")
+
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS sync_state (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id        TEXT NOT NULL DEFAULT 'default',
+            account_id     INTEGER NOT NULL,
+            entity         TEXT NOT NULL,
+            local_uid      TEXT NOT NULL,
+            remote_href    TEXT NOT NULL DEFAULT '',
+            remote_etag    TEXT NOT NULL DEFAULT '',
+            local_dirty    INTEGER NOT NULL DEFAULT 0,
+            deleted        INTEGER NOT NULL DEFAULT 0,
+            last_synced_at DATETIME,
+            UNIQUE(account_id, entity, local_uid)
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_sync_state_account ON sync_state(account_id, entity)")
+
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS sync_conflicts (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     TEXT NOT NULL DEFAULT 'default',
+            account_id  INTEGER NOT NULL,
+            entity      TEXT NOT NULL,
+            local_uid   TEXT NOT NULL,
+            remote_href TEXT NOT NULL DEFAULT '',
+            local_ics   TEXT NOT NULL DEFAULT '',
+            remote_ics  TEXT NOT NULL DEFAULT '',
+            resolved    TEXT NOT NULL DEFAULT '',
+            created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_sync_conflicts_user ON sync_conflicts(user_id, account_id)")
+
     await db.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id         TEXT PRIMARY KEY,
@@ -4144,6 +4197,8 @@ async def update_local_task(uid_prefix: str, user_id: str, summary: str | None =
         sets.append("updated_at = CURRENT_TIMESTAMP")
         vals += [uid, user_id]
         cur = await db.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
+        if cur.rowcount > 0:
+            await _mark_sync_dirty(db, user_id, "task", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4160,6 +4215,8 @@ async def complete_local_task(uid_prefix: str, user_id: str) -> bool:
             "WHERE uid = ? AND user_id = ?",
             (row[0], user_id),
         )
+        if cur.rowcount > 0:
+            await _mark_sync_dirty(db, user_id, "task", row[0])
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4172,6 +4229,8 @@ async def delete_local_task(uid_prefix: str, user_id: str) -> bool:
         if not row:
             return False
         cur = await db.execute("DELETE FROM tasks WHERE uid = ? AND user_id = ?", (row[0], user_id))
+        if cur.rowcount > 0:
+            await _mark_sync_dirty(db, user_id, "task", row[0], deleted=True)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4356,6 +4415,8 @@ async def update_local_event(uid_prefix: str, user_id: str, summary: str | None 
         sets.append("updated_at = CURRENT_TIMESTAMP")
         vals += [uid, user_id]
         cur = await db.execute(f"UPDATE events SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
+        if cur.rowcount > 0:
+            await _mark_sync_dirty(db, user_id, "event", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4368,6 +4429,8 @@ async def delete_local_event(uid_prefix: str, user_id: str) -> bool:
         if not row:
             return False
         cur = await db.execute("DELETE FROM events WHERE uid = ? AND user_id = ?", (row[0], user_id))
+        if cur.rowcount > 0:
+            await _mark_sync_dirty(db, user_id, "event", row[0], deleted=True)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4384,3 +4447,385 @@ async def search_local_events(user_id: str, query: str, limit: int = 10) -> list
         (user_id, f"%{q}%", f"%{q}%", int(limit)),
     ) as cur:
         return [_event_row(r) for r in await cur.fetchall()]
+
+
+# ── CalDAV sync state ───────────────────────────────────────────────────────
+# Backing store for the two-way sync engine (docs/calendar-sync-design.md).
+# Every accessor is owner-scoped; the engine never runs SQL itself.
+
+_SYNC_ACCOUNT_COLS = ("id, user_id, kind, url, username, enabled, last_sync_at, "
+                      "last_error, created_at, updated_at")
+_UNSET = object()
+
+
+def _sync_account_row(r) -> dict:
+    return {"id": r[0], "user_id": r[1], "kind": r[2], "url": r[3],
+            "username": r[4], "enabled": bool(r[5]), "last_sync_at": r[6],
+            "last_error": r[7], "created_at": r[8], "updated_at": r[9]}
+
+
+async def ensure_sync_account(user_id: str, url: str, username: str,
+                              kind: str = "caldav") -> dict | None:
+    """Create or fetch the (user, url, username) sync account row."""
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "INSERT INTO sync_accounts (user_id, kind, url, username) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id, url, username) DO UPDATE SET kind = excluded.kind, "
+            "updated_at = CURRENT_TIMESTAMP",
+            (user_id, kind or "caldav", (url or "").strip(), (username or "").strip()),
+        )
+        await _commit_with_retry(db)
+        async with db.execute(
+            f"SELECT {_SYNC_ACCOUNT_COLS} FROM sync_accounts WHERE user_id = ? AND url = ? AND username = ?",
+            (user_id, (url or "").strip(), (username or "").strip()),
+        ) as cur:
+            row = await cur.fetchone()
+    return _sync_account_row(row) if row else None
+
+
+async def list_sync_accounts(user_id: str, enabled_only: bool = False) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    sql = f"SELECT {_SYNC_ACCOUNT_COLS} FROM sync_accounts WHERE user_id = ?"
+    if enabled_only:
+        sql += " AND enabled = 1"
+    async with db.execute(sql + " ORDER BY id ASC", (user_id,)) as cur:
+        return [_sync_account_row(r) for r in await cur.fetchall()]
+
+
+async def list_sync_user_ids() -> list[str]:
+    """Owners that have at least one enabled sync account (loop fan-out)."""
+    db = await get_db()
+    async with db.execute(
+        "SELECT DISTINCT user_id FROM sync_accounts WHERE enabled = 1 ORDER BY user_id"
+    ) as cur:
+        return [r[0] for r in await cur.fetchall()]
+
+
+async def get_sync_account(account_id: int, user_id: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_SYNC_ACCOUNT_COLS} FROM sync_accounts WHERE id = ? AND user_id = ?",
+        (int(account_id), user_id),
+    ) as cur:
+        row = await cur.fetchone()
+    return _sync_account_row(row) if row else None
+
+
+async def delete_sync_account(account_id: int, user_id: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("DELETE FROM sync_accounts WHERE id = ? AND user_id = ?",
+                               (int(account_id), user_id))
+        await db.execute("DELETE FROM sync_state WHERE account_id = ? AND user_id = ?",
+                         (int(account_id), user_id))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def set_sync_account_status(account_id: int, user_id: str,
+                                  last_sync_at=_UNSET, last_error=_UNSET) -> bool:
+    """Record the outcome of one sync run (timestamp and/or error text)."""
+    user_id = user_id or "default"
+    sets, vals = ["updated_at = CURRENT_TIMESTAMP"], []
+    if last_sync_at is not _UNSET:
+        sets.append("last_sync_at = ?"); vals.append(last_sync_at)
+    if last_error is not _UNSET:
+        sets.append("last_error = ?"); vals.append(None if last_error is None else str(last_error)[:1000])
+    vals += [int(account_id), user_id]
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(f"UPDATE sync_accounts SET {', '.join(sets)} WHERE id = ? AND user_id = ?", vals)
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+_SYNC_STATE_COLS = ("id, user_id, account_id, entity, local_uid, remote_href, "
+                    "remote_etag, local_dirty, deleted, last_synced_at")
+
+
+def _sync_state_row(r) -> dict:
+    return {"id": r[0], "user_id": r[1], "account_id": r[2], "entity": r[3],
+            "local_uid": r[4], "remote_href": r[5], "remote_etag": r[6],
+            "local_dirty": bool(r[7]), "deleted": bool(r[8]),
+            "last_synced_at": r[9]}
+
+
+async def list_sync_state(account_id: int, user_id: str, entity: str | None = None) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    sql = f"SELECT {_SYNC_STATE_COLS} FROM sync_state WHERE account_id = ? AND user_id = ?"
+    params: list = [int(account_id), user_id]
+    if entity:
+        sql += " AND entity = ?"; params.append(entity)
+    async with db.execute(sql + " ORDER BY id ASC", params) as cur:
+        return [_sync_state_row(r) for r in await cur.fetchall()]
+
+
+async def get_sync_state(account_id: int, user_id: str, entity: str, local_uid: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_SYNC_STATE_COLS} FROM sync_state "
+        "WHERE account_id = ? AND user_id = ? AND entity = ? AND local_uid = ?",
+        (int(account_id), user_id, entity, local_uid),
+    ) as cur:
+        row = await cur.fetchone()
+    return _sync_state_row(row) if row else None
+
+
+async def upsert_sync_state(account_id: int, user_id: str, entity: str, local_uid: str,
+                            remote_href: str | None = None, remote_etag: str | None = None,
+                            local_dirty: bool | None = None, deleted: bool | None = None,
+                            touch: bool = False) -> None:
+    """Insert/update one tracked item; only the given fields change."""
+    user_id = user_id or "default"
+    fields: dict = {}
+    if remote_href is not None:
+        fields["remote_href"] = remote_href
+    if remote_etag is not None:
+        fields["remote_etag"] = remote_etag
+    if local_dirty is not None:
+        fields["local_dirty"] = 1 if local_dirty else 0
+    if deleted is not None:
+        fields["deleted"] = 1 if deleted else 0
+    if touch:
+        fields["last_synced_at"] = "CURRENT_TIMESTAMP"
+    db = await get_db()
+    async with _write_lock():
+        if fields:
+            cols = list(fields)
+            updates = []
+            vals = []
+            for col in cols:
+                if col == "last_synced_at":
+                    updates.append(f"{col} = CURRENT_TIMESTAMP")
+                else:
+                    updates.append(f"{col} = ?"); vals.append(fields[col])
+            vals += [int(account_id), user_id, entity, local_uid]
+            cur = await db.execute(
+                f"UPDATE sync_state SET {', '.join(updates)} "
+                "WHERE account_id = ? AND user_id = ? AND entity = ? AND local_uid = ?",
+                vals,
+            )
+        else:
+            cur = None
+        if cur is None or cur.rowcount == 0:
+            await db.execute(
+                "INSERT INTO sync_state (user_id, account_id, entity, local_uid, remote_href, "
+                "remote_etag, local_dirty, deleted, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, "
+                "CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END) "
+                "ON CONFLICT(account_id, entity, local_uid) DO NOTHING",
+                (user_id, int(account_id), entity, local_uid,
+                 fields.get("remote_href", ""), fields.get("remote_etag", ""),
+                 fields.get("local_dirty", 0), fields.get("deleted", 0),
+                 1 if touch else 0),
+            )
+        await _commit_with_retry(db)
+
+
+async def delete_sync_state(account_id: int, user_id: str, entity: str, local_uid: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(
+            "DELETE FROM sync_state WHERE account_id = ? AND user_id = ? AND entity = ? AND local_uid = ?",
+            (int(account_id), user_id, entity, local_uid),
+        )
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def _mark_sync_dirty(db, user_id: str, entity: str, local_uid: str,
+                           deleted: bool = False) -> None:
+    """Flag every tracked copy of an item as locally changed (inside a write lock)."""
+    if deleted:
+        await db.execute(
+            "UPDATE sync_state SET local_dirty = 1, deleted = 1 "
+            "WHERE user_id = ? AND entity = ? AND local_uid = ?",
+            (user_id or "default", entity, local_uid),
+        )
+    else:
+        await db.execute(
+            "UPDATE sync_state SET local_dirty = 1 "
+            "WHERE user_id = ? AND entity = ? AND local_uid = ?",
+            (user_id or "default", entity, local_uid),
+        )
+
+
+async def add_sync_conflict(user_id: str, account_id: int, entity: str, local_uid: str,
+                            remote_href: str, local_ics: str, remote_ics: str,
+                            resolved: str) -> int:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(
+            "INSERT INTO sync_conflicts (user_id, account_id, entity, local_uid, remote_href, "
+            "local_ics, remote_ics, resolved) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, int(account_id), entity, local_uid, remote_href or "",
+             local_ics or "", remote_ics or "", resolved or ""),
+        )
+        await _commit_with_retry(db)
+        return int(cur.lastrowid)
+
+
+_SYNC_CONFLICT_COLS = ("id, user_id, account_id, entity, local_uid, remote_href, "
+                      "local_ics, remote_ics, resolved, created_at")
+
+
+def _sync_conflict_row(r) -> dict:
+    return {"id": r[0], "user_id": r[1], "account_id": r[2], "entity": r[3],
+            "local_uid": r[4], "remote_href": r[5], "local_ics": r[6],
+            "remote_ics": r[7], "resolved": r[8], "created_at": r[9]}
+
+
+async def list_sync_conflicts(user_id: str, account_id: int | None = None,
+                              unresolved_only: bool = False) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    sql = f"SELECT {_SYNC_CONFLICT_COLS} FROM sync_conflicts WHERE user_id = ?"
+    params: list = [user_id]
+    if account_id is not None:
+        sql += " AND account_id = ?"; params.append(int(account_id))
+    if unresolved_only:
+        sql += " AND resolved = ''"
+    async with db.execute(sql + " ORDER BY id DESC", params) as cur:
+        return [_sync_conflict_row(r) for r in await cur.fetchall()]
+
+
+async def count_sync_conflicts(user_id: str, account_id: int | None = None) -> int:
+    user_id = user_id or "default"
+    db = await get_db()
+    sql = "SELECT COUNT(*) FROM sync_conflicts WHERE user_id = ?"
+    params: list = [user_id]
+    if account_id is not None:
+        sql += " AND account_id = ?"; params.append(int(account_id))
+    async with db.execute(sql, params) as cur:
+        row = await cur.fetchone()
+    return int(row[0]) if row else 0
+
+
+async def resolve_sync_conflict(conflict_id: int, user_id: str, resolved: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute(
+            "UPDATE sync_conflicts SET resolved = ? WHERE id = ? AND user_id = ?",
+            (resolved or "", int(conflict_id), user_id),
+        )
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+# Sync-only local reads/writes: they deliberately bypass the dirty-marking
+# convention above, because a pulled remote item must not look like a local
+# edit (that would echo back as a push).
+
+async def get_sync_local_event(user_id: str, uid: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_EVENT_COLS} FROM events WHERE user_id = ? AND uid = ?",
+        (user_id, uid or ""),
+    ) as cur:
+        row = await cur.fetchone()
+    return _event_row(row) if row else None
+
+
+async def get_sync_local_task(user_id: str, uid: str) -> dict | None:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_TASK_COLS} FROM tasks WHERE user_id = ? AND uid = ?",
+        (user_id, uid or ""),
+    ) as cur:
+        row = await cur.fetchone()
+    return _task_row(row) if row else None
+
+
+async def list_sync_local_events(user_id: str) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_EVENT_COLS} FROM events WHERE user_id = ? ORDER BY id ASC", (user_id,)
+    ) as cur:
+        return [_event_row(r) for r in await cur.fetchall()]
+
+
+async def list_sync_local_tasks(user_id: str) -> list[dict]:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with db.execute(
+        f"SELECT {_TASK_COLS} FROM tasks WHERE user_id = ? ORDER BY id ASC", (user_id,)
+    ) as cur:
+        return [_task_row(r) for r in await cur.fetchall()]
+
+
+async def sync_upsert_event(user_id: str, data: dict) -> str:
+    """Insert/overwrite one event by uid from a pulled remote item."""
+    user_id = user_id or "default"
+    uid = str(data.get("uid") or "").strip()
+    if not uid:
+        return ""
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "INSERT INTO events (uid, user_id, summary, start_time, end_time, all_day, "
+            "location, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
+            "start_time = excluded.start_time, end_time = excluded.end_time, "
+            "all_day = excluded.all_day, location = excluded.location, "
+            "description = excluded.description, rrule = excluded.rrule, "
+            "updated_at = CURRENT_TIMESTAMP",
+            (uid, user_id, (data.get("summary") or "")[:200], data.get("start_time") or "",
+             data.get("end_time") or "", 1 if data.get("all_day") else 0,
+             data.get("location") or "", data.get("description") or "",
+             data.get("rrule") or ""),
+        )
+        await _commit_with_retry(db)
+    return uid
+
+
+async def sync_upsert_task(user_id: str, data: dict) -> str:
+    """Insert/overwrite one task by uid from a pulled remote item."""
+    user_id = user_id or "default"
+    uid = str(data.get("uid") or "").strip()
+    if not uid:
+        return ""
+    completed = 1 if data.get("completed") else 0
+    db = await get_db()
+    async with _write_lock():
+        await db.execute(
+            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes, completed, completed_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END) "
+            "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
+            "due = excluded.due, priority = excluded.priority, notes = excluded.notes, "
+            "completed = excluded.completed, completed_at = excluded.completed_at, "
+            "updated_at = CURRENT_TIMESTAMP",
+            (uid, user_id, (data.get("summary") or "")[:200], data.get("due") or "",
+             int(data.get("priority") or 0), data.get("notes") or "", completed, completed),
+        )
+        await _commit_with_retry(db)
+    return uid
+
+
+async def sync_delete_event(user_id: str, uid: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("DELETE FROM events WHERE user_id = ? AND uid = ?", (user_id, uid or ""))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
+
+
+async def sync_delete_task(user_id: str, uid: str) -> bool:
+    user_id = user_id or "default"
+    db = await get_db()
+    async with _write_lock():
+        cur = await db.execute("DELETE FROM tasks WHERE user_id = ? AND uid = ?", (user_id, uid or ""))
+        await _commit_with_retry(db)
+        return cur.rowcount > 0
