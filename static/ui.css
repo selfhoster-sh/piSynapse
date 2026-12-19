@@ -230,6 +230,12 @@ button,input,select,textarea{font-family:inherit}
 @media (hover:hover){.sb-feature-btn:hover{background:var(--md-state-hover-color);color:var(--md-sys-color-on-surface)}}
 .sb-feature-btn.active{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
 .sb-feature-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* One icon size for navigation: 20px in the rail AND in the sidebar rows
+   (Material 3 navigation drawers use 24dp; web sidebars commonly 20px -
+   20 keeps both surfaces visually equal without crowding the labels). */
+.sb-feature-btn svg{width:20px;height:20px}
+.rail-btn svg{width:20px;height:20px}
+.sb-label .icon-btn svg{width:16px;height:16px}
 .sb-label{padding:12px 12px 6px;font-size:var(--md-typescale-label-s-size);font-weight:var(--md-typescale-weight-medium);
   letter-spacing:.08em;text-transform:uppercase;color:var(--md-sys-color-on-surface-variant);
   display:flex;align-items:center;justify-content:space-between;gap:6px}

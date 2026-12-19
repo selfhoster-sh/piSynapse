@@ -772,6 +772,10 @@ function applyLang(l){
   const newBtnLabel = document.getElementById('btn-new-text');
   if(newBtnLabel) newBtnLabel.textContent = t('newChat');
   document.getElementById('lbl-chats').textContent = t('chats');
+  Object.keys(STORE_META).forEach(k => {
+    const el = document.getElementById('lbl-sb-' + k);
+    if(el) el.textContent = t(STORE_META[k].label);
+  });
   document.getElementById('lbl-mem').textContent = t('mem');
   const stBtn = document.getElementById('settings-btn');
   if(stBtn) stBtn.title = t('settings');
@@ -779,10 +783,7 @@ function applyLang(l){
   if(storeView){
     const storeLabel = document.getElementById('sb-store-label');
     if(storeLabel) storeLabel.textContent = t(STORE_META[storeView].label);
-  Object.keys(STORE_META).forEach(k => {
-    const el = document.getElementById('lbl-sb-' + k);
-    if(el) el.textContent = t(STORE_META[k].label);
-  });
+
     loadStoreView();
   }
   document.getElementById('msg-input').placeholder = t('ph');
