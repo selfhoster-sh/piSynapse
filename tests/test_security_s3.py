@@ -65,3 +65,35 @@ def test_web_shell_never_persists_api_key():
 def test_web_shell_purges_legacy_stored_key_at_boot():
     src = (STATIC / "ui.js").read_text(encoding="utf-8")
     assert "if(!_NATIVE){ try{ localStorage.removeItem('ps_api_key'); }catch(e){} }" in src
+
+
+# ── O2: raw user messages in INFO logs ──────────────────────────────────────
+
+
+def test_log_preview_is_bounded():
+    from utils import LOG_PREVIEW_CHARS, log_preview
+
+    out = log_preview("a" * 60 + "TAIL-MARKER", limit=LOG_PREVIEW_CHARS)
+    assert "TAIL-MARKER" not in out
+    assert len(out) <= LOG_PREVIEW_CHARS + 3  # repr quotes + ellipsis
+
+
+def test_intent_info_log_never_carries_the_full_message(monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    import llm.intent as intentmod
+
+    long_msg = "kisa bas " + "GIZLI" * 40
+
+    async def noop(*a, **k):
+        return None
+
+    monkeypatch.setattr(intentmod, "_audit_intent", noop)
+    monkeypatch.setattr(intentmod, "_hit_groups", lambda m: {"notes", "tasks"})
+    with caplog.at_level(logging.INFO, logger="piSynapse"):
+        asyncio.run(intentmod._classify_intent(long_msg))
+    text = caplog.text
+    # Routing signal kept, message body dropped beyond the bounded preview.
+    assert "Multi-domain keyword hits" in text
+    assert "GIZLI" * 10 not in text

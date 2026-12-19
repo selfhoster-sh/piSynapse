@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from config import LITERT_BASE_URL, OLLAMA_BASE_URL, get
+from utils import log_preview
 
 from .utils import _get_client
 
@@ -587,10 +588,10 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
                 # domain needs the combined toolset, not calendar alone.
                 await _audit_intent(message, ",".join(sorted({reminder} | others)), None, None,
                                     "reminder_multi")
-                logger.info(f"Reminder {reminder} + other domains {sorted(others)} — combined (message={message!r})")
+                logger.info(f"Reminder {reminder} + other domains {sorted(others)} — combined (message={log_preview(message)})")
                 return "action", None
             await _audit_intent(message, reminder, None, None, "reminder_rule")
-            logger.info(f"Intent=action group={reminder} via reminder rule (message={message!r})")
+            logger.info(f"Intent=action group={reminder} via reminder rule (message={log_preview(message)})")
             return "action", reminder
     except Exception as e:
         logger.warning(f"Reminder pre-check failed (non-fatal): {e}")
@@ -608,16 +609,16 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
             ctx_groups = _hit_groups(message)
             if not ctx_groups:
                 await _audit_intent(message, None, None, None, "context_dependent_deferred")
-                logger.info(f"Context-dependent follow-up deferred (message={message!r})")
+                logger.info(f"Context-dependent follow-up deferred (message={log_preview(message)})")
                 return "question", None
             if len(ctx_groups) >= 2:
                 await _audit_intent(message, ",".join(sorted(ctx_groups)), None, None,
                                     "context_dependent_multi")
-                logger.info(f"Context-dependent follow-up with domains {sorted(ctx_groups)} — combined (message={message!r})")
+                logger.info(f"Context-dependent follow-up with domains {sorted(ctx_groups)} — combined (message={log_preview(message)})")
                 return "action", None
             group = next(iter(ctx_groups))
             await _audit_intent(message, group, None, None, "context_keyword")
-            logger.info(f"Intent=action group={group} via keyword (context-dependent, message={message!r})")
+            logger.info(f"Intent=action group={group} via keyword (context-dependent, message={log_preview(message)})")
             return "action", group
     except Exception as e:
         logger.warning(f"Context-dependent pre-check failed (non-fatal): {e}")
@@ -628,7 +629,7 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
     try:
         hit_groups = _hit_groups(message)
         if len(hit_groups) >= 2:
-            logger.info(f"Multi-domain keyword hits {sorted(hit_groups)} — combined tools (message={message!r})")
+            logger.info(f"Multi-domain keyword hits {sorted(hit_groups)} — combined tools (message={log_preview(message)})")
             await _audit_intent(message[:500], ",".join(sorted(hit_groups)), None, None,
                                 "multi_domain_combined")
             return "action", None
@@ -666,15 +667,15 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
                         if kw_group and kw_group != best_group:
                             logger.info(
                                 f"Embedding chose {best_group} but keyword says {kw_group} "
-                                f"(sim={best_sim:.2f}, margin={margin:.2f}) -> keyword wins (message={message!r})"
+                                f"(sim={best_sim:.2f}, margin={margin:.2f}) -> keyword wins (message={log_preview(message)})"
                             )
                             await _audit_intent(message, kw_group, best_sim, margin, "thin_margin")
                             return "action", kw_group
                     if margin < 0.10:
                         await _audit_intent(message, best_group, best_sim, margin, "thin_margin")
-                    logger.info(f"Intent=action group={best_group} via embedding (sim={best_sim:.2f}, margin={margin:.2f}, message={message!r})")
+                    logger.info(f"Intent=action group={best_group} via embedding (sim={best_sim:.2f}, margin={margin:.2f}, message={log_preview(message)})")
                     return "action", best_group
-                logger.info(f"Intent=question via embedding (sim={best_sim:.2f}, margin={margin:.2f}, message={message!r})")
+                logger.info(f"Intent=question via embedding (sim={best_sim:.2f}, margin={margin:.2f}, message={log_preview(message)})")
                 return "question", None
             logger.info(f"Embedding uncertain (sim={best_sim:.2f}, margin={margin:.2f}), trying keyword heuristics")
     except Exception as e:
@@ -683,7 +684,7 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
     kw_group = _keyword_group(message)
     if kw_group:
         await _audit_intent(message, kw_group, None, None, "keyword_fallback")
-        logger.info(f"Intent=action group={kw_group} via keyword (message={message!r})")
+        logger.info(f"Intent=action group={kw_group} via keyword (message={log_preview(message)})")
         return "action", kw_group
 
     # Optional LLM fallback — improves accuracy but adds ~15s delay before streaming starts.
@@ -694,12 +695,12 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
         if answer is not None:
             valid_groups = {"weather", "email", "calendar", "tasks", "notes", "memory"}
             if answer in valid_groups:
-                logger.info(f"Intent=action group={answer} via LLM (raw={answer!r})")
+                logger.info(f"Intent=action group={answer} via LLM (raw={log_preview(answer)})")
                 return "action", answer
-            logger.info(f"Intent=question via LLM (raw={answer!r})")
+            logger.info(f"Intent=question via LLM (raw={log_preview(answer)})")
             return "question", None
 
-    logger.info(f"Intent=question via default (embedding+keywords uncertain, message={message!r})")
+    logger.info(f"Intent=question via default (embedding+keywords uncertain, message={log_preview(message)})")
     return "question", None
 
 
@@ -895,17 +896,17 @@ async def llm_resolve_with_evidence(message: str, history: list[dict]) -> tuple[
         m = _INTENT_JSON_RE.search(raw)
         if not m:
             await _audit_intent(message, None, None, None, "llm_rejected_evidence")
-            logger.info(f"LLM evidence response unparsable (raw={raw!r}) — question")
+            logger.info(f"LLM evidence response unparsable (raw={log_preview(raw)}) — question")
             return "question", None
         group, evidence = m.group(1).lower(), m.group(2)
         if group == "question":
             return "question", None
         if group in valid_groups and _verify_evidence(evidence, message, history):
             await _audit_intent(message, group, None, None, "llm_verified")
-            logger.info(f"Intent=action group={group} via LLM with verified evidence (message={message!r})")
+            logger.info(f"Intent=action group={group} via LLM with verified evidence (message={log_preview(message)})")
             return "action", group
         await _audit_intent(message, group, None, None, "llm_rejected_evidence")
-        logger.info(f"LLM verdict {group!r} discarded — evidence unverified (message={message!r})")
+        logger.info(f"LLM verdict {group!r} discarded — evidence unverified (message={log_preview(message)})")
         return "question", None
     except Exception as e:
         logger.warning(f"LLM evidence resolution failed (non-fatal): {e}")

@@ -146,3 +146,15 @@ def test_setup_failure_wrapped_as_500(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         _call(_req())
     assert exc.value.status_code == 500
+
+
+def test_resume_log_keeps_signal_but_truncates_message(monkeypatch, caplog):
+    """O2: the resume decision is logged, the raw user message is not."""
+    import logging
+
+    _install_fakes(monkeypatch, followup=True, resume="notes")
+    long_msg = "devam " + "GIZLI" * 40
+    with caplog.at_level(logging.INFO, logger="piSynapse"):
+        _call(_req(long_msg))
+    assert "Resume resolver -> notes" in caplog.text
+    assert "GIZLI" * 10 not in caplog.text

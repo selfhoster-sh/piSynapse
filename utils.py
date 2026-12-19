@@ -22,6 +22,16 @@ NC_CREDS: ContextVar[dict | None] = ContextVar("nc_creds", default=None)
 # no personal credentials would silently land on the admin's account.
 NC_SHARED_OK: ContextVar[bool] = ContextVar("nc_shared_ok", default=False)
 
+# Log lines keep the routing/decision signal but never a whole user message:
+# a bounded single-line preview is appended instead of the raw text.
+LOG_PREVIEW_CHARS = 48
+
+
+def log_preview(text: object, limit: int = LOG_PREVIEW_CHARS) -> str:
+    """Short single-line repr of user/model text, safe for INFO logs."""
+    s = " ".join(str(text or "").split())
+    return repr(s[:limit] + ("…" if len(s) > limit else ""))
+
 
 async def bind_nc_context(user_id: str | None) -> None:
     """Bind the per-user Nextcloud credential context for THIS task.

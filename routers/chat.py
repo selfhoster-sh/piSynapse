@@ -48,6 +48,7 @@ from db import (
 from llm import chat_with_ollama, chat_with_ollama_stream, strip_prefix, summarize_conversation
 from llm.payload import invalidate_litert_cache
 from retrieval import merge_history, retrieve_relevant_history
+from utils import log_preview
 
 logger = logging.getLogger("piSynapse")
 
@@ -307,7 +308,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
             resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
             if resolved:
                 intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {req.message!r}")
+                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
             else:
                 intent, tool_group = await llm_resolve_with_evidence(req.message, history)
 
@@ -412,7 +413,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
             resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
             if resolved:
                 intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {req.message!r}")
+                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
             else:
                 intent, tool_group = await llm_resolve_with_evidence(req.message, history)
     except Exception as e:
