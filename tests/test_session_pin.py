@@ -95,7 +95,9 @@ def test_pinned_migration_on_old_db(tmp_path, monkeypatch):
             "last_active DATETIME, name TEXT, summary TEXT, summarized_until INTEGER DEFAULT 0, "
             "user_id TEXT DEFAULT 'default')"
         )
-        await con.execute(f"PRAGMA user_version = {len(dbmod.MIGRATIONS) - 1}")
+        _idx = next(i for i, (tb, c, _d) in enumerate(dbmod.MIGRATIONS)
+                    if (tb, c) == ("sessions", "pinned"))
+        await con.execute(f"PRAGMA user_version = {_idx}")
         await con.commit()
         await con.close()
 
