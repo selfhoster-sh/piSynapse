@@ -18,6 +18,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Chat polish.** Jump-to-latest button, day dividers, minimal view by default, unboxed assistant replies (only user messages keep a bubble), swipe-down to dismiss the phone sheet.
 - **Liquid Glass L1 + L2.** Specular frost for glass mode plus real SVG displacement refraction on the composer (Chromium/Android WebView; other engines keep the frost).
 - **Accurate piServe usage.** Prompt-token counting includes tool-call arguments and tool_response blocks (a 1040-char tool result now counts ~698 tokens instead of 4).
+- **CalDAV sync engine.** Two-way sync of calendar events and tasks with an optional remote
+  (per-user account, pull/push/delete, conflicts keep both versions, jittered background loop,
+  and a Settings row with "Şimdi senkronize et" plus last-sync status).
 
 ### Changed
 - One true-black dark scheme: light mode removed and the AMOLED/dark split merged (legacy stored preferences migrate automatically).
