@@ -30,7 +30,7 @@ def test_single_column_layout_and_mobile_sheet():
     css = SETTINGS_CSS.read_text(encoding="utf-8")
     assert ".ps-row{display:flex;flex-direction:column" in css
     assert "@media (max-width:680px)" in css
-    assert ".ps-nav{flex-direction:row" in css
+    assert ".ps-nav{flex-direction:column" in css
 
 
 def test_role_comes_from_config():
@@ -39,3 +39,19 @@ def test_role_comes_from_config():
     assert "window._isAdmin = config.is_admin !== false;" in js
     py = (ROOT / "routers" / "config.py").read_text(encoding="utf-8")
     assert '"is_admin"' in py
+
+
+def test_phone_drilldown():
+    js = SETTINGS_JS.read_text(encoding="utf-8")
+    css = SETTINGS_CSS.read_text(encoding="utf-8")
+    assert "function psBack()" in js
+    assert "document.body.classList.add('ps-drill')" in js
+    assert "document.body.classList.remove('ps-drill'); // phones start" in js
+    assert "body.ps-drill .ps-rail{display:none}" in css
+    assert "body.ps-drill .ps-main{display:flex}" in css
+
+
+def test_native_scrollbar():
+    css = SETTINGS_CSS.read_text(encoding="utf-8")
+    # No custom scrollbar painting: the browser's own bar is used.
+    assert "::-webkit-scrollbar" not in css

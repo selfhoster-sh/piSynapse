@@ -447,6 +447,14 @@ function psRenderAll(){
 function psBuildNav(){
   const nav = document.getElementById('settings-nav');
   if (!nav) return;
+  const head = document.querySelector('.ps-rail-head');
+  if (head && !head.querySelector('.ps-index-close')) {
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'ps-index-close'; x.setAttribute('aria-label', t('psClose'));
+    x.onclick = () => { try { closeSettings(); } catch (e) {} };
+    x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    head.appendChild(x);
+  }
   const cur = psPage;
   nav.innerHTML = psPageDefs().map(p => `
     <button type="button" class="ps-nav-btn" role="tab" id="ps-tab-${p.id}" data-page="${p.id}"
@@ -457,6 +465,10 @@ function psBuildNav(){
     </button>`).join('');
 }
 _buildSettingsNav = psBuildNav;   // compat: applyLang refreshes the rail through this
+
+function psBack(){
+  document.body.classList.remove('ps-drill');
+}
 
 function psShowPage(id, focusRail){
   const ids = psPageIds();
@@ -644,6 +656,7 @@ async function openSettings(page){
     psFocus = document.activeElement;
     modal.classList.add('open');
     document.body.classList.add('settings-open');
+    document.body.classList.remove('ps-drill'); // phones start on the category list
   }
   if (page) psPage = page;
   psApplyStaticLabels();
@@ -968,7 +981,7 @@ function psWire(){
 
   document.addEventListener('click', e => {
     const nav = e.target.closest && e.target.closest('.ps-nav-btn');
-    if (nav) { psShowPage(nav.dataset.page, false); return; }
+    if (nav) { psShowPage(nav.dataset.page, false); if (window.innerWidth <= 680) document.body.classList.add('ps-drill'); return; }
 
     const seg = e.target.closest && e.target.closest('[data-ps-seg]');
     if (seg) { const d = psDescById(seg.dataset.psSeg); if (d && d.set) { d.set(seg.dataset.val); psSyncLocal(); } return; }

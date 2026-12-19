@@ -64,10 +64,7 @@
 #ps-banner .ps-banner-msg{flex:1;min-width:0;margin:0;padding:0;background:none}
 #ps-banner .ps-btn{flex-shrink:0}
 
-.ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 20px 20px;scrollbar-width:thin}
-.ps-scroll::-webkit-scrollbar{width:8px}
-.ps-scroll::-webkit-scrollbar-thumb{background:var(--md-sys-color-outline-variant);border-radius:4px}
-.ps-scroll::-webkit-scrollbar-track{background:transparent}
+.ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 20px 20px;overscroll-behavior:contain}
 
 .ps-page{max-width:640px}
 .ps-page[hidden]{display:none}
@@ -193,20 +190,37 @@
 /* ── Narrow screens: full-screen sheet with a horizontal page strip ─────── */
 @media (max-width:680px){
   #settings-modal{padding:0;align-items:stretch;justify-content:stretch}
-  .ps-set-box{width:100%;height:100dvh;max-height:100dvh;border-radius:0;flex-direction:column}
-  .ps-rail{width:100%;padding:8px 10px 0;border-right:none;flex-direction:column}
-  .ps-rail-head{padding:6px 8px 8px}
-  .ps-nav{flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:8px;scrollbar-width:none}
-  .ps-nav::-webkit-scrollbar{display:none}
-  .ps-nav-btn{width:auto;flex-shrink:0;padding:8px 12px;white-space:nowrap}
-  .ps-nav-label{flex:none}
-  .ps-rail-foot{display:none}
-  .ps-head{padding:10px 14px 8px;flex-wrap:wrap}
-  .ps-banner-msg{margin:0 14px 6px}
+  .ps-set-box{width:100%;height:100dvh;max-height:100dvh;border-radius:0;flex-direction:column;display:block;position:relative}
+  /* Index: the rail becomes a full-screen category list. */
+  .ps-rail{width:100%;height:100%;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));
+    border-right:none;display:flex;flex-direction:column}
+  .ps-rail-head{padding:6px 8px 10px;font-size:var(--md-typescale-title-l-size)}
+  .ps-index-close{margin-left:auto;width:36px;height:36px;display:flex;align-items:center;justify-content:center;
+    padding:0;background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant)}
+  .ps-index-close svg{width:18px;height:18px}
+  .ps-nav{flex-direction:column;overflow-y:auto;gap:2px}
+  .ps-nav-btn{width:100%;padding:15px 12px;border-radius:var(--md-shape-md);font-size:var(--md-typescale-body-l-size)}
+  .ps-nav-btn::after{content:'\203A';margin-left:auto;color:var(--md-sys-color-outline);font-size:18px;line-height:1}
+  .ps-nav-label{flex:1}
+  .ps-nav-dot{margin-right:2px}
+  .ps-rail-foot{display:block;padding:10px 8px 0;margin-top:auto}
+  /* Drill-down: the page takes the whole screen. */
+  .ps-main{display:none;height:100%;flex-direction:column}
+  body.ps-drill .ps-rail{display:none}
+  body.ps-drill .ps-main{display:flex}
+  .ps-head{padding:10px 12px 8px;flex-wrap:nowrap}
+  .ps-back{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex-shrink:0;padding:0;
+    background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant)}
+  .ps-back svg{width:18px;height:18px}
+  .ps-head-title{font-size:var(--md-typescale-title-m-size);flex-shrink:0}
+  .ps-search-wrap{padding:7px 10px}
+  #ps-banner{margin:0 12px 8px}
   .ps-scroll{padding:2px 14px 16px}
-  .ps-page-title{display:none} /* the page chip already names it */
-  #ps-banner{margin:0 14px 8px}
+  .ps-page-title{display:none}
   .ps-foot{padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px))}
+}
+@media (min-width:681px){
+  .ps-index-close,.ps-back{display:none}
 }
 
 /* ── Glass: same frosted plate as the rest of the app ───────────────────── */
