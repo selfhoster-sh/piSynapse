@@ -272,6 +272,7 @@ async def transcribe_gemma4(
     if not _check_ffmpeg():
         raise HTTPException(status_code=503, detail="ffmpeg not installed — gemma4 audio transcription unavailable. Install ffmpeg or use whisper engine.")
     from config import LITERT_BASE_URL, LLM_BACKEND, LLM_MODEL, OLLAMA_BASE_URL
+    from llm.utils import litert_auth_headers
     try:
         tmp_path = await _save_upload(audio)
     except _UploadTooLargeError as e:
@@ -323,7 +324,7 @@ async def transcribe_gemma4(
                 "max_completion_tokens": num_predict,
                 "temperature": 0.1,
             }
-            async with httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(timeout=60, headers=litert_auth_headers()) as client:
                 resp = await client.post(f"{LITERT_BASE_URL}/v1/chat/completions", json=payload)
                 resp.raise_for_status()
                 data = resp.json()

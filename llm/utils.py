@@ -397,11 +397,22 @@ def strip_tool_leaks(text: str) -> str:
     return _collapse_spaces_outside_fences(text).strip()
 
 
+def litert_auth_headers() -> dict[str, str]:
+    """Auth header for piServe when the operator configured a token.
+
+    piServe requires X-Admin-Token on chat requests once PISERVE_ADMIN_TOKEN
+    is set (loopback trust applies only when it is unset), so every LiteRT
+    call site presents the same value from .env.
+    """
+    token = str(get("PISERVE_ADMIN_TOKEN", "") or "")
+    return {"X-Admin-Token": token} if token else {}
+
+
 def _get_client() -> httpx.AsyncClient:
     global _http_client
     timeout = float(get("LLM_TIMEOUT", 600))
     if _http_client is None or _http_client.is_closed:
-        _http_client = httpx.AsyncClient(timeout=timeout)
+        _http_client = httpx.AsyncClient(timeout=timeout, headers=litert_auth_headers())
         return _http_client
     try:
         if _http_client.timeout.connect != timeout:

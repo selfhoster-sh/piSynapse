@@ -474,12 +474,14 @@ async def lifespan(app: FastAPI):
             import httpx
 
             from config import LITERT_BASE_URL, LLM_BACKEND, LLM_NUM_BATCH, LLM_NUM_CTX, LLM_TOP_P, OLLAMA_BASE_URL
+            from llm.utils import litert_auth_headers
             # Short-lived client scoped to the warmup request (no leak).
             async with httpx.AsyncClient(timeout=120) as client:
                 if LLM_BACKEND == "litert":
                     logger.info(f"Warming up LiteRT model '{LLM_MODEL}'...")
                     r = await client.post(
                         f"{LITERT_BASE_URL}/v1/chat/completions",
+                        headers=litert_auth_headers(),
                         json={
                             "model": LLM_MODEL.replace(":", "-"),
                             "messages": [{"role": "user", "content": "hi"}],

@@ -17,6 +17,8 @@ and recreate the engine (handles max_num_tokens, model switch, etc.).
 """
 import argparse
 import hashlib
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -31,11 +33,16 @@ from litert_lm.interfaces import Backend, SamplerConfig, ThinkingConfig, Tool
 
 LOG = logging.getLogger("piserve")
 
-# Optional shared-secret guard for the /v1/admin/* endpoints. piServe binds to
-# 127.0.0.1 only, so by default the endpoints are open to local processes; set
-# PISERVE_ADMIN_TOKEN to require an "X-Admin-Token" header on admin calls
-# (e.g. before ever exposing the port beyond loopback).
+# Optional shared-secret guard for the /v1/admin/* endpoints AND for chat when
+# set. piServe binds to 127.0.0.1 only, so without a token the endpoints are
+# open to local processes (the OS account is the trust boundary); a configured
+# token is required from EVERY caller, and without one non-loopback clients
+# are refused. Compare with hmac.compare_digest (constant time).
 ADMIN_TOKEN = os.environ.get("PISERVE_ADMIN_TOKEN", "")
+
+# Cap on a single request body (chat payloads carry full conversations).
+# Overridable for constrained deployments; the default is generous but bounded.
+MAX_BODY_BYTES = int(os.environ.get("PISERVE_MAX_BODY_MB", "16")) * 1024 * 1024
 
 DEFAULT_CONFIG = {
     "model_id": "gemma4-e2b",
@@ -480,7 +487,37 @@ class Handler(BaseHTTPRequestHandler):
     def _admin_authorized(self) -> bool:
         if not ADMIN_TOKEN:
             return True
-        return self.headers.get("X-Admin-Token", "") == ADMIN_TOKEN
+        presented = self.headers.get("X-Admin-Token", "") or ""
+        # Constant-time: a plain == leaks the matching prefix length.
+        return hmac.compare_digest(presented.encode("utf-8"), ADMIN_TOKEN.encode("utf-8"))
+
+    def _client_is_loopback(self) -> bool:
+        host = (self.client_address or ("",))[0]
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            return False
+
+    def _chat_authorized(self) -> bool:
+        """Chat access: token when configured, else loopback-only.
+
+        With PISERVE_ADMIN_TOKEN set every caller (the app sends it from
+        .env) must present it; without a token the historical loopback trust
+        stays, but a request from another host is refused instead of silently
+        riding an exposed port.
+        """
+        if ADMIN_TOKEN:
+            presented = self.headers.get("X-Admin-Token", "") or ""
+            return hmac.compare_digest(presented.encode("utf-8"), ADMIN_TOKEN.encode("utf-8"))
+        return self._client_is_loopback()
+
+    def _body_length_error(self, length: int) -> bool:
+        """Answer 413 and return True for an over-limit body (never read it)."""
+        if length <= MAX_BODY_BYTES:
+            return False
+        self.close_connection = True
+        self._error(413, f"Request body too large (max {MAX_BODY_BYTES // (1024 * 1024)} MB)")
+        return True
 
     @staticmethod
     def _cache_max() -> int:
@@ -585,8 +622,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
+        if self.headers.get("Transfer-Encoding", "").strip().lower() not in ("", "identity"):
+            self.close_connection = True
+            self._error(411, "Content-Length required (chunked encoding not supported)")
+            return
         try:
             length = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            self.close_connection = True
+            self._error(400, "Invalid Content-Length header")
+            return
+        if length < 0:
+            self.close_connection = True
+            self._error(400, "Invalid Content-Length header")
+            return
+        if self._body_length_error(length):
+            return
+        try:
             body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         except Exception as e:
             self._error(400, f"Invalid request body: {e}")
@@ -601,6 +653,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path != "/v1/chat/completions":
             self._error(404, "Not found")
+            return
+        if not self._chat_authorized():
+            self._error(401, "Admin token required")
             return
         if not self._validate_model(body):
             return

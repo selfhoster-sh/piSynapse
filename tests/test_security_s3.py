@@ -109,3 +109,16 @@ def test_fail_open_key_resolver_is_gone():
 
     assert not hasattr(config, "get_user_id_for_key")
     assert not hasattr(config, "_API_KEY_USER_MAP")
+
+
+# ── O6: piServe hardening ──────────────────────────────────────────────────
+
+
+def test_litert_auth_headers_follow_config(monkeypatch):
+    import config
+    from llm.utils import litert_auth_headers
+
+    monkeypatch.setattr(config, "PISERVE_ADMIN_TOKEN", "")
+    assert litert_auth_headers() == {}
+    monkeypatch.setattr(config, "PISERVE_ADMIN_TOKEN", "tok-123")
+    assert litert_auth_headers() == {"X-Admin-Token": "tok-123"}

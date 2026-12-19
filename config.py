@@ -68,6 +68,9 @@ DB_PATH = os.getenv("DB_PATH", str(_REPO_ROOT / "assistant.db"))
 LLM_BACKEND = os.getenv("LLM_BACKEND", "litert").lower()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LITERT_BASE_URL = os.getenv("LITERT_BASE_URL", "http://localhost:9379")
+# Shared secret for piServe when PISERVE_ADMIN_TOKEN is set in .env: the
+# server then requires X-Admin-Token from every caller (admin AND chat).
+PISERVE_ADMIN_TOKEN = os.getenv("PISERVE_ADMIN_TOKEN", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "gemma4-e2b")
 # Single source of truth for LLM window defaults: SETTINGS_SCHEMA, _NUMERIC_KEYS,
 # install.py's .env template and every inline fallback must match these values.
