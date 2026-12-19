@@ -17,7 +17,10 @@ uses [Semantic Versioning](https://semver.org/).
 - **Settings v3.** Five pages instead of seven, rare server keys folded behind one "Advanced settings" expander, a phone drill-down list and a thin themed scrollbar.
 - **Chat polish.** Jump-to-latest button, day dividers, minimal view by default, unboxed assistant replies (only user messages keep a bubble), swipe-down to dismiss the phone sheet.
 - **Liquid Glass L1 + L2.** Specular frost for glass mode plus real SVG displacement refraction on the composer (Chromium/Android WebView; other engines keep the frost).
-- **Accurate piServe usage.** Prompt-token counting includes tool-call arguments and tool_response blocks (a 1040-char tool result now counts ~698 tokens instead of 4).
+- **Accurate piServe prompt tokens.** Counting includes tool-call arguments and tool_response blocks (a 1040-char tool result now counts ~698 tokens instead of 4).
+- **Token-pressure-aware rolling summary.** Exact usage drives the summary trigger, keeping the recent messages verbatim.
+- **LLM reliability nets (stream + non-stream parity).** Information-preserving overflow recovery (head+tail compaction, JSON-aware), continuation-aware truncation retry, think-mode retry on any round, litert-lm >= 0.20 tool_response wrapping and real truncation detection, poisoned-conversation eviction.
+- **piServe performance.** Engine warm-up, speculative decoding (MTP) via the current API and a 4096-token default context - about 1.6x faster on the Pi - plus prompt trims.
 - **CalDAV sync engine.** Two-way sync of calendar events and tasks with an optional remote
   (per-user account, pull/push/delete, conflicts keep both versions, jittered background loop,
   and a Settings row with "Şimdi senkronize et" plus last-sync status).
@@ -40,6 +43,9 @@ uses [Semantic Versioning](https://semver.org/).
 - One true-black dark scheme: light mode removed and the AMOLED/dark split merged (legacy stored preferences migrate automatically).
 - Every user points at their own services; there is no global Nextcloud in the settings UI.
 - After tool results the model is reminded to continue the same answer (prompt rule + in-turn note) instead of restarting.
+
+### Security
+- Every low-severity audit item (S3) hardened: strict CSP with cookie-only web auth, bounded log previews, token budget on all chat paths, owner-scoped cache-map helpers, piServe body cap/token auth/constant-time compare, systemd sandboxing, minimal anonymous `/health`, login lockout with constant-time user check, streamed uploads, 404 for foreign session deletes and registration closed by default.
 
 ### Fixed
 - Glass think control looked permanently pressed (stacked backdrop filters), row menus closed and reopened instead of toggling, the mobile sheet footer sat under the browser bar, the calendar range query rejected UTC `Z` bounds, the event dot hid under today's circle, store action icons were off-center, and other field reports.
