@@ -1282,6 +1282,13 @@ MEMORY_RETENTION_DAYS=0
 # --- Database ---
 DB_PATH=assistant.db
 
+# --- Embedded CalDAV server (phone calendar sync) ---
+# Managed Radicale child process started by the app; data lives in caldav_data/.
+# Set CALDAV_EMBEDDED=off to disable it. Bind 0.0.0.0 only on a trusted LAN.
+CALDAV_EMBEDDED=on
+CALDAV_HOST=0.0.0.0
+CALDAV_PORT=5232
+
 # --- Weather ---
 DEFAULT_CITY={DEFAULT_CITY}
 WEATHER_TIMEOUT=10
@@ -1397,7 +1404,7 @@ def _fill_template(template: str, values: dict) -> str:
 
 def _ensure_data_dirs() -> None:
     """Create runtime data dirs with owner-only mode (no lazy permission surprises)."""
-    for d in ("models", "corpus_data", "audit_exports", "backups"):
+    for d in ("models", "corpus_data", "audit_exports", "backups", "caldav_data"):
         try:
             os.makedirs(d, mode=0o700, exist_ok=True)
             os.chmod(d, 0o700)
@@ -1548,6 +1555,7 @@ def step_env() -> None:
         "HISTORY_LIMIT", "MEMORY_LIMIT", "SUMMARY_BATCH_SIZE", "SUMMARY_EARLY_TRIGGER",
         "CONVERSATION_RETENTION_DAYS", "MEMORY_RETENTION_DAYS",
         "DB_PATH", "WEATHER_TIMEOUT", "NEXTCLOUD_TIMEOUT",
+        "CALDAV_EMBEDDED", "CALDAV_HOST", "CALDAV_PORT",
         "IMAP_HOST", "IMAP_PORT", "SMTP_HOST", "SMTP_PORT",
         "PROTON_IMAP_HOST", "PROTON_IMAP_PORT", "PROTON_SMTP_HOST", "PROTON_SMTP_PORT",
         "IMAP_TIMEOUT", "SMTP_TIMEOUT", "CORS_ORIGINS", "MEDIA_MAX_MB",

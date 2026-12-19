@@ -160,6 +160,27 @@ def test_rate_limit_keys_present_everywhere():
         assert key in config_py  # module constant + _NUMERIC_KEYS
 
 
+def test_caldav_keys_present_everywhere():
+    """Embedded CalDAV (Radicale child) keys: template == example.env, and
+    config.py owns the same defaults. preserved_keys must carry them so a
+    re-run never resets an operator's host/port/disable choice.
+    """
+    example_env = _read("example.env")
+    install_py = _read("install.py")
+    config_py = _read("config.py")
+
+    for key, default in (("CALDAV_EMBEDDED", "on"),
+                         ("CALDAV_HOST", "0.0.0.0"),
+                         ("CALDAV_PORT", "5232")):
+        assert _env_literal(example_env, key) == default
+        assert _env_literal(install_py, key) == default
+        assert f'"{key}"' in install_py  # preserved_keys
+
+    assert 'os.getenv("CALDAV_EMBEDDED", "on")' in config_py
+    assert 'os.getenv("CALDAV_HOST", "0.0.0.0")' in config_py
+    assert '_safe_int("CALDAV_PORT", 5232)' in config_py
+
+
 def test_session_and_creds_keys_present_everywhere():
     example_env = _read("example.env")
     install_py = _read("install.py")

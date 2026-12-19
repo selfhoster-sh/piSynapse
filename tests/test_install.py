@@ -60,7 +60,7 @@ def test_ensure_data_dirs_owner_only(monkeypatch, tmp_path):
 
     monkeypatch.chdir(tmp_path)
     inst._ensure_data_dirs()
-    for d in ("models", "corpus_data", "audit_exports", "backups"):
+    for d in ("models", "corpus_data", "audit_exports", "backups", "caldav_data"):
         st = os.stat(d)
         assert _stat.S_IMODE(st.st_mode) == 0o700, d
 
@@ -95,6 +95,20 @@ def test_pisynapse_unit_orders_after_piserve():
     assert "UMask=0077" in unit
     # Dead legacy name must never appear as a dependency.
     assert " litert.service" not in unit
+
+
+def test_pisynapse_unit_keeps_working_dir_writable_for_caldav_data():
+    """caldav_data/ lives under the app working dir and is written at runtime:
+    the unit must not introduce read-only hardening that would block it.
+    """
+    unit = inst._render_pisynapse_unit(
+        "user", "/home/user/piSynapse",
+        "/home/user/piSynapse/venv/bin/uvicorn", wants_litert=False,
+    )
+    assert "WorkingDirectory=/home/user/piSynapse" in unit
+    for read_only in ("ProtectSystem=strict", "ProtectSystem=full",
+                      "ReadOnlyPaths=", "ProtectHome=yes"):
+        assert read_only not in unit
 
 
 def test_pisynapse_unit_without_litert_has_no_piserve_dep():
