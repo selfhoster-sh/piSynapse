@@ -674,7 +674,7 @@ async function psLoad(){
     if (token !== psToken) return;
     // Shell, appearance and account stay usable; only the server rows are
     // missing. Retry is one tap, and the layout never collapses to legacy.
-    psSetBanner(t('psLoadFailed') + (e && e.detail ? ' — ' + e.detail : ''));
+    psSetBanner(t('psLoadFailed') + (e && e.status === 429 ? ' ' + t('psRateLimited') : (e && e.detail ? ' — ' + e.detail : '')));
     _snapshotSettings();
   }
 }
