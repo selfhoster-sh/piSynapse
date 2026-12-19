@@ -188,7 +188,7 @@ Mutation checks (guard broken → test fails → restored):
 | F4 RRULE | back to `rule.between(...)` | bounded-expansion test FAILED (6 s) |
 | F6 session bucket | bare `session_id` | bucket test FAILED |
 
-Full suite after all changes: **`1251 passed in 167.93s`**
+Full suite after all changes: **`1251 passed in 119.29s`**
 (`venv/bin/python -m pytest -q`).
 
 ## 6. Tests: coverage vs gaps
