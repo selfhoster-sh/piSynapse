@@ -94,6 +94,7 @@ The name is aspirational, not a sharing channel. "Collective learning" mines **y
 | **Calendar/Tasks/Notes** | Local SQLite stores (per user); Nextcloud clients kept for optional CalDAV/WebDAV sync |
 | **TTS** | Piper (local), Web Speech API (browser) |
 | **STT** | Whisper, Gemma4 native audio |
+| **Frontend** | Vanilla JS + CSS on Material 3 Expressive tokens (no build step), Liquid Glass mode |
 | **Weather** | Open-Meteo API |
 
 ---

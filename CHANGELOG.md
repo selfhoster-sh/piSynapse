@@ -35,6 +35,8 @@ uses [Semantic Versioning](https://semver.org/).
   SSRF via user URL, unbounded RRULE expansion, first-admin race), plus adversarial model tests.
 
 ### Changed
+- The UI was rebuilt on Material 3 Expressive foundations (semantic color roles,
+  shape/type/motion token scales) with a Liquid Glass mode on top.
 - One true-black dark scheme: light mode removed and the AMOLED/dark split merged (legacy stored preferences migrate automatically).
 - Every user points at their own services; there is no global Nextcloud in the settings UI.
 - After tool results the model is reminded to continue the same answer (prompt rule + in-turn note) instead of restarting.
