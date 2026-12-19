@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-19 — Verification follows the local-first stores (dual mode)
+
+- **Field bug**: after creating a note the UI still showed "⚠ İşlem doğrulanamadı, kontrol edin" although the note WAS created — `tool_verification.py` re-read the Nextcloud side, while the dispatcher now writes to `local_notes` / `local_tasks` / `local_calendar`.
+- **Dual-mode re-read** (`tool_verification.py`): notes/tasks/calendar ID checks (and their content fallbacks) query the LOCAL store first via the owner-scoped `db.get_local_*` getters, using the caller `user_id` threaded from the tool loops. Only when the local store has no such entity is the Nextcloud client consulted, with `bind_nc_context(user_id)` bound first so one user's remote can never be read for another. An unavailable remote (not configured / `ERROR:` result) never flips the local verdict; a genuine backend exception still surfaces as `verification_error`. Delete verification stays inverted (absence), checked in both stores when the remote is reachable.
+- **Statuses unchanged** (`verified`, `verified_by_fallback`, `unverified`, `verification_failed`, `verification_error`), so no UI change was needed.
+- **Tests** (`tests/test_verification.py`): calendar ID tests retarget the local getter like the notes/tasks dispatcher tests did; new `TestLocalStoreVerification` seeds the tmp DB through the real CRUD and covers create/update/delete for notes, tasks and events, cross-user non-verification for all three, local-hit-skips-Nextcloud and local-miss-falls-back-to-Nextcloud. Full suite: **1213 passed**.
+
 ## 2026-12-19 — Sidebar store views + collapsed icon rail
 
 - **Store views** (`static/ui.js`, `static/web.html`, `static/app.html`): Notes / Tasks / Calendar icon buttons in the SOHBETLER label row open one panel at a time in `#sidebar-scroll-container` (`openStoreView`/`closeStoreView`, header label + back button, same slot pattern as the memory list). Lists come from `/stores/notes`, `/stores/tasks`, `/stores/events`; rows expand inline, tasks get a completion checkbox, and each row has a trash button that goes through the existing confirm modal with new `store_delete_note` / `store_delete_task` / `store_delete_event` actions (direct `DELETE /stores/{kind}/{id}`, never the LLM tool loop). Notes and tasks have a single "new …" input row; event creation stays in chat.
