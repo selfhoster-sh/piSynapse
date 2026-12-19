@@ -2148,6 +2148,7 @@ let lastInputWasVoice = false;
 document.addEventListener('DOMContentLoaded', async ()=>{
   if(window._beacon) window._beacon({t:'init', step:'start'});
   applyTheme(theme); applyMode(); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
+  _initStoreStream();
   if(window._beacon) window._beacon({t:'init', step:'prep-done'});
   // Check if API key is needed
   try {
@@ -5353,6 +5354,29 @@ function railOpen(kind){
   if(kind === 'mem'){ if(!memOpen) setMemView(true); return; }
   if(kind === 'settings'){ openSettings(); return; }
   openStoreView(kind);
+}
+
+// ── Live store updates (SSE) ────────────────────────────────────────────────────
+// The backend pushes one event when this user's notes/tasks/events change
+// (phone CalDAV sync or another tab), so open views refresh themselves.
+let _storeES = null;
+function _initStoreStream(){
+  if(_storeES || _NATIVE || !window.EventSource) return;
+  try{
+    _storeES = new EventSource(API + '/stores/stream');
+    _storeES.onmessage = (e) => {
+      let ev = {};
+      try{ ev = JSON.parse(e.data) || {}; }catch(err){}
+      try{
+        if(typeof storeView !== 'undefined' && storeView) loadStoreView();
+        const sm = document.getElementById('settings-modal');
+        if(sm && sm.classList.contains('open') && document.getElementById('creds-box')) loadCredsBox();
+        if(Array.isArray(ev.kinds) && ev.kinds.includes('events') && typeof refreshTicker === 'function') refreshTicker();
+        loadSessions(false);
+      }catch(err){}
+    };
+    _storeES.onerror = () => { try{ _storeES.close(); }catch(err){} _storeES = null; };
+  }catch(e){}
 }
 
 // ── Utility Functions ───────────────────────────────────────────────────────────

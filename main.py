@@ -441,6 +441,7 @@ async def lifespan(app: FastAPI):
     # records failures in sync_accounts.last_error.
     from config import SYNC_INTERVAL_MINUTES
     sync_task = None
+    watch_task = None
     if SYNC_INTERVAL_MINUTES > 0:
         from sync_engine import periodic_sync_loop
         sync_task = asyncio.create_task(periodic_sync_loop())
@@ -455,6 +456,15 @@ async def lifespan(app: FastAPI):
             await ensure_embedded_accounts()
         except Exception as _e:  # never block startup
             logger.warning("Embedded sync accounts failed: %s", _e)
+        # Near-instant bridge while the embedded server runs (3s watcher:
+        # phone writes to Radicale + local store writes both converge fast).
+        try:
+            from caldav_embed import is_running
+            if is_running():
+                from sync_engine import embedded_watch_loop
+                watch_task = asyncio.create_task(embedded_watch_loop())
+        except Exception as _e:
+            logger.warning("Embedded sync watcher skipped: %s", _e)
     except Exception as e:
         logger.warning(f"Embedded CalDAV server skipped: {e}")
 
@@ -553,6 +563,8 @@ async def lifespan(app: FastAPI):
         _loops.append(feeder_task)
     if sync_task is not None:
         _loops.append(sync_task)
+    if watch_task is not None:
+        _loops.append(watch_task)
     for task in (*_loops, *background_tasks):
         task.cancel()
     for task in (*_loops, *background_tasks):
@@ -644,6 +656,24 @@ async def request_id_middleware(request: Request, call_next):
         return response
     finally:
         _request_id_var.reset(token)
+
+
+@app.middleware("http")
+async def stores_change_middleware(request: Request, call_next):
+    """Fan out successful /stores writes to open SSE clients and the watcher."""
+    response = await call_next(request)
+    try:
+        if (request.method in ("POST", "PUT", "PATCH", "DELETE")
+                and (request.url.path or "").startswith("/stores")
+                and response.status_code < 400):
+            uid = getattr(request.state, "user_id", None)
+            if uid:
+                from store_events import mark_dirty, publish
+                mark_dirty(uid)
+                publish(uid, ("events", "tasks", "notes"))
+    except Exception:
+        pass
+    return response
 
 
 def _local_trusted_hosts() -> set[str]:

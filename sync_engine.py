@@ -341,6 +341,9 @@ async def sync_account(user_id: str, account: dict, remote_factory=None,
             result["ok"] = True
             await db.set_sync_account_status(account_id, user_id, last_sync_at=_now_text(),
                                              last_error=None)
+            if any(result[k] for k in ("pulled", "imported", "pushed", "deleted", "conflicts")):
+                from store_events import publish
+                publish(user_id, ("events", "tasks"))
         except Exception as e:
             logger.warning("CalDAV sync failed for account %s: %s", account_id, e)
             result["error"] = str(e)[:500]
@@ -612,6 +615,53 @@ def turn_finished(user_id: str) -> None:
 
 def is_user_busy(user_id: str) -> bool:
     return _active_turns.get(user_id or "default", 0) > 0
+
+
+def _dir_signature(path: Path) -> tuple:
+    """Cheap fingerprint of one collection directory (phone writes change it)."""
+    if not path.is_dir():
+        return ()
+    out = []
+    for f in sorted(path.glob("*.ics")):
+        try:
+            st = f.stat()
+            out.append((f.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    return tuple(out)
+
+
+async def embedded_watch_loop(interval: float = 3.0, sleep=asyncio.sleep):
+    """Near-instant bridge for the embedded CalDAV storage.
+
+    Phones write straight to Radicale's files, so we notice a changed
+    collection directory (or a local store write flagged by the router) and
+    run the normal sync for that owner immediately - instead of waiting for
+    the 15-minute loop.
+    """
+    from caldav_embed import data_dir
+    from store_events import take_dirty
+
+    seen: dict[str, tuple] = {}
+    while True:
+        try:
+            for user_id in await db.list_sync_user_ids():
+                accounts = await db.list_sync_accounts(user_id, enabled_only=True)
+                embedded = [a for a in accounts if str(a.get("url") or "").startswith("embedded://")]
+                if not embedded:
+                    continue
+                name = embedded[0].get("username") or ""
+                path = data_dir() / "collection" / "collection-root" / name / "pisynapse"
+                sig = _dir_signature(path)
+                if seen.get(user_id) != sig or take_dirty(user_id):
+                    seen[user_id] = sig
+                    if not is_user_busy(user_id):
+                        await sync_user(user_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # the watcher must never die
+            logger.warning("Embedded sync watcher error: %s", e)
+        await sleep(interval)
 
 
 async def sync_all_users() -> list[dict]:

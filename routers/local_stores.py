@@ -7,12 +7,16 @@ the caller from ``auth.current_user`` and delegates to the owner-guarded
 ``db`` functions; no SQL lives in this module.
 """
 
+import asyncio
+import json
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from auth import current_user
+from store_events import subscribe, unsubscribe
 from db import (
     create_local_event,
     create_local_note,
@@ -61,6 +65,35 @@ def _parse_dt(raw: str, field: str) -> datetime:
         return datetime.combine(date.fromisoformat(value), datetime.min.time())
     except (AttributeError, ValueError):
         raise HTTPException(status_code=400, detail=f"Invalid {field}: expected ISO date or datetime")
+
+
+@router.get("/stream")
+async def store_stream(request: Request):
+    """SSE: one event whenever this user's local stores change.
+
+    Fed by the sync engine (phone writes pulled in) and by the /stores write
+    middleware (this or another tab), so the UI refreshes without a reload.
+    """
+    uid = current_user(request)
+
+    async def gen():
+        q = subscribe(uid)
+        try:
+            yield ": connected\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    ev = await asyncio.wait_for(q.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                yield f"data: {json.dumps(ev)}\n\n"
+        finally:
+            unsubscribe(uid, q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ── Notes ───────────────────────────────────────────────────────────────────

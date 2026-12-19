@@ -56,3 +56,15 @@ def test_embedded_dir_roundtrip(own_db, monkeypatch):
     assert _run(dbmod.delete_local_event(local["uid"], uid))
     _run(sync_user(uid))
     assert not any("Yerel etkinlik" in f.read_text(encoding="utf-8") for f in coll.glob("*.ics"))
+
+
+def test_dir_signature_detects_phone_writes(tmp_path):
+    from sync_engine import _dir_signature
+
+    assert _dir_signature(tmp_path) == ()
+    f = tmp_path / "a.ics"
+    f.write_text("x", encoding="utf-8")
+    first = _dir_signature(tmp_path)
+    assert first
+    f.write_text("xy", encoding="utf-8")
+    assert _dir_signature(tmp_path) != first
