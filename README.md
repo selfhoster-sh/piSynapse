@@ -15,9 +15,9 @@ piSynapse runs entirely on your own machines — no subscriptions, no cloud, no 
 
 ## Why piSynapse
 
-piSynapse is a personal AI assistant that lives on your own machine — a home server, a Raspberry Pi (enough to start), any Linux box. It chats, remembers, and uses tools (email, calendar, tasks, notes, weather) on your behalf. No account, no subscription, no cloud in the middle.
+piSynapse is a personal AI assistant that lives on your own machine — a home server, a Raspberry Pi (enough to start), any Linux box. It chats, remembers, and uses tools (email, calendar, tasks, notes, weather) on your behalf. No cloud account, no subscription, no cloud in the middle.
 
-- **Your data stays home.** Conversations, memories, and tool data live in a local database on your hardware. The model runs locally too. The only traffic that ever leaves is the one you explicitly connect: your Gmail, your Nextcloud, a weather lookup for your city.
+- **Your data stays home.** Conversations, memories, and tool data live in a local database on your hardware. The model runs locally too. The only traffic that ever leaves is the one you explicitly connect: your mail provider, an optional Nextcloud/CalDAV remote, a weather lookup for your city.
 - **It remembers.** Every session is searchable by keyword and by meaning; long conversations fold into rolling summaries so context survives small context windows; follow-ups like "keep going" resolve to what you meant. Memory is a store, not a prompt trick.
 - **It verifies before it trusts.** Small models get things wrong — the system is built on that assumption. Tool calls are re-read to confirm they did what they claim; destructive actions ask first; every call lands in an audit log; thumbs up/down feed corrections back into routing. The loop exists because perfection doesn't.
 - **Many people, no mixing.** Each user's sessions, settings, and files are invisible to the others — enforced in every query and tested both directions. Yet feedback improves routing for everyone: corrections become anonymous, quorum-gated patterns, never shared sentences.
@@ -47,7 +47,7 @@ piSynapse is designed to work **100% locally**. All external service integration
 | **Nominatim** | City → coordinates geocoding | City name only |
 | **Gmail SMTP/IMAP** | Email read/send | Email content (requires your credentials) |
 | **ProtonBridge** | ProtonMail read/send | Email content (runs locally, bridge talks to Proton servers) |
-| **Nextcloud** | Calendar, notes, tasks | Data stays on your Nextcloud server (self-hosted or trusted provider) |
+| **Nextcloud / CalDAV** (optional) | Sync calendar, tasks (and notes) with a remote you choose | Data stays on your Nextcloud server (self-hosted or trusted provider); by default everything is local |
 
 When you disable all external integrations, **zero data leaves your device**. No telemetry, no analytics, no phone-home.
 
@@ -196,7 +196,7 @@ The installer:
 3. Creates a Python virtual environment and installs dependencies.
 4. Lets you choose an LLM backend: **LiteRT-LM** (recommended — imports models from HuggingFace) or **Ollama** (downloads via `ollama pull`).
 5. Downloads Piper TTS voices (optional — Turkish and English).
-6. Writes server defaults and secrets (API key, credential-encryption key); personal setup — name, city, mail, Nextcloud — happens per-user in the browser onboarding after first launch.
+6. Writes server defaults and secrets (API key, credential-encryption key); personal setup — name, city, and optional mail/Nextcloud connections — happens per-user in the browser onboarding after first launch. The embedded CalDAV server (port 5232) starts automatically for phone sync.
 7. Optionally creates systemd services for auto-start on boot (`pisynapse.service`, plus `piserve.service` when you pick the LiteRT backend).
 
 ### Manual Setup
@@ -243,7 +243,7 @@ python3 -m uvicorn main:app --host 0.0.0.0 --port 8765
 
 Then open `http://<your-pi-ip>:8765` in your browser. The installer can also create a `pisynapse.service` systemd unit that runs on port 8765 and starts on boot.
 
-> **Remote access & voice input:** plain HTTP works on your home LAN for chat, but browser microphone needs HTTPS. See [`docs/remote-access.md`](docs/remote-access.md) for the three tiers (same-WiFi, Tailscale HTTPS, own domain + reverse proxy).
+> **Remote access & voice input:** plain HTTP works on your home LAN for chat, but browser microphone and PWA install need HTTPS. See [`docs/remote-access.md`](docs/remote-access.md) for the three tiers (same-WiFi, Tailscale HTTPS, own domain + reverse proxy). Expose the embedded CalDAV port (5232) through the same TLS proxy, never directly.
 
 ---
 
@@ -421,11 +421,11 @@ curl http://localhost:8765/health
 ```bash
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q          # full suite (~750 tests, ~60s)
+python -m pytest -q          # full suite (~1300 tests, ~2 min)
 ruff check .                 # lint (CI gates on this too)
 ```
 
-Conventions: one item = one commit + `py_compile` + green suite; user-facing strings go through the `messages` catalog (tr/en, default EN — never hardcoded); `docs/` holds the audit report, fix plan, port contract, and operational guides (`remote-access.md`, `backup-restore.md`).
+Conventions: one item = one commit + `py_compile` + green suite; user-facing strings go through the `messages` catalog (tr/en, default EN — never hardcoded); `docs/` holds the security audit (`security-audit-2026-12-19.md`), the installer analysis (`installer-analysis.md`), the store/sync design (`local-stores-caldav-sync.md`, `calendar-sync-design.md`) and operational guides (`remote-access.md`, `backup-restore.md`).
 
 ---
 
