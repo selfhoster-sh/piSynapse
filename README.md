@@ -1,6 +1,9 @@
 # piSynapse
 
 [![CI](https://github.com/selfhoster-sh/piSynapse/actions/workflows/ci.yml/badge.svg)](https://github.com/selfhoster-sh/piSynapse/actions)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)
+![Self-hosted](https://img.shields.io/badge/self--hosted-yes-success)
 
 **Privacy-first, self-hosted personal AI assistant — with its own memory and tools, running on your hardware.**
 
