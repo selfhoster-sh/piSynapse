@@ -19,6 +19,15 @@ os.environ.setdefault("API_KEY", "test-key")
 # tests that seed fixtures with "default" silently stop matching. Tests must
 # not depend on the host identity.
 os.environ.setdefault("ASSISTANT_USER", "default")
+# Same ambient-.env leak for the LLM backend: this host's .env may point at
+# Ollama while the SSE-scripted loop tests feed LiteRT-format lines (they
+# failed 19x with LLM_BACKEND=ollama locally and pass in CI, which has no
+# .env). Pin the CI-equivalent default; tests that exercise another backend
+# monkeypatch it themselves.
+os.environ.setdefault("LLM_BACKEND", "litert")
+# and the model name: the host .env may hold an Ollama-format id
+# (gemma4:e2b) while CI resolves the litert default (gemma4-e2b).
+os.environ.setdefault("LLM_MODEL", "gemma4-e2b")
 
 
 @pytest.fixture(autouse=True)
