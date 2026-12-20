@@ -61,7 +61,11 @@ _UA = (
 _ALLOWED_PAGE_TYPES = {"text/html", "application/xhtml+xml", "text/plain"}
 
 _PROVIDER_NAMES = ("brave", "searxng", "duckduckgo", "bing", "wikipedia")
-_KEYLESS_CHAIN = ("duckduckgo", "bing", "wikipedia")
+# Default keyless chain. Bing is deliberately NOT here: from datacenter IPs it
+# answered with unrelated cached results (measured 2026-12-20: "who won euro
+# 2024" -> Outlook/YouTube pages), and a plausible-but-wrong answer is worse
+# than an honest "unavailable". It stays selectable via WEB_SEARCH_BACKEND.
+_KEYLESS_CHAIN = ("duckduckgo", "wikipedia")
 
 
 class WebSearchError(Exception):
@@ -264,16 +268,25 @@ _RESULT_KEYS = ("title", "url", "snippet")
 
 
 def _result(title: str, url: str, snippet: str = "") -> dict | None:
-    """Build one normalized result; None when the URL is not http(s)."""
+    """Build one normalized result; None when the URL is not a clean http(s).
+
+    The URL is printed into the model-facing block verbatim, so it must not
+    carry control characters, raw whitespace (line injection into the frame)
+    or an unreasonable length. Only the scheme/host are trusted from a
+    provider; everything else is bounded here.
+    """
+    clean = strip_invisible(str(url or "")).strip()
+    if not clean or len(clean) > 500 or any(c.isspace() for c in clean):
+        return None
     try:
-        parts = urlsplit(url or "")
+        parts = urlsplit(clean)
     except ValueError:
         return None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     return {
         "title": _strip_tags(title)[: 400] or parts.hostname,
-        "url": url,
+        "url": clean,
         "snippet": _strip_tags(snippet),
     }
 

@@ -79,6 +79,8 @@ async def test_duckduckgo_parses_unwraps_and_skips_ads(monkeypatch):
 
 
 async def test_bing_parses_and_decodes_redirect(monkeypatch):
+    monkeypatch.setattr(config, "WEB_SEARCH_BACKEND", "bing")
+
     def handler(request):
         assert request.url.host == "www.bing.com"
         return httpx.Response(200, text=_fixture("bing_results.html"))
@@ -152,17 +154,19 @@ async def test_searxng_json_results(monkeypatch):
 # ── Fallback chain (health check) ───────────────────────────────────────────
 
 async def test_falls_back_when_primary_fails(monkeypatch):
+    monkeypatch.setattr(config, "WEB_SEARCH_BACKEND", "bing")
+
     def handler(request):
         host = request.url.host
-        if host == "html.duckduckgo.com":
-            return httpx.Response(503, text="down")
         if host == "www.bing.com":
-            return httpx.Response(200, text=_fixture("bing_results.html"))
+            return httpx.Response(503, text="down")
+        if host == "html.duckduckgo.com":
+            return httpx.Response(200, text=_fixture("ddg_results.html"))
         return httpx.Response(500)
 
     _use(monkeypatch, handler)
     out = await web_search("python", 3, user_id="u1")
-    assert "Backend: bing" in out
+    assert "Backend: duckduckgo" in out
 
 
 async def test_falls_back_on_anti_bot_challenge(monkeypatch):
@@ -302,6 +306,15 @@ def test_result_urls_must_be_http():
     assert ws._result("t", "javascript:alert(1)") is None
     assert ws._result("t", "file:///etc/passwd") is None
     assert ws._result("t", "https://ok.example/") is not None
+
+
+def test_result_urls_must_be_clean():
+    # The URL line goes into the model-facing frame verbatim: newlines and raw
+    # whitespace would let a malicious result inject lines, long URLs bloat.
+    assert ws._result("t", "https://ok.example/path\nInjected: line") is None
+    assert ws._result("t", "https://ok.example/a b") is None
+    assert ws._result("t", "https://ok.example/" + "a" * 600) is None
+    assert ws._result("t", "https://ok.example/\u200bpath") is not None
 
 
 # ── SSRF guard ───────────────────────────────────────────────────────────
