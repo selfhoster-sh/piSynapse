@@ -101,6 +101,30 @@ def test_keyword_group_english_does_not_collide_negation():
     assert li._keyword_group("i could not find the file") is None
 
 
+def test_keyword_group_web_routing():
+    import llm.intent as li
+
+    cases = {
+        "search the web for asyncio docs": "web",
+        "internette istanbul deprem haberleri": "web",
+        "what are the latest news about the election": "web",
+        "google'da python öğreticisi ara": "web",
+        "look up the opening hours of the museum": "web",
+        "wikipedia'da izmir ne demek": "web",
+    }
+    for msg, expected in cases.items():
+        assert li._keyword_group(msg) == expected, f"{msg!r} -> {expected}"
+
+
+def test_keyword_group_web_does_not_hijack_existing_domains():
+    import llm.intent as li
+
+    # Bare "search"/"ara" are deliberately not web markers.
+    assert li._keyword_group("search my emails for the invoice") == "email"
+    assert li._keyword_group("notlarımda asyncio ara") == "notes"
+    assert li._keyword_group("hava durumu nasıl") == "weather"
+
+
 def test_llm_fallback_litert_branch(monkeypatch):
     monkeypatch.setattr(li, "_tool_embed_cache", [])
     _patch_cfg(monkeypatch, backend="litert", llm_fallback="on")

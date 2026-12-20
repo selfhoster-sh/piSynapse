@@ -326,10 +326,11 @@ _INTENT_PROMPT = (
     "tasks — create, list, complete, delete, search tasks\n"
     "notes — create, read, update, delete, list, search notes\n"
     "memory — save or recall memories/facts about the user\n"
+    "web — search the web, look something up online, latest news, wikipedia\n"
     "question — general knowledge, opinions, conversation, coding help, translation, math, greetings\n\n"
     "A request phrased as a question (e.g. 'could you list...', 'can you check...') "
     "is still the action category if it involves personal data or tools.\n\n"
-    "Respond with ONLY one word: weather, email, calendar, tasks, notes, memory, or question."
+    "Respond with ONLY one word: weather, email, calendar, tasks, notes, memory, web, or question."
 )
 
 _TOOL_EMBED_CORPUS: list[tuple[str | None, str]] = [
@@ -387,6 +388,11 @@ _TOOL_EMBED_CORPUS: list[tuple[str | None, str]] = [
     ("memory", "merken, erinnere dich, speichere information, behalte das"),
     ("memory", "souviens-toi, retiens cette information, mémo, enregistre"),
     ("memory", "recuerda esto, guarda información sobre mí, no olvides"),
+    ("web", "search the web, look it up online, google it, find it on the internet, latest news, wikipedia article"),
+    ("web", "internette ara, web'de ara, google'da ara, haberleri bul, güncel bilgi, vikipedi'de bak"),
+    ("web", "im internet suchen, online nachschauen, google mal, aktuelle nachrichten, wikipedia"),
+    ("web", "chercher sur internet, regarde en ligne, actualités récentes, wikipédia"),
+    ("web", "buscar en internet, mira online, noticias recientes, wikipedia"),
     (None, "general question, tell me a joke, explain, give advice, translate, help with code, solve math, what do you think, how does it work, fact, opinion"),
     (None, "genel soru, sohbet, fikir sor, komik bir şey söyle, yardım et, açıkla, ne düşünüyorsun"),
     (None, "allgemeine frage, gespräch, hilf mir, erkläre etwas, rate etwas, was denkst du"),
@@ -524,6 +530,13 @@ _KEYWORD_CHECKS = (
       "weather", "temperature", "rain", "snow", "humidity", "windy", "forecast"], "weather"),
     (["etkinlik", "takvim", "randevu", "toplantı", "olay",
       "event", "meeting", "appointment", "schedule", "calendar", "agenda"], "calendar"),
+    # Web search: distinctive markers only. Bare "search"/"ara" are absent on
+    # purpose - they collide with email/notes search and Turkish substrings
+    # ("para", "araba"), which would hijack existing routing.
+    (["internet", "web", "google", "wikipedia", "vikipedi", "son dakika",
+      "güncel bilgi", "guncel bilgi", "haberleri", "haber ver", "araştır", "arastir",
+      "web search", "search the web", "search online", "look up", "latest news",
+      "breaking news", "news about"], "web"),
     # 'gönder' generic ama tek araç-evreninde gönderim=email; multi-domain
     # tespiti için de kritik ('hava durumunu maille gönder' sınıfı).
     (["email", "e-posta", "eposta", "posta", "gelen kutusu", "ileti", "mesaj", "mail",
@@ -693,7 +706,7 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
     if get("INTENT_LLM_FALLBACK", "off") == "on":
         answer = await _llm_classify_call(_INTENT_PROMPT, message, max_tokens=20)
         if answer is not None:
-            valid_groups = {"weather", "email", "calendar", "tasks", "notes", "memory"}
+            valid_groups = {"weather", "email", "calendar", "tasks", "notes", "memory", "web"}
             if answer in valid_groups:
                 logger.info(f"Intent=action group={answer} via LLM (raw={log_preview(answer)})")
                 return "action", answer

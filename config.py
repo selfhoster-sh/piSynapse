@@ -233,6 +233,22 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/paraphrase-multili
 DEFAULT_CITY = os.getenv("DEFAULT_CITY", "")
 WEATHER_TIMEOUT = _safe_int("WEATHER_TIMEOUT", 10)
 
+# -- Web search --
+# Provider: "auto" (default chain) or one of duckduckgo/bing/wikipedia/
+# brave/searxng. Keyless providers always work as a fallback chain.
+WEB_SEARCH_BACKEND = os.getenv("WEB_SEARCH_BACKEND", "auto")
+WEB_SEARCH_MAX_RESULTS = _safe_int("WEB_SEARCH_MAX_RESULTS", 5)
+WEB_SEARCH_TIMEOUT = _safe_int("WEB_SEARCH_TIMEOUT", 10)
+# Per-user searches per minute (sliding window).
+WEB_SEARCH_RPM = _safe_int("WEB_SEARCH_RPM", 6)
+# In-memory result cache TTL (seconds; 0 disables).
+WEB_SEARCH_CACHE_TTL = _safe_int("WEB_SEARCH_CACHE_TTL", 300)
+# How many top result pages to fetch for richer snippets (0 = off).
+WEB_SEARCH_FETCH_PAGES = _safe_int("WEB_SEARCH_FETCH_PAGES", 0)
+# Optional upgrades: a user-run SearXNG instance and/or the Brave API.
+WEB_SEARCH_SEARXNG_URL = os.getenv("WEB_SEARCH_SEARXNG_URL", "")
+BRAVE_API_KEY = os.getenv("BRAVE_API_KEY", "")
+
 # -- Nextcloud --
 NEXTCLOUD_URL = os.getenv("NEXTCLOUD_URL", "")
 NEXTCLOUD_USER = os.getenv("NEXTCLOUD_USER", "")
@@ -492,6 +508,22 @@ SETTINGS_SCHEMA: dict = {
     "NEXTCLOUD_USER":     {"type": "str",   "default": "", "label": {"tr": "Nextcloud Kullanıcı", "en": "Nextcloud User"}},
     "NEXTCLOUD_PASSWORD": {"type": "str",   "default": "", "label": {"tr": "Nextcloud Parola", "en": "Nextcloud Password"},
         "desc": {"tr": "Sunucudaki parola yalnız telefona okunur, buradan değiştirilemez.", "en": "Password from the server is read-only here, not editable from here."}},
+    "WEB_SEARCH_BACKEND": {"type": "select", "default": "auto", "label": {"tr": "Web Araması Motoru", "en": "Web Search Backend"}, "options": [
+        {"value": "auto", "label": {"tr": "Otomatik (anahtarsız zincir)", "en": "Auto (keyless chain)"}},
+        {"value": "duckduckgo", "label": {"tr": "DuckDuckGo", "en": "DuckDuckGo"}},
+        {"value": "bing", "label": {"tr": "Bing", "en": "Bing"}},
+        {"value": "wikipedia", "label": {"tr": "Wikipedia", "en": "Wikipedia"}},
+        {"value": "brave", "label": {"tr": "Brave (API anahtarı gerekir)", "en": "Brave (API key required)"}},
+        {"value": "searxng", "label": {"tr": "SearXNG (kendi sunucun)", "en": "SearXNG (your own instance)"}},
+    ],
+        "desc": {"tr": "Birincil motor; başarısız olursa otomatik olarak yedeğe düşer. Brave/SearXNG için anahtar ya da URL gerekir.", "en": "Primary engine; falls back automatically when it fails. Brave/SearXNG need a key or URL."}},
+    "WEB_SEARCH_MAX_RESULTS": {"type": "int", "default": "5", "label": {"tr": "Web Araması Sonuç Sayısı", "en": "Web Search Results"}, "min": 1, "max": 8, "step": 1},
+    "WEB_SEARCH_TIMEOUT": {"type": "int", "default": "10", "label": {"tr": "Web Araması Zaman Aşımı (sn)", "en": "Web Search Timeout (s)"}, "min": 3, "max": 30, "step": 1},
+    "WEB_SEARCH_RPM": {"type": "int", "default": "6", "label": {"tr": "Web Araması Limiti (dakikada/kullanıcı)", "en": "Web Search Limit (per minute/user)"}, "min": 0, "max": 60, "step": 1},
+    "WEB_SEARCH_FETCH_PAGES": {"type": "int", "default": "0", "label": {"tr": "Sayfa Zenginleştirme (sonuç sayısı, 0=kapalı)", "en": "Page Enrichment (results, 0=off)"}, "min": 0, "max": 3, "step": 1,
+        "desc": {"tr": "Açıksa en üstteki sonuçların sayfaları SSRF korumasıyla getirilir ve özetler zenginleştirilir. Yavaşlatır.", "en": "When on, the top result pages are fetched with SSRF protection to enrich snippets. Slower."}},
+    "WEB_SEARCH_SEARXNG_URL": {"type": "str", "default": "", "label": {"tr": "SearXNG Adresi", "en": "SearXNG URL"},
+        "desc": {"tr": "Kendi SearXNG sunucunun adresi (örn. http://localhost:8888). Halka açık instance'lar güvenilmez.", "en": "Address of your own SearXNG instance (e.g. http://localhost:8888). Public instances are unreliable."}},
 }
 
 # Settings that require a server restart to take effect. Only keys settable
@@ -503,7 +535,7 @@ RESTART_REQUIRED_KEYS = {"LLM_BACKEND"}
 # LLM_BACKEND is intentionally NOT here: switching engines via PATCH
 # /config/settings triggers model auto-mapping (routers/config.py) so the
 # stored LLM_MODEL always matches the active daemon's registry format.
-PROTECTED_SETTINGS = {"OLLAMA_BASE_URL", "LITERT_BASE_URL", "API_KEY", "CORS_ORIGINS", "TRUSTED_HOSTS", "TRUST_X_FORWARDED_FOR", "MEDIA_MAX_MB", "NEXTCLOUD_URL", "NEXTCLOUD_USER", "NEXTCLOUD_PASSWORD"}
+PROTECTED_SETTINGS = {"OLLAMA_BASE_URL", "LITERT_BASE_URL", "API_KEY", "CORS_ORIGINS", "TRUSTED_HOSTS", "TRUST_X_FORWARDED_FOR", "MEDIA_MAX_MB", "NEXTCLOUD_URL", "NEXTCLOUD_USER", "NEXTCLOUD_PASSWORD", "BRAVE_API_KEY"}
 
 # All integer/float config keys that should be re-synced after .env updates
 _NUMERIC_KEYS = {
@@ -516,6 +548,9 @@ _NUMERIC_KEYS = {
     "SUMMARY_BATCH_SIZE": (int, 5), "SUMMARY_EARLY_TRIGGER": (int, 6),
     "SUMMARY_TOKEN_TRIGGER_PCT": (int, 75), "SUMMARY_PRESSURE_KEEP": (int, 6),
     "WEATHER_TIMEOUT": (int, 10), "NEXTCLOUD_TIMEOUT": (int, 10),
+    "WEB_SEARCH_MAX_RESULTS": (int, 5), "WEB_SEARCH_TIMEOUT": (int, 10),
+    "WEB_SEARCH_RPM": (int, 6), "WEB_SEARCH_CACHE_TTL": (int, 300),
+    "WEB_SEARCH_FETCH_PAGES": (int, 0),
     "IMAP_PORT": (int, 993), "SMTP_PORT": (int, 465),
     "IMAP_TIMEOUT": (int, 20), "SMTP_TIMEOUT": (int, 20),
     "PROTON_IMAP_PORT": (int, 1143), "PROTON_SMTP_PORT": (int, 1025),
@@ -573,6 +608,9 @@ def sync_config():
         ("ASSISTANT_USER", "ASSISTANT_USER"),
         ("DEFAULT_USER", "ASSISTANT_USER"),
         ("MAIL_PROVIDER", "MAIL_PROVIDER"),
+        ("WEB_SEARCH_BACKEND", "WEB_SEARCH_BACKEND"),
+        ("WEB_SEARCH_SEARXNG_URL", "WEB_SEARCH_SEARXNG_URL"),
+        ("BRAVE_API_KEY", "BRAVE_API_KEY"),
     ):
         raw = os.getenv(env_key)
         if raw is not None:

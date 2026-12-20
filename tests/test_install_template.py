@@ -160,6 +160,35 @@ def test_rate_limit_keys_present_everywhere():
         assert key in config_py  # module constant + _NUMERIC_KEYS
 
 
+def test_web_search_keys_present_everywhere():
+    """Web search settings: template == example.env == config defaults, and a
+    re-run of the installer must preserve an operator's backend/key choice.
+    """
+    example_env = _read("example.env")
+    install_py = _read("install.py")
+    config_py = _read("config.py")
+
+    for key, default in (("WEB_SEARCH_BACKEND", "auto"),
+                         ("WEB_SEARCH_MAX_RESULTS", "5"),
+                         ("WEB_SEARCH_TIMEOUT", "10"),
+                         ("WEB_SEARCH_RPM", "6"),
+                         ("WEB_SEARCH_CACHE_TTL", "300"),
+                         ("WEB_SEARCH_FETCH_PAGES", "0")):
+        assert _env_literal(example_env, key) == default
+        assert _env_literal(install_py, key) == default
+        assert f'"{key}"' in install_py  # preserved_keys
+        assert key in config_py
+
+    for key in ("WEB_SEARCH_SEARXNG_URL", "BRAVE_API_KEY"):
+        for content in (example_env, install_py):
+            m = re.search(rf"^{key}=(.*)$", content, re.M)
+            assert m, f"{key}= line missing"
+            assert m.group(1).strip() == "", f"{key} must default empty"
+        assert f'"{key}"' in install_py  # preserved_keys
+
+    assert 'os.getenv("WEB_SEARCH_BACKEND", "auto")' in config_py
+
+
 def test_caldav_keys_present_everywhere():
     """Embedded CalDAV (Radicale child) keys: template == example.env, and
     config.py owns the same defaults. preserved_keys must carry them so a

@@ -995,6 +995,12 @@ def _redact_params(value):
         }
     if isinstance(value, (list, tuple)):
         return [_redact_params(v) for v in value]
+    if isinstance(value, str):
+        # Key-based redaction misses a credential pasted into a free-text
+        # value (e.g. a web search query "send sk-... to ..."); scrub
+        # credential-shaped substrings everywhere before persisting.
+        from utils import redact_secrets
+        return redact_secrets(value)
     return value
 
 

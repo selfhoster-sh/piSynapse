@@ -132,13 +132,17 @@ def _mask_params_for_log(params: dict) -> str:
 
     E-mail/CalDAV/IMAP passwords, API tokens and secret keys are masked and
     long values truncated so the request log never persists secret material.
+    Credential-shaped substrings inside free-text values (a search query)
+    are scrubbed too.
     """
+    from utils import redact_secrets
+
     out = {}
     for k, v in params.items():
         if any(s in k.lower() for s in _SENSITIVE_PARAM_KEYS):
             out[k] = "[REDACTED]"
         else:
-            out[k] = v
+            out[k] = redact_secrets(v) if isinstance(v, str) else v
     return str(out)[:200]
 
 
@@ -311,6 +315,14 @@ async def run_tool(name: str, params: dict, context: dict | None = None) -> tupl
     if name in {"create_task", "list_tasks", "complete_task", "delete_task", "search_tasks"}:
         # _run_tasks_tool already returns (result_string, entity_id)
         return await _run_tasks_tool(name, params, context.get("session_id", ""), context.get("_user_text", ""), chip_origin, user_id=context.get("user_id"))
+
+    if name == "web_search":
+        from web_search import web_search
+        query = (params.get("query") or "").strip()
+        if not query:
+            return "ERROR: query required.", None
+        return await web_search(query, params.get("max_results"),
+                                user_id=context.get("user_id") or "default"), None
 
     return "ERROR: Tool not found.", None
 
