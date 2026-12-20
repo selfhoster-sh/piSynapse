@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-20 — Web search for agents: research + design note (branch feat/web-search)
+
+- **Scope**: a `web_search` tool for piSynapse (small local models, self-hosted, no search account, no new dependency).
+- **Research**: official docs of OpenAI web search, Anthropic web search, Perplexity Search API, Gemini grounding, Brave, Tavily, SearXNG; OWASP LLM Top 10 2025 and Simon Willison's "lethal trifecta".
+- **Measured on this host**: DuckDuckGo html/lite = HTTP 202 anti-bot challenge (datacenter IP); Wikipedia API = 200 in 0.34-0.45 s (TR+EN); Bing HTML = 200 in 0.23 s (fragile: 1 of 3 queries parsed 0 results); SearXNG public instances = 429 / "Too Many Requests" / timeout; Brave and Tavily skipped (no key on this host).
+- **Design note**: `docs/web-search-design.md` (survey table, measurement table, decisions 1-8, latency budget, source list).
+- **Baseline test note**: the suite is green only with `LLM_BACKEND=litert`; this host's `.env` sets `ollama` and 19 SSE-scripted tests assume the LiteRT line format (pre-existing; conftest pinning follows).
+
 ## 2026-12-19 audit follow-up: S3 hardening O1-O12 (branch fix/security-s3, finished 2026-12-20)
 
 - **Scope**: every open S3 item of `docs/security-audit-2026-12-19.md` fixed in order, one small commit each with a regression test; the report rows now read fixed and map each O-item to its commit. Critical guards were mutation-checked (break -> test fails -> restore).
