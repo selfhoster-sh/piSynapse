@@ -373,7 +373,8 @@ const TOOL_LABELS={
     list_notes:'Notlarını listeliyorum', read_note:'Notu okuyorum',
     update_note:'Notu güncelliyorum', delete_note:'Notu siliyorum', search_notes:'Notlarda arıyorum',
     create_task:'Görev oluşturuyorum', list_tasks:'Görevlerini listeliyorum',
-    complete_task:'Görevi tamamlıyorum', delete_task:'Görevi siliyorum', search_tasks:'Görevlerde arıyorum'},
+    complete_task:'Görevi tamamlıyorum', delete_task:'Görevi siliyorum', search_tasks:'Görevlerde arıyorum',
+    web_search:"Web'de arıyorum"},
   en:{get_weather:'Checking the weather', get_datetime:'Checking the time',
     create_calendar_event:'Creating an event', list_calendar_events:'Checking your calendar',
     delete_calendar_event:'Deleting an event', update_calendar_event:'Updating an event',
@@ -384,7 +385,8 @@ const TOOL_LABELS={
     list_notes:'Listing your notes', read_note:'Reading a note',
     update_note:'Updating a note', delete_note:'Deleting a note', search_notes:'Searching notes',
     create_task:'Creating a task', list_tasks:'Listing your tasks',
-    complete_task:'Completing a task', delete_task:'Deleting a task', search_tasks:'Searching tasks'}
+    complete_task:'Completing a task', delete_task:'Deleting a task', search_tasks:'Searching tasks',
+    web_search:'Searching the web'}
 };
 function toolLabel(n){ return (TOOL_LABELS[lang] && TOOL_LABELS[lang][n]) || n; }
 // Compact per-tool names for the multi-tool correction chips — the full
@@ -397,7 +399,7 @@ const TOOL_SHORT={
     save_memory:'Hafıza', create_note:'Notlar', list_notes:'Notlar', read_note:'Notlar',
     update_note:'Notlar', delete_note:'Notlar', search_notes:'Notlar',
     create_task:'Görevler', list_tasks:'Görevler', complete_task:'Görevler',
-    delete_task:'Görevler', search_tasks:'Görevler'},
+    delete_task:'Görevler', search_tasks:'Görevler', web_search:'Web'},
   en:{get_weather:'Weather', get_datetime:'Time',
     create_calendar_event:'Calendar', list_calendar_events:'Calendar',
     delete_calendar_event:'Calendar', update_calendar_event:'Calendar', find_free_slots:'Time',
@@ -405,13 +407,13 @@ const TOOL_SHORT={
     save_memory:'Memory', create_note:'Notes', list_notes:'Notes', read_note:'Notes',
     update_note:'Notes', delete_note:'Notes', search_notes:'Notes',
     create_task:'Tasks', list_tasks:'Tasks', complete_task:'Tasks',
-    delete_task:'Tasks', search_tasks:'Tasks'}
+    delete_task:'Tasks', search_tasks:'Tasks', web_search:'Web'}
 };
 function toolShort(n){ return (TOOL_SHORT[lang] && TOOL_SHORT[lang][n]) || n; }
 
 const GROUP_LABELS={
-  tr:{calendar:'Takvim', tasks:'Görevler', memory:'Hafıza', email:'E-posta', notes:'Notlar', weather:'Hava Durumu'},
-  en:{calendar:'Calendar', tasks:'Tasks', memory:'Memory', email:'Email', notes:'Notes', weather:'Weather'}
+  tr:{calendar:'Takvim', tasks:'Görevler', memory:'Hafıza', email:'E-posta', notes:'Notlar', weather:'Hava Durumu', web:'Web'},
+  en:{calendar:'Calendar', tasks:'Tasks', memory:'Memory', email:'Email', notes:'Notes', weather:'Weather', web:'Web'}
 };
 function groupLabel(g){ return (GROUP_LABELS[lang] && GROUP_LABELS[lang][g]) || g; }
 

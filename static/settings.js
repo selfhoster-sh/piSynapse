@@ -60,6 +60,8 @@ const PS_KEY_MAP = {
   ASSISTANT_USER: ['assistant','Personal'],
   MAIL_PROVIDER: ['assistant','Personal'],
   DEFAULT_CITY: ['assistant','Personal'],
+  WEB_SEARCH_BACKEND: ['assistant','Chat'],
+  WEB_SEARCH_MAX_RESULTS: ['assistant','Chat'],
 
   TTS_VOICE: ['voice','Voice'],
   TTS_ENGINE: ['voice','Voice'],
@@ -82,6 +84,10 @@ const PS_KEY_MAP = {
   AUDIT_ARCHIVE_RETENTION_DAYS: ['advanced','Data'],
   AUDIT_ERROR_RATE_ALERT: ['advanced','Data'],
   FEEDER_AUTO_INTERVAL_HOURS: ['advanced','Data'],
+  WEB_SEARCH_TIMEOUT: ['advanced','Chat'],
+  WEB_SEARCH_RPM: ['advanced','Chat'],
+  WEB_SEARCH_FETCH_PAGES: ['advanced','Chat'],
+  WEB_SEARCH_SEARXNG_URL: ['advanced','Chat'],
 };
 
 // F4: mirrors config.PERSONAL_KEYS. A native only-server client saves settings
