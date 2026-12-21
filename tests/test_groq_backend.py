@@ -34,9 +34,28 @@ def test_groq_payload_is_openai_compatible(monkeypatch):
     assert p["max_tokens"] == config.LLM_MAX_OUTPUT_TOKENS
     assert "tools" in p
     # litert-only extensions must not leak into the OpenAI-compatible payload
-    for unsupported in ("top_k", "reasoning_effort", "session_id",
+    for unsupported in ("top_k", "session_id",
                         "max_completion_tokens", "think", "options", "keep_alive"):
         assert unsupported not in p
+    # gpt-oss always reasons: think off means the cheapest level, hidden output
+    assert p["reasoning_effort"] == "low"
+    assert p["include_reasoning"] is False
+
+
+def test_groq_payload_reasoning_effort_follows_think(monkeypatch):
+    monkeypatch.setattr(config, "LLM_MODEL", "openai/gpt-oss-120b")
+    msg = [{"role": "user", "content": "hi"}]
+    high = _build_payload(msg, think=True, use_tools=False, backend="groq",
+                          reasoning_effort="high")
+    assert high["reasoning_effort"] == "high"
+    assert high["include_reasoning"] is True
+    medium = _build_payload(msg, think=True, use_tools=False, backend="groq",
+                            reasoning_effort="medium")
+    assert medium["reasoning_effort"] == "medium"
+    off = _build_payload(msg, think=False, use_tools=False, backend="groq",
+                         reasoning_effort="high")
+    assert off["reasoning_effort"] == "low"
+    assert off["include_reasoning"] is False
 
 
 def test_groq_model_name_keeps_its_format(monkeypatch):
@@ -98,7 +117,64 @@ def test_build_round_request_groq(monkeypatch):
     assert url == "https://api.groq.com/openai/v1/chat/completions"
     assert payload["model"] == "llama-3.3-70b-versatile"
     assert payload["stream"] is True
-    assert "reasoning_effort" not in payload
+    assert payload["reasoning_effort"] == "low"
+    assert payload["include_reasoning"] is False
+
+
+class _ReasoningSSEResp:
+    """Fake SSE response carrying Groq-style `delta.reasoning` chunks."""
+
+    def __init__(self, lines):
+        self._lines = lines
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_lines(self):
+        for line in self._lines:
+            yield line
+
+    async def aiter_bytes(self):
+        for line in self._lines:
+            yield (line + "\n").encode("utf-8")
+
+
+def test_groq_stream_parses_reasoning_field(monkeypatch):
+    import llm.stream as llm_stream
+
+    class _Client:
+        def stream(self, method, url, json=None, headers=None):
+            return _ReasoningSSEResp([
+                'data: {"choices":[{"delta":{"reasoning":"önce plan"},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{"content":"cevap"},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+                "data: [DONE]",
+            ])
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: _Client())
+
+    async def collect():
+        events = []
+        async for ev in llm_stream.chat_with_ollama_stream(
+                [{"role": "user", "content": "merhaba"}],
+                intent="question", tool_group=None, think=True):
+            events.append(ev)
+        return events
+
+    events = asyncio.run(collect())
+    # Token-level reasoning events (the final done event repeats the full text).
+    reasoning = "".join(ev.get("reasoning") or "" for ev in events
+                        if not ev.get("done"))
+    assert reasoning == "önce plan"
+    done = [ev for ev in events if ev.get("done")]
+    assert done and done[0].get("reasoning") == "önce plan"
 
 
 def test_groq_probe_without_key(monkeypatch):

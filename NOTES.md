@@ -22,6 +22,12 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Groq think mode: effort in, reasoning out (branch main)
+
+- **Problem**: think mode did nothing on Groq. `reasoning_effort` was only sent for litert, and the stream parser only read `reasoning_content` while Groq returns reasoning in `reasoning`.
+- **Fix**: `_groq_reasoning_effort` maps the UI level onto Groq's low/medium/high (gpt-oss always reasons, so think off = `low` + `include_reasoning: false`); the stream and non-stream parsers accept `reasoning` as well as `reasoning_content`/`thinking`.
+- **Tests**: payload effort mapping (on/off, high/medium) and a Groq-style `delta.reasoning` stream; suite 1470 passed, ruff clean.
+
 ## 2026-12-21 — MCP data bridge P0: read-only stdio server (branch main)
 
 - **Why**: the assistant's own small models cap its usefulness; the data layer is what is worth keeping. Exposing notes/tasks/calendar over MCP lets any good model use piSynapse's data while the data stays local (`docs/mcp-data-bridge-design.md`).

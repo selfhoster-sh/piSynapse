@@ -29,6 +29,26 @@ def _reasoning_effort(think: bool, requested: str | None = None) -> str:
     return effort
 
 
+def _groq_reasoning_effort(think: bool, requested: str | None = None) -> str:
+    """Map to Groq's reasoning_effort set: gpt-oss accepts low/medium/high.
+
+    The gpt-oss family always reasons (there is no true off switch), so
+    think=False maps to the cheapest level; the caller also hides the
+    reasoning from the response in that case.
+    """
+    if not think:
+        return "low"
+    from config import get
+    if requested is None:
+        requested = get("LLM_REASONING_EFFORT", "medium") or "medium"
+    effort = requested.strip().lower()
+    if effort in ("high", "xhigh"):
+        return "high"
+    if effort in ("none", "minimal", "low"):
+        return "low"
+    return "medium"
+
+
 # piserve keeps live conversations keyed by the string we send as session_id.
 # Deleting / regenerating a chat in the app leaves the old conversation alive
 # over there (with the pre-delete turn inside its KV cache). Bumping an epoch
@@ -127,6 +147,12 @@ def _build_payload(
             payload["reasoning_effort"] = _reasoning_effort(think, reasoning_effort)
             if session_cache_key:
                 payload["session_id"] = session_cache_key
+        else:
+            # Groq reasoning models (gpt-oss) always reason; the effort level
+            # controls how much and include_reasoning keeps the reasoning out
+            # of the response when think mode is off.
+            payload["reasoning_effort"] = _groq_reasoning_effort(think, reasoning_effort)
+            payload["include_reasoning"] = bool(think)
         if use_tools:
             payload["tools"] = tool_list if tool_list is not None else TOOLS
         return payload

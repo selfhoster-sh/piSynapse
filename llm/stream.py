@@ -357,7 +357,11 @@ async def chat_with_ollama_stream(
                         choice = chunk.get("choices", [{}])[0]
                         delta = choice.get("delta", {})
                         token = delta.get("content", "")
-                        reasoning_token = delta.get("reasoning_content") or ""
+                        # Groq (and other OpenAI-compatible vLLM-style servers)
+                        # stream reasoning as `reasoning`; piServe uses
+                        # `reasoning_content`. Accept both.
+                        reasoning_token = (delta.get("reasoning_content")
+                                            or delta.get("reasoning") or "")
                         tc = delta.get("tool_calls")
                         finish = choice.get("finish_reason")
                         if finish:
@@ -380,7 +384,8 @@ async def chat_with_ollama_stream(
                         token = msg.get("content", "")
                         # Ollama >=0.9 emits thinking as `message.thinking`;
                         # accept the older reasoning_content alias too.
-                        reasoning_token = msg.get("thinking") or msg.get("reasoning_content") or ""
+                        reasoning_token = (msg.get("thinking") or msg.get("reasoning_content")
+                                            or msg.get("reasoning") or "")
                         tc = msg.get("tool_calls")
                         done = data.get("done", False)
                         if done:
