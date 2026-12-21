@@ -115,6 +115,97 @@ async def test_wikipedia_uses_ui_language_edition(monkeypatch):
     assert "<span" not in out
 
 
+def test_significant_tokens_folds_turkish_and_drops_stopwords():
+    assert ws._significant_tokens("Person of Interest dizi hakkında bilgi") == [
+        "person", "interest", "dizi", "bilgi"]
+    assert ws._significant_tokens("İstanbul Deprem") == ["istanbul", "deprem"]
+
+
+def test_prefix_candidates_trim_from_the_end():
+    assert ws._prefix_candidates("person of interest dizi hakkında bilgi") == [
+        "person of interest dizi hakkında bilgi",
+        "person of interest dizi hakkında",
+        "person of interest dizi",
+    ]
+    assert ws._prefix_candidates("python asyncio") == ["python asyncio"]
+    assert ws._prefix_candidates("tek") == []
+
+
+def test_looks_relevant_needs_a_title_overlap():
+    hits = [{"title": "Erkenci Kuş", "url": "https://x", "snippet": "dizi"}]
+    assert not ws._looks_relevant("person of interest dizi", hits)
+    assert ws._looks_relevant("person of interest dizi", [{"title": "Person of Interest (dizi)", "url": "https://x", "snippet": ""}])
+
+
+async def test_wikipedia_retries_with_title_prefix_on_fuzzy_miss(monkeypatch):
+    calls = []
+
+    def handler(request):
+        params = request.url.params
+        calls.append((params.get("list"), params.get("srsearch") or params.get("pssearch")))
+        if params.get("list") == "search":
+            return httpx.Response(200, json={"query": {"search": [
+                {"title": "Erkenci Kuş", "snippet": "Yeni dizi..."},
+                {"title": "Yasak Elma", "snippet": "Orijinal dizi müzikleri"},
+            ]}})
+        if params.get("pssearch") == "person of interest dizi":
+            return httpx.Response(200, json={"query": {"prefixsearch": [
+                {"title": "Person of Interest (dizi)"},
+            ]}})
+        return httpx.Response(200, json={"query": {"prefixsearch": []}})
+
+    async def fake_setting(user_id, key, default=""):
+        return "tr"
+
+    monkeypatch.setattr("db.effective_setting", fake_setting)
+    _use(monkeypatch, handler)
+    out = await web_search("person of interest dizi hakkında bilgi", 3, user_id="u1")
+    assert "Person of Interest (dizi)" in out
+    assert "Erkenci Kuş" not in out
+    assert ("prefixsearch", "person of interest dizi") in calls
+
+
+async def test_wikipedia_keeps_relevant_fulltext_without_retry(monkeypatch):
+    lists = []
+
+    def handler(request):
+        params = request.url.params
+        if request.url.host.endswith("wikipedia.org"):
+            lists.append(params.get("list"))
+        return httpx.Response(200, json={"query": {"search": [
+            {"title": "2025 Istanbul earthquake", "snippet": "deprem"},
+        ]}})
+
+    async def fake_setting(user_id, key, default=""):
+        return "en"
+
+    monkeypatch.setattr("db.effective_setting", fake_setting)
+    _use(monkeypatch, handler)
+    out = await web_search("istanbul deprem", 3, user_id="u1")
+    assert "2025 Istanbul earthquake" in out
+    assert lists == ["search"]  # no prefix retry
+
+
+async def test_wikipedia_drops_irrelevant_hits_when_retry_finds_nothing(monkeypatch):
+    def handler(request):
+        if request.url.params.get("list") == "search":
+            return httpx.Response(200, json={"query": {"search": [
+                {"title": "Iran", "snippet": "Dizi (IRI)"},
+                {"title": "Yasak Elma", "snippet": "dizi"},
+            ]}})
+        return httpx.Response(200, json={"query": {"prefixsearch": []}})
+
+    async def fake_setting(user_id, key, default=""):
+        return "en"
+
+    monkeypatch.setattr("db.effective_setting", fake_setting)
+    _use(monkeypatch, handler)
+    out = await web_search("person of interest dizi", 3, user_id="u1")
+    # every backend failed -> honest error, never confident garbage
+    assert out.startswith("ERROR")
+    assert "Iran" not in out and "Yasak Elma" not in out
+
+
 async def test_brave_uses_key_and_clamps_count(monkeypatch):
     monkeypatch.setattr(config, "BRAVE_API_KEY", "test-key")
     monkeypatch.setattr(config, "WEB_SEARCH_BACKEND", "brave")
@@ -176,7 +267,7 @@ async def test_falls_back_on_anti_bot_challenge(monkeypatch):
         if host == "html.duckduckgo.com":
             return httpx.Response(202, text="<html>anomaly challenge</html>")
         return httpx.Response(200, json={"query": {"search": [
-            {"title": "Fallback", "snippet": "wiki hit"},
+            {"title": "Python (programming language)", "snippet": "wiki hit"},
         ]}})
 
     async def fake_setting(user_id, key, default=""):

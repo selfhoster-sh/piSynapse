@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Wikipedia fallback relevance + HTTP/1.1 throttling finding (branch feat/web-search)
+
+- **Problem**: with DuckDuckGo challenged, the Wikipedia fallback returned unrelated articles for "person of interest dizi hakkında bilgi" (Erkenci Kuş, Iran, Yasak Elma) - confident garbage is worse than an honest error.
+- **Measured**: tr/en wiki full-text search ranks mixed-language queries badly; title-prefix search on the same words finds the exact page ("Person of Interest (dizi)" / "Person of Interest (TV series)"), and quoting the phrase is unreliable (the legal phrase "person of interest" matches other articles).
+- **Fix** (`web_search.py`): the Wikipedia provider checks whether any hit's TITLE shares a content word with the query (folded, stopword-filtered). If not, it retries with progressively shorter word prefixes (max 3) and keeps only title matches; if nothing matches it raises instead of returning the garbage hits.
+- **HTTP/1.1 throttling**: Wikimedia's edge answers HTTP/1.1 from this host with 429 (`retry-after: 10`) while HTTP/2 is 200 - reproduced with curl `--http1.1` vs `--http2` on api.php, REST and opensearch; cookies do not help. httpx needs the `h2` package for HTTP/2, which is a new dependency and was NOT added, so the fallback can be throttled here. Documented in the design note.
+- **Tests**: token folding (İstanbul -> istanbul), stopword filtering, prefix candidates, relevance gate, prefix retry, no retry on relevant results, irrelevant hits dropped when nothing better exists.
+
 ## 2026-12-21 — Web search dogfooding on the live service (branch feat/web-search)
 
 - **App-level scenarios** (real SSE through 127.0.0.1:8765 with e2b, 11 prompts): **10/11**. Every web prompt routed to the `web` group and called `web_search`; weather, notes, task create, event create and plain chat behaved; created task/event rows were deleted through `/stores` afterwards and the session was removed.

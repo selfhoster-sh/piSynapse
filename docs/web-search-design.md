@@ -39,6 +39,15 @@ Environment note: this server runs on a datacenter IP, which is exactly where Du
 anti-bot challenge fires. On a home LAN the same request normally returns real results,
 so the keyless default still starts with DuckDuckGo and falls back automatically.
 
+Measured follow-up (2026-12-21): Wikimedia's edge answered **HTTP/1.1 requests from this
+host with 429** (`retry-after: 10`) while the **same URL over HTTP/2 returned 200** -
+curl `--http1.1` vs `--http2` reproduces it, cookies do not change it. httpx speaks
+HTTP/2 only with the `h2` package, which is not a dependency and was not added; so the
+Wikipedia fallback can be throttled here. Wikipedia's fuzzy full-text ranking is also
+weak for mixed queries ("person of interest dizi hakkında bilgi" returned unrelated TV
+shows), which is why the provider retries with a title prefix and drops irrelevant hits
+instead of returning them confidently.
+
 ## 3. Decisions
 
 1. **One tool, `web_search(query, max_results=5)`.** `max_results` is clamped to 1-8;

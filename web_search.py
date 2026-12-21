@@ -445,23 +445,64 @@ async def _wikipedia_lang(user_id: str) -> str:
     return "tr" if str(lang or "").strip().lower().startswith("tr") else "en"
 
 
-async def _search_wikipedia(client, query: str, limit: int, timeout: float, user_id: str) -> list[dict]:
-    lang = await _wikipedia_lang(user_id)
+# Function words that carry no entity signal. Used only to score relevance of
+# Wikipedia hits and to trim prefix candidates - never to alter the query sent.
+_STOPWORDS = frozenset("""
+a an the of for and or to in on at by with from is are was were be been
+what who whom whose how why when where which that this these those
+my your his her its our their please tell give show me about info information
+latest current today news search find look up online web internet
+ve ile için bir bu şu da de ne nasıl nedir niye neden hakkında olan olarak
+mi mı mu mü bana beni senin onun lütfen göster söyle anlat ver ara bul
+""".split())
+
+
+def _fold(text: str) -> str:
+    """Case- and accent-fold for token comparison (İstanbul -> istanbul)."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", (text or "").casefold())
+    return "".join(ch for ch in s if not unicodedata.combining(ch))
+
+
+def _significant_tokens(text: str) -> list[str]:
+    """Ordered unique content words (>=3 chars, no stopwords), folded."""
+    out: list[str] = []
+    for tok in re.findall(r"[^\W_]+", _fold(text)):
+        if len(tok) >= 3 and tok not in _STOPWORDS and tok not in out:
+            out.append(tok)
+    return out
+
+
+def _title_matches(tokens: list[str], title: str) -> bool:
+    return bool(set(tokens) & set(_significant_tokens(title)))
+
+
+def _looks_relevant(query: str, results: list[dict]) -> bool:
+    """True when at least one hit's TITLE shares a content word with the query."""
+    toks = _significant_tokens(query)
+    return bool(toks) and any(_title_matches(toks, r["title"]) for r in results)
+
+
+def _prefix_candidates(query: str, max_tries: int = 3) -> list[str]:
+    """Progressively shorter word prefixes (never below two words)."""
+    words = (query or "").split()
+    return [" ".join(words[:k]) for k in range(len(words), 1, -1)][:max_tries]
+
+
+async def _wiki_query(client, lang: str, timeout: float, **params) -> dict:
     resp = await _request(
         client, "GET", f"https://{lang}.wikipedia.org/w/api.php",
-        timeout=timeout,
-        params={
-            "action": "query", "list": "search", "srsearch": query,
-            "format": "json", "srlimit": limit, "utf8": "1",
-        },
+        timeout=timeout, params={"format": "json", "utf8": "1", **params},
     )
     try:
-        data = resp.json()
-        hits = (data.get("query") or {}).get("search") or []
+        return resp.json()
     except (json.JSONDecodeError, ValueError) as e:
         raise WebSearchError("invalid JSON from wikipedia") from e
+
+
+def _wiki_results(lang: str, hits: list[dict], limit: int) -> list[dict]:
     results = []
-    for hit in hits:
+    for hit in hits[:limit]:
         title = str(hit.get("title") or "")
         if not title:
             continue
@@ -472,9 +513,40 @@ async def _search_wikipedia(client, query: str, limit: int, timeout: float, user
         )
         if item:
             results.append(item)
-    if not results:
-        raise WebSearchError("no results")
     return results
+
+
+async def _search_wikipedia(client, query: str, limit: int, timeout: float, user_id: str) -> list[dict]:
+    """Wikipedia full-text search, with a title-prefix retry on fuzzy misses.
+
+    Measured 2026-12-21: Wikipedia's full-text ranking answers a mixed query
+    like "person of interest dizi hakkında bilgi" with unrelated articles,
+    while a title-prefix lookup on the same words finds the exact page. So:
+    search normally; if no hit's title shares a content word with the query,
+    retry with progressively shorter prefixes and keep the first title match.
+    Garbage hits are never returned just because they exist.
+    """
+    lang = await _wikipedia_lang(user_id)
+    data = await _wiki_query(client, lang, timeout, action="query", list="search",
+                             srsearch=query, srlimit=limit)
+    hits = (data.get("query") or {}).get("search") or []
+    results = _wiki_results(lang, hits, limit)
+    if results and _looks_relevant(query, results):
+        return results
+    for cand in _prefix_candidates(query):
+        data = await _wiki_query(client, lang, timeout, action="query", list="prefixsearch",
+                                 pssearch=cand, pslimit=limit)
+        hits = (data.get("query") or {}).get("prefixsearch") or []
+        relevant = [r for r in _wiki_results(lang, hits, limit)
+                    if _title_matches(_significant_tokens(query), r["title"])]
+        if relevant:
+            logger.info("web_search wikipedia prefix retry %r -> %d relevant results", cand, len(relevant))
+            return relevant
+    toks = _significant_tokens(query)
+    filtered = [r for r in results if _title_matches(toks, r["title"])]
+    if filtered:
+        return filtered
+    raise WebSearchError("no relevant results")
 
 
 async def _search_brave(client, query: str, limit: int, timeout: float) -> list[dict]:
