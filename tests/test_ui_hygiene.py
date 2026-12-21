@@ -32,3 +32,11 @@ def test_no_noop_repeat_zero():
     ui = _read("static/ui.js")
     assert "'|'.repeat(0)" not in ui
     assert ".repeat(0)" not in ui
+
+
+def test_stream_http_errors_are_not_all_reported_as_connection_loss():
+    """429/409 on /chat/stream must say what happened, not "server unreachable"."""
+    ui = _read("static/ui.js")
+    assert ui.count("errRateLimited:") == 2   # tr + en
+    assert ui.count("errBusy:") == 2
+    assert "_st===429" in ui and "_st===409" in ui

@@ -28,6 +28,8 @@ const STRINGS = {
     serverMisconf:'Sunucu API_KEY olmadan çalışıyor — .env dosyasında API_KEY ayarlayın.',
     noMemNote:'Konuşurken paylaştığın önemli detaylar burada tutulur.', loading:'Yükleniyor…',
     connErr:'Sunucuya ulaşılamadı', errConnLost:'Sunucuyla bağlantı kurulamadı. Lütfen tekrar dene.',
+    errRateLimited:'Çok fazla istek gönderildi, bir dakika bekleyip tekrar dene',
+    errBusy:'Bu oturumda zaten bir yanıt üretiliyor, bitmesini bekle',
     errContextTooLong:'Bağlam çok uzun olduğu için model yanıt üretemedi. Lütfen yeni bir sohbet açıp tekrar dene.',
     delErr:'Sohbet silinemedi', thinkOn:'Think modu açık',
     thinkOff:'Think modu kapalı', copy:'Kopyala', copied:'Kopyalandı', emailConfirm:'E-posta Gönder',
@@ -152,6 +154,8 @@ const STRINGS = {
     serverMisconf:'The server is running without an API key — set API_KEY in .env.',
     noMemNote:'Important details you share will be structured here.', loading:'Loading…',
     connErr:'Could not reach server', errConnLost:'Could not connect to the server. Please try again.',
+    errRateLimited:'Too many requests - wait a minute and try again',
+    errBusy:'A reply is already being generated in this session - wait for it to finish',
     errContextTooLong:'The model could not produce a reply because the context is too long. Please start a new chat and try again.',
     delErr:'Could not delete chat', thinkOn:'Think mode on',
     thinkOff:'Think mode off', copy:'Copy', copied:'Copied', emailConfirm:'Send Email',
@@ -2752,7 +2756,13 @@ async function sendMsg(opts){
     const originFlag = _chipOrigin ? 'chip' : ''; _chipOrigin = false;
     const _payload = { message: text, session_id: sid, user_id: config.username||'default', think_mode: thinkMode, images: images||[], reasoning_effort: thinkEffort, origin: originFlag };
     const _resp = _NATIVE ? await _nativeSSEResponse(Object.assign({}, _payload, { system: _nativeSystem(), messages: _nativeHistory.slice(-200) })) : await fetch(API+'/chat/stream',{ method:'POST', headers, body: JSON.stringify(_payload) });
-    if(!_resp.ok) throw new Error('HTTP '+_resp.status);
+    if(!_resp.ok){
+      // Carry the status so the catch can tell a rate limit / busy session
+      // apart from a real connection failure (it used to show "server
+      // unreachable" for every non-OK response, including 429).
+      let _detail=''; try{ _detail=((await _resp.json())||{}).detail||''; }catch(_e){}
+      const _err=new Error('HTTP '+_resp.status); _err.status=_resp.status; _err.detail=_detail; throw _err;
+    }
     const reader=_resp.body.getReader(), dec=new TextDecoder(); let buf='';
     while(true){
       const {done,value}=await reader.read(); if(done) break;
@@ -2872,10 +2882,12 @@ async function sendMsg(opts){
         }
       }
     }
-  } catch{
+  } catch(e){
     terminated=true;
     if(currentSid === sid){
-      hideTyping(); if(bubble) bubble.textContent='\u26A0\uFE0F '+t('connErr'); else noteGroup=addMsg('assistant','\u26A0\uFE0F '+t('connErr')); toast(t('connErr'),true);
+      const _st=(e && e.status)||0;
+      const _msg = _st===429 ? t('errRateLimited') : _st===409 ? t('errBusy') : t('connErr');
+      hideTyping(); if(bubble) bubble.textContent='\u26A0\uFE0F '+_msg; else noteGroup=addMsg('assistant','\u26A0\uFE0F '+_msg); toast(_msg,true);
     }
   } finally{
     if(_pendingStream?.sid === sid) _pendingStream=null;
