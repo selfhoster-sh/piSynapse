@@ -387,3 +387,19 @@ def test_context_budget_is_wired_into_chat_and_prompt():
     assert "effective_context_window() * 0.40" in prompt
     assert stream.count("context_window=effective_context_window()") == 2
     assert "context_window=effective_context_window()" in chat_llm
+
+
+def test_groq_non_stream_reasoning_field(monkeypatch):
+    # Groq non-stream returns reasoning in message.reasoning (not reasoning_content).
+    import llm.chat as llm_chat
+
+    async def fake_llm_request(msgs, **kwargs):
+        return ({"done_reason": "stop"},
+                {"content": "4", "reasoning": "2+2 dört eder"}, None)
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(llm_chat, "_llm_request", fake_llm_request)
+    result = asyncio.run(llm_chat.chat_with_ollama(
+        [{"role": "user", "content": "2+2?"}], intent="question", think=True))
+    assert result["reply"] == "4"
+    assert result["thinking"] == "2+2 dört eder"

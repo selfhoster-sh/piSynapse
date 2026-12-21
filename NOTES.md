@@ -26,7 +26,7 @@
 
 - **Problem**: think mode did nothing on Groq. `reasoning_effort` was only sent for litert, and the stream parser only read `reasoning_content` while Groq returns reasoning in `reasoning`.
 - **Fix**: `_groq_reasoning_effort` maps the UI level onto Groq's low/medium/high (gpt-oss always reasons, so think off = `low` + `include_reasoning: false`); the stream and non-stream parsers accept `reasoning` as well as `reasoning_content`/`thinking`.
-- **Tests**: payload effort mapping (on/off, high/medium) and a Groq-style `delta.reasoning` stream; suite 1470 passed, ruff clean.
+- **Tests**: payload effort mapping (on/off, high/medium), a Groq-style `delta.reasoning` stream and the non-stream `message.reasoning` mapping; suite 1471 passed, ruff clean.
 
 ## 2026-12-21 — MCP data bridge P0: read-only stdio server (branch main)
 

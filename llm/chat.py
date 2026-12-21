@@ -356,7 +356,7 @@ async def chat_with_ollama(
         raw_content = _THINKING_STRIP_RE.sub('', message.get("content", "") or "").strip()
         # Ollama >=0.9 emits thinking as `message.thinking`; accept the older
         # reasoning_content alias too.
-        thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or "")
+        thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or message.get("reasoning") or "")
 
         # Unified think-mode retry (both backends): only a leaked tool-call
         # pattern justifies the extra call — a legitimate plain-text answer
@@ -384,7 +384,7 @@ async def chat_with_ollama(
                     usage2 = _normalize_usage(resp2)
                     if usage2:
                         last_usage = usage2
-                    thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or "")
+                    thinking = clean_reasoning(message.get("thinking") or message.get("reasoning_content") or message.get("reasoning") or "")
 
         if not tool_calls and use_tools:
             # Backend-agnostic twin of the stream path's leaked-call recovery.
