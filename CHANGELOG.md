@@ -7,6 +7,7 @@ uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Groq backend (opt-in).** A third LLM engine next to LiteRT and Ollama: paste a Groq API key in Settings (stored in `.env`, masked in the UI, never returned by the API), pick `groq` as the engine and a model from the live `/models` list. OpenAI-compatible payloads, bearer auth, key-aware probe, and the local backends stay the default. Empty key = the option is simply unavailable.
 - **Web search tool.** `web_search(query, max_results=5)` gives the assistant a real web lookup with no search account: a keyless provider chain (DuckDuckGo → Wikipedia, plus opt-in Bing) with automatic fallback and per-attempt logging, optional Brave / self-hosted SearXNG upgrades, a 5-minute in-memory cache, a per-user rate limit and a bounded token budget. Results are HTML-stripped, invisible characters removed, instruction-like patterns neutralized and framed as UNTRUSTED data (never executed); page enrichment only opens backend-produced URLs and every request/redirect hop is SSRF-checked (http/https, public addresses only). Queries that look like they carry a secret are refused, and audit/log rows scrub credential-shaped text.
 
 ## [2.2.0] - 2026-12-19

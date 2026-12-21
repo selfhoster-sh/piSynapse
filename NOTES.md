@@ -22,6 +22,16 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Groq backend (opt-in) (branch feat/groq-backend)
+
+- **Why**: the user wanted an optional cloud engine without touching the local defaults. Groq is OpenAI-compatible, so it reuses the LiteRT request shape minus the litert-only extensions (session cache, reasoning_effort, top_k, max_completion_tokens).
+- **Backend** (`llm/`): `_build_payload`/`_normalize_messages_for_backend` support "groq" (OpenAI-style tool messages: `name`, no custom `tool_name`); `_llm_request`, the stream builder and parser, the think-mode retry, the intent classifier and corpus_feeder branch on it; `llm_auth_headers()` centralizes per-backend auth (piServe token vs Groq bearer). Health check and warm-up handle it (no local warm-up).
+- **Config** (`config.py`): `GROQ_API_KEY`/`GROQ_BASE_URL`, a Groq option in the LLM_BACKEND schema, live model listing from `/models`, key-aware probe (urllib, never the key in argv), no-op start (cloud). `GROQ_API_KEY` is settable via PATCH but masked in GET because its name contains API_KEY.
+- **Cloudflare**: api.groq.com answers the default urllib UA with 403 "error code: 1010"; the probe/model listing send a browser-like UA (httpx is not affected).
+- **Measured live** (key from the operator file, never printed): probe OK, 11 models listed (gpt-oss-20b/120b, qwen3.8-27b, whisper, ...), non-stream reply "OK", stream "1 2 3" with a done event, and a real tool call `web_search({"query": "current population of Japan"})`.
+- **Guard**: the gemma4 audio transcription route answers 400 on Groq (cloud text-only here; whisper engine remains).
+- **Tests**: `tests/test_groq_backend.py` (payload, auth, normalization, round request, probe/start, model listing, schema) + an intent-fallback Groq case; existing stream/chat doubles widened to the httpx `headers` signature. Suite 1442 passed.
+
 ## 2026-12-21 — Follow-up context, iteration 2: user-turn injection (branch feat/web-search)
 
 - Measured through the live app: routing to web + previous-result restoration worked, but e2b ignored a mid-conversation SYSTEM message and answered from memory. Moving the block into the current user turn (in memory only, stored message untouched) made the model call web_search with a refined query ("Person of Interest dizisi oyuncu kadrosu") in the next run.
