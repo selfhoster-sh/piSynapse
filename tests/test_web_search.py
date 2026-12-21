@@ -612,3 +612,46 @@ async def test_audit_row_masks_secret_in_query(tmp_path, monkeypatch):
         assert "[REDACTED]" in row[0]
     finally:
         await dbmod.close_db()
+
+
+# ── Previous web context for follow-ups ──────────────────────────────────
+
+async def test_previous_web_context_selects_relevant_parts(monkeypatch):
+    async def fake_params(session_id, tool, user_id=None, max_age_minutes=30):
+        assert (session_id, tool) == ("s1", "web_search")
+        return {"query": "Person of Interest oyuncular"}
+
+    async def fake_search(q, n=5, *, user_id="default"):
+        assert q == "Person of Interest oyuncular"
+        return (ws._FRAME_OPEN + "\nQuery: x\nBackend: duckduckgo\n"
+                "1. Person of Interest - Vikipedi\n   URL: https://x\n   Genel dizi bilgisi.\n"
+                "2. Oyuncular listesi\n   URL: https://y\n   Jim Caviezel John Reese; Michael Emerson Harold Finch.\n"
+                + ws._FRAME_CLOSE)
+
+    monkeypatch.setattr("db.last_tool_params", fake_params)
+    monkeypatch.setattr(ws, "web_search", fake_search)
+    block = await ws.previous_web_context("s1", "u1", "oyuncular hakkında daha detaylı")
+    assert block.startswith("PREVIOUS WEB RESULTS")
+    assert "Jim Caviezel" in block
+    assert "UNTRUSTED" in block
+
+
+async def test_previous_web_context_none_without_previous_query(monkeypatch):
+    async def fake_params(*a, **k):
+        return None
+
+    monkeypatch.setattr("db.last_tool_params", fake_params)
+    assert await ws.previous_web_context("s1", "u1", "daha detaylı") is None
+    assert await ws.previous_web_context("", "u1", "daha detaylı") is None
+
+
+async def test_previous_web_context_none_when_search_fails(monkeypatch):
+    async def fake_params(*a, **k):
+        return {"query": "x"}
+
+    async def fake_search(*a, **k):
+        return "ERROR: Web search is unavailable right now"
+
+    monkeypatch.setattr("db.last_tool_params", fake_params)
+    monkeypatch.setattr(ws, "web_search", fake_search)
+    assert await ws.previous_web_context("s1", "u1", "daha detaylı") is None

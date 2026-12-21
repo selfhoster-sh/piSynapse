@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Web follow-ups keep their search context (branch feat/web-search)
+
+- **Why**: after a web answer, "oyuncular hakkında daha detaylı bilgi ver" was classified as pure chat (no tools) and answered from model memory - the tool result is not in the SQLite history, so the model could not see it anymore.
+- **How the big providers do it** (their docs, 2026-12-21): replay the previous tool output into the next turn (OpenAI `previous_response_id`/Conversations, Anthropic `encrypted_content` replay, Perplexity `thread_id` or stateless full replay, Gemini function-response replay) and let the model rewrite the query for a new search. Recorded in `docs/web-search-design.md`.
+- **Routing** (`llm/intent.py`): `is_topic_followup` (looser than the anaphora gate) + `resolve_resume_context(relaxed=True)`; the router trusts only deterministic evidence for the loose case (last executed tool group via the audit log, or history domain markers) - never an LLM guess. `_GROUP_CTX_MARKERS` gained a web entry.
+- **Previous result selection** (`web_search.previous_web_context` + `db.last_tool_params`): the last successful web_search query of the session (30 minute window, owner-scoped) is re-run (cache hit within the TTL) and the passages relevant to the follow-up are injected as a system message before the new user message, framed as untrusted. The model then searches again with a refined query.
+- **Tests**: topic-followup detection, relaxed resolver (audit path + history markers), owner-scoped/age-filtered audit lookup, previous-context selection and its None paths, endpoint injection for web vs non-web follow-ups.
+
 ## 2026-12-21 — Web search quality: query-aware snippets + enrichment on by default (branch feat/web-search)
 
 - **Why**: a live test ("person of interest dizisini internette araştır") returned real search results, but the snippets did not contain the cast and the model filled the gap with invented actors. The answer usually lives INSIDE the top pages, not in the 320-char search snippet.

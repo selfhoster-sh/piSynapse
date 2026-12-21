@@ -162,3 +162,41 @@ def test_llm_fallback_failure_defaults_to_question(monkeypatch):
 
     intent, group = asyncio.run(li._classify_intent("bana bir şarkı önerir misin"))
     assert (intent, group) == ("question", None)
+
+
+def test_topic_followup_detection():
+    import llm.intent as li
+
+    assert li.is_topic_followup("oyuncular hakkında daha detaylı bilgi verir misin")
+    assert li.is_topic_followup("tell me more about that")
+    assert li.is_topic_followup("peki ya sezon sayısı")
+    assert not li.is_topic_followup("notlarımı göster")
+    assert not li.is_topic_followup("send an email to ali@example.com")
+
+
+def test_relaxed_resume_uses_last_executed_tool(monkeypatch):
+    import llm.intent as li
+
+    msg = "oyuncular hakkında daha detaylı bilgi ver"
+    # premise: the strict anaphora gate stays closed for this message
+    assert not li._is_context_dependent(msg)
+
+    async def fake_last(session_id, user_id="default"):
+        return "web"
+
+    monkeypatch.setattr(li, "_last_executed_tool_group", fake_last)
+    assert asyncio.run(li.resolve_resume_context(msg, [], session_id="s", user_id="u")) is None
+    assert asyncio.run(li.resolve_resume_context(
+        msg, [], session_id="s", user_id="u", relaxed=True)) == "web"
+
+
+def test_relaxed_resume_falls_back_to_history_markers(monkeypatch):
+    import llm.intent as li
+
+    async def none_last(session_id, user_id="default"):
+        return None
+
+    monkeypatch.setattr(li, "_last_executed_tool_group", none_last)
+    history = [{"role": "user", "content": "internette person of interest araştır"}]
+    assert asyncio.run(li.resolve_resume_context(
+        "hakkında daha fazla bilgi", history, session_id="s", user_id="u", relaxed=True)) == "web"

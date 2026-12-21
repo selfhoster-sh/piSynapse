@@ -1065,6 +1065,40 @@ async def log_tool_call(
         return None
 
 
+async def last_tool_params(
+    session_id: str,
+    tool_name: str,
+    user_id: str | None = None,
+    max_age_minutes: int = 30,
+) -> dict | None:
+    """Newest successful audit params for one tool in one session.
+
+    Owner-scoped through the linked conversation row (same join as the
+    intent resume resolver). Used to re-materialize a previous tool result
+    that was never persisted in the chat history. Returns the parsed params
+    dict or None; never raises.
+    """
+    try:
+        db = await get_db()
+        async with db.execute(
+            """SELECT a.params FROM tool_audit_log a
+               JOIN conversations m ON m.id = a.conversation_id
+               WHERE m.session_id = ? AND m.user_id = ? AND a.tool_name = ?
+                 AND a.success = 1 AND a.is_summary = 0 AND a.params IS NOT NULL
+                 AND a.created_at >= datetime('now', ?)
+               ORDER BY a.id DESC LIMIT 1""",
+            (session_id, user_id or "default", tool_name, f"-{int(max_age_minutes)} minutes"),
+        ) as cur:
+            row = await cur.fetchone()
+        if not row or not row[0]:
+            return None
+        data = json.loads(row[0])
+        return data if isinstance(data, dict) else None
+    except Exception as e:
+        logger.warning(f"last_tool_params failed ({tool_name}): {e}")
+        return None
+
+
 async def log_intent_audit(message: str, chosen_group: str | None,
                            best_sim: float | None, margin: float | None,
                            source: str) -> None:

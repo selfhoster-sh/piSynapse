@@ -17,6 +17,28 @@ Common shape: **the backend searches, the model never invents URLs, results are 
 cap, a domain allow/block list, token-budget control over returned content, and errors carried
 as data instead of crashing the turn.
 
+### Follow-up handling (how the providers keep search context across turns)
+
+- **OpenAI** replays conversation state: the `web_search_call` items and messages from a
+  response are passed back as input (manually, with `previous_response_id`, or through the
+  Conversations API), which is why a follow-up can still see what was searched.
+- **Anthropic** returns search results with `encrypted_content` and requires the assistant
+  blocks to be sent back unchanged in later turns - the API decrypts them to restore the
+  results in the model's context.
+- **Perplexity** is stateless by default (send the full conversation) or chains responses
+  with `previous_response_id` / a `thread_id`; its Search API also accepts up to five query
+  variants per call and recommends deduplicating by URL.
+- **Gemini** keeps the grounding steps in the interaction history and replays function
+  responses into the next turn.
+
+The pattern: **previous tool output is replayed into the next turn, and the model rewrites
+the query for any new search**. piSynapse's SQLite history stores only user/assistant text,
+so the tool result is gone after the turn. The closest faithful emulation without a schema
+change: route the follow-up back to the web group, re-run the last audited web query (a cache
+hit within the TTL), select the parts relevant to the new question, inject them as an
+explicitly untrusted block, and let the model issue a refined search on top. That is exactly
+what `previous_web_context` does.
+
 piSynapse is a small-model, self-hosted app with no hosted search account, so the useful
 subset is: one `web_search` tool, capped results, capped total length, untrusted framing,
 and a provider chain that works without any key.
@@ -80,6 +102,10 @@ and drops irrelevant hits instead of returning them confidently.
    tool additionally logs a masked query preview, backend, result count and error. Queries
    are masked before logging, and a query that looks like it carries a secret is refused
    before any network call.
+9. **Follow-ups keep the web context.** A looser follow-up ("hakkında daha detaylı bilgi")
+   is routed to the web group only through deterministic session evidence (last executed
+   tool group / history markers), and the previous web result is re-materialized and
+   selected for the new question (see the follow-up section above). No new history schema.
 
 ## 4. Latency budget
 

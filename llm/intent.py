@@ -33,6 +33,7 @@ _GROUP_CTX_MARKERS: dict[str, tuple[str, ...]] = {
     "tasks": ("görev", "gorev", "yapılacak", "yapilacak", "todo", "task", "aufgabe"),
     "notes": ("notlar", "notu", "notta", "not defteri", "not defter", "note", "notizen"),
     "memory": ("hatırla", "hatirla", "hatırlama", "hatirlama", "remember"),
+    "web": ("internet", "internette", "web'de", "webde", "google", "wikipedia", "vikipedi"),
 }
 
 # -- Reminder disambiguation (calendar vs memory) --
@@ -819,15 +820,36 @@ async def _last_executed_tool_group(session_id: str, user_id: str = "default") -
         return None
 
 
+# Looser than _is_context_dependent: a message that clearly wants MORE on the
+# topic just discussed ("hakkında daha detaylı", "tell me more") is a follow-up
+# too, but it is only ever routed through deterministic session evidence (the
+# last executed tool group / history markers) - never an LLM guess.
+_TOPIC_FOLLOWUP_RE = re.compile(
+    r"(?i)(hakkında\s+(daha|detaylı|detayli|fazla)"
+     r"|daha\s+(detaylı|detayli|fazla)\s+(bilgi|detay)"
+     r"|detaylandır|detaylandir"
+     r"|peki\s+ya|onun\s+hakkında|bunun\s+hakkında"
+     r"|tell\s+me\s+more|more\s+(details?|about\s+(that|it|this))|elaborate|go\s+deeper|expand\s+on)"
+)
+
+
+def is_topic_followup(message: str) -> bool:
+    """True for a looser 'more about that' follow-up (see _TOPIC_FOLLOWUP_RE)."""
+    return bool(_TOPIC_FOLLOWUP_RE.search(message or ""))
+
+
 async def resolve_resume_context(message: str, history: list[dict],
                                  session_id: str | None = None,
-                                 user_id: str = "default") -> str | None:
+                                 user_id: str = "default",
+                                 relaxed: bool = False) -> str | None:
     """Layer 0: deterministically route an anaphoric follow-up, no model call.
 
     Returns the group the follow-up refers to, or None when there is no
     evidence in the session (genuinely ambiguous — caller moves to Layer 1).
+    ``relaxed`` skips the strict anaphora gate for callers that already
+    decided the message is a topic follow-up (is_topic_followup).
     """
-    if not _is_context_dependent(message):
+    if not relaxed and not _is_context_dependent(message):
         return None
     if session_id:
         group = await _last_executed_tool_group(session_id, user_id)
