@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Dependency refresh from Dependabot findings (branch main)
+
+- **Finding**: 90 open Dependabot alerts, all transitive pins in `requirements-lock.txt` (plus one dev-only npm `playwright`). Highest severity: 5 critical on Pillow and 1 critical on certifi (the TLS CA bundle).
+- **Bumped**: certifi 2026.7.22→2026.11.20, urllib3 2.7.0→2.8.1, dnspython 2.8.0→2.9.2 (caldav), Mako 1.3.12→1.4.3 (alembic), filelock 3.32.0→4.7.0, Pillow 12.3.0→13.0.0, fastembed 0.8.1→0.10.0 (0.8.1 pins pillow<13).
+- **Embedding safety check before adopting fastembed 0.10**: three texts embedded with 0.8.1 and with 0.10.0 gave cos=1.000000 and maxdiff=0 — the ONNX model output is unchanged, so stored vectors stay valid.
+- **Verified**: full suite 1452 passed in a fresh venv built from the lock, `ruff check .` clean, `pip install --dry-run -r requirements-lock.txt` resolves without conflicts.
+- **Not done**: npm `playwright` 1.40.0 (dev-only) stays for now — npm/node are not installed on this host; `package-lock.json` needs the bump where npm is available.
+
 ## 2026-12-21 — Context budget follows the Groq model's real window (branch feat/groq-backend)
 
 - **Problem**: trimming, the summary trigger and the context gauge all used `LLM_NUM_CTX` (8192, the local serving cap) even on Groq, where gpt-oss-120b has a 131072-token window; the settings knob was also shown there although it is ignored.
