@@ -22,13 +22,31 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Web search dogfooding on the live service (branch feat/web-search)
+
+- **App-level scenarios** (real SSE through 127.0.0.1:8765 with e2b, 11 prompts): **10/11**. Every web prompt routed to the `web` group and called `web_search`; weather, notes, task create, event create and plain chat behaved; created task/event rows were deleted through `/stores` afterwards and the session was removed.
+- **Prompt fix from dogfooding**: the first run missed "internette python asyncio nedir ara" (the model explained from memory). The web group prompt and main rule 17 now demand `web_search` FIRST for explicit web lookups; re-tested: the tool is called.
+- **Scoring artifact, not a defect**: "saat kaç" answered the correct time without calling `get_datetime` (the prompt already carries the current time).
+- **Honest failure path**: DuckDuckGo is challenged from this IP and Wikipedia throttles bursts (429), so several web calls ended in the tool's `ERROR` line; the model apologized instead of inventing results.
+- **Abort / interruption**: `/chat/abort` during generation ended the stream and the session accepted the next message immediately; dropping the SSE connection mid-stream left the session usable too.
+- **Not browser-tested**: Playwright is not installed on this host (no node_modules, no browser); the UI was verified with static HTML/JS tests and API-level SSE, as the task allows.
+
+## 2026-12-20 — Web search tool implemented and wired (branch feat/web-search)
+
+- **Core** (`web_search.py`, new top-level module): `web_search(query, max_results=5)` with a provider chain (configured backend first, then Brave when `BRAVE_API_KEY` is set, SearXNG when `WEB_SEARCH_SEARXNG_URL` is set, then DuckDuckGo -> Wikipedia), per-provider timeouts plus an overall deadline, and a logged downgrade on every failure. Bing stays selectable but is out of the default chain: from this host it answered unrelated cached results ("who won euro 2024" -> Outlook/YouTube pages), and a plausible wrong answer is worse than an honest error.
+- **Safety**: HTML stripping, invisible/bidi character removal, instruction-pattern neutralization, frame-marker spoof protection and a data-only frame around the output; URL lines reject control characters, raw whitespace and overlong values; page enrichment (off by default) opens only provider-returned URLs and validates http(s) + public addresses on every redirect hop; secret-shaped queries are refused before any request; audit params and tool log lines scrub credential-shaped substrings (`utils.redact_secrets`).
+- **Bounds**: 8-result cap, 4000-char output, 10 s whole-call budget, 300 s cache, 6 searches/min/user, 256 KB response cap per enriched page.
+- **Wiring**: TOOLS + `web` group, dispatcher branch, system/group prompt rules, intent keywords + embedding corpus + LLM-fallback group list, TOOL_LABELS/TOOL_SHORT/GROUP_LABELS (tr+en), SETTINGS_SCHEMA entries, example.env and installer template keys (preserved on re-run), packaging + CI compile list.
+- **Model measurements** (Ollama, real tool schemas, 19 web positives + 15 controls): e2b **34/34 correct**, average 4.0 s per call; e4b **34/34 correct**, 4.5 s warm (22 s average incl. ~100-130 s cold load). Queries were faithful to the prompt (Turkish prompts produced Turkish queries) and no control prompt produced a spurious `web_search`. Observed unrelated weakness: "send an email to ali@example.com saying hi" produced no tool call on both models (pre-existing, not web-related).
+- **Tests**: `tests/test_web_search.py` covers providers on mocked HTTP, fallback, cache, rate limit, framing, injection fixtures and the SSRF matrix; UI labels are pinned in `tests/test_web_search_ui.py`; prompt contracts in `tests/test_prompt_quality.py`; env/template sync in `tests/test_install_template.py`.
+
 ## 2026-12-20 — Web search for agents: research + design note (branch feat/web-search)
 
 - **Scope**: a `web_search` tool for piSynapse (small local models, self-hosted, no search account, no new dependency).
 - **Research**: official docs of OpenAI web search, Anthropic web search, Perplexity Search API, Gemini grounding, Brave, Tavily, SearXNG; OWASP LLM Top 10 2025 and Simon Willison's "lethal trifecta".
 - **Measured on this host**: DuckDuckGo html/lite = HTTP 202 anti-bot challenge (datacenter IP); Wikipedia API = 200 in 0.34-0.45 s (TR+EN); Bing HTML = 200 in 0.23 s (fragile: 1 of 3 queries parsed 0 results); SearXNG public instances = 429 / "Too Many Requests" / timeout; Brave and Tavily skipped (no key on this host).
 - **Design note**: `docs/web-search-design.md` (survey table, measurement table, decisions 1-8, latency budget, source list).
-- **Baseline test note**: the suite is green only with `LLM_BACKEND=litert`; this host's `.env` sets `ollama` and 19 SSE-scripted tests assume the LiteRT line format (pre-existing; conftest pinning follows).
+- **Baseline test note**: the suite is green only with `LLM_BACKEND=litert`; this host's `.env` sets `ollama` and 19 SSE-scripted tests assume the LiteRT line format (pre-existing; fixed in the same branch by pinning `LLM_BACKEND`/`LLM_MODEL` in `tests/conftest.py`).
 
 ## 2026-12-19 audit follow-up: S3 hardening O1-O12 (branch fix/security-s3, finished 2026-12-20)
 

@@ -48,6 +48,7 @@ piSynapse is designed to work **100% locally**. All external service integration
 | **Gmail SMTP/IMAP** | Email read/send | Email content (requires your credentials) |
 | **ProtonBridge** | ProtonMail read/send | Email content (runs locally, bridge talks to Proton servers) |
 | **Nextcloud / CalDAV** (optional) | Sync calendar, tasks (and notes) with a remote you choose | Data stays on your Nextcloud server (self-hosted or trusted provider); by default everything is local |
+| **Web search** (optional, only when you ask) | Look something up on the web | The search query goes to the chosen search provider (DuckDuckGo/Wikipedia by default, or your Brave/SearXNG). Result pages are only opened when page enrichment is enabled |
 
 When you disable all external integrations, **zero data leaves your device**. No telemetry, no analytics, no phone-home.
 
@@ -66,6 +67,7 @@ The name is aspirational, not a sharing channel. "Collective learning" mines **y
 - 📝 **Notes** — create/read/update/delete/search, stored locally per user with an optional Nextcloud remote
 - ✅ **Tasks** — create/list/complete/delete/search with in-progress/completed sections, stored locally per user
 - 🌤️ **Weather** — Real-time forecasts via Open-Meteo (no tracking)
+- 🌐 **Web search** — Keyless provider chain (DuckDuckGo → Wikipedia, opt-in Bing) with automatic fallback; optional Brave or your own SearXNG; results are framed as untrusted data and fetched URLs are SSRF-checked
 - 🧠 **Long-Term Memory** — Semantic search and deduplication using local embeddings
 - 🎤 **Voice Input** — Whisper (fast/accurate), Gemma4 native audio, or browser Web Speech transcription
 - 🔊 **Voice Output** — Piper TTS (local/offline) or browser Web Speech API
@@ -287,6 +289,43 @@ All settings are in `.env`. See [`example.env`](example.env) for the full list w
 **ProtonMail:** Install [ProtonBridge](https://proton.me/mail/bridge), enable bridge, set SMTP credentials in `.env`.
 **Nextcloud (optional):** notes, tasks and calendar are stored locally now. To sync with a remote, each user connects their own account in Settings → Connection (encrypted credential store); Nextcloud remains one possible remote. Create an [App Password](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#app-passwords) there.
 
+### Web search
+
+`web_search` gives the assistant a real web lookup without any search account.
+The query goes to a provider chain (keyless by default) and the model gets
+numbered results with title, URL and a short snippet. A failing provider is
+logged and the next one is tried, so a single blocked engine never breaks the
+tool.
+
+- Results are **untrusted data**: HTML is stripped, invisible characters are
+  removed, instruction-like patterns are neutralized and the whole block is
+  framed with an explicit data-only marker. The model reads them first; they
+  are never auto-fed back into another tool call.
+- Only URLs the search provider returned are ever opened (page enrichment is
+  off by default), and every request - including every redirect hop - must be
+  http(s) to a public address. Loopback, private, link-local and cloud-metadata
+  ranges are refused.
+- A query that looks like it carries a secret (API key, token, password) is
+  refused before anything leaves the machine; queries are masked in logs and
+  audit rows.
+- Results are cached in memory for a few minutes and limited per user per
+  minute.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `WEB_SEARCH_BACKEND` | `auto` or `duckduckgo` / `bing` / `wikipedia` / `brave` / `searxng` | `auto` |
+| `WEB_SEARCH_MAX_RESULTS` | Results per search (hard cap 8) | `5` |
+| `WEB_SEARCH_TIMEOUT` | Whole-call timeout in seconds | `10` |
+| `WEB_SEARCH_RPM` | Searches per user per minute (0 = unlimited) | `6` |
+| `WEB_SEARCH_CACHE_TTL` | In-memory result cache TTL, seconds (0 = off) | `300` |
+| `WEB_SEARCH_FETCH_PAGES` | Fetch the top N result pages for richer snippets (0-3) | `0` |
+| `WEB_SEARCH_SEARXNG_URL` | Your own SearXNG instance | — |
+| `BRAVE_API_KEY` | Brave Search API key | — |
+
+Public SearXNG instances and datacenter IPs are routinely rate-limited or
+challenged by search engines - that is exactly what the fallback chain is for.
+Bing is opt-in because it can return unrelated cached results to some IPs.
+
 ---
 
 ## API
@@ -401,6 +440,7 @@ curl http://localhost:8765/health
 - [x] **Multi-User Accounts** — Passwords, browser sessions, per-device keys, admin panel with approvals and review queue
 - [x] **Collective Learning** — Thumbs/corrections become anonymous quorum-gated routing patterns; per-user encrypted mail/Nextcloud credentials
 - [x] **Guided Onboarding** — Register/login gateway, once-shown API key ceremony, city/mail/Nextcloud steps with skip paths
+- [x] **Web Search** — Keyless provider chain with fallback, untrusted-content framing, SSRF-safe fetching
 - [ ] **Nextcloud Contacts** — CardDAV contact search
 - [ ] **Nextcloud News** — RSS feed integration
 

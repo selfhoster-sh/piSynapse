@@ -33,7 +33,7 @@ and a provider chain that works without any key.
 | SearXNG public instances | no | `searx.be` 200 with "Too Many Requests" body; `priv.au` 429; `searxng.site` timeout; `search.bus-hit.me` DNS failure | 0.3-10 s | untested | public instances are unreliable; support a user-run instance |
 | Tavily | yes | not tested — no key | — | — | documented, not implemented |
 | Wikipedia / MediaWiki API | no | **HTTP 200, real results** | 0.34-0.45 s | `tr.wikipedia.org` works | reliable keyless fallback (encyclopedic only) |
-| Bing HTML (extra probe) | no | HTTP 200, 10 results parsed | 0.23 s | mixed quality, 1 of 3 queries 0 results | optional best-effort provider, fragile |
+| Bing HTML (extra probe) | no | HTTP 200, 10 results parsed | 0.23 s | mixed quality, 1 of 3 queries 0 results | **not** in the default chain: from this IP it served unrelated cached results ("who won euro 2024" → Outlook/YouTube); opt-in via `WEB_SEARCH_BACKEND=bing` |
 
 Environment note: this server runs on a datacenter IP, which is exactly where DuckDuckGo's
 anti-bot challenge fires. On a home LAN the same request normally returns real results,
@@ -46,7 +46,7 @@ so the keyless default still starts with DuckDuckGo and falls back automatically
    eat the small model's context.
 2. **Provider chain, keyless first.** `WEB_SEARCH_BACKEND=auto` (default) tries
    Brave (only when `BRAVE_API_KEY` is set) → SearXNG (only when `WEB_SEARCH_SEARXNG_URL`
-   is set) → DuckDuckGo → Bing → Wikipedia. An explicit backend is tried first, then the
+   is set) → DuckDuckGo → Wikipedia. An explicit backend is tried first, then the
    chain continues, so a failing primary always degrades instead of erroring. Every
    attempt and downgrade is logged (provider, outcome, result count, ms).
 3. **No new dependency.** The app already depends on `httpx`; DNS/IP checks use stdlib
@@ -78,7 +78,30 @@ so the keyless default still starts with DuckDuckGo and falls back automatically
 - One provider request: ≤ 6 s; enrichment page fetch: ≤ 4 s each, concurrent, at most 3.
 - Measured provider latency here: Wikipedia 0.34-0.45 s, Bing 0.23 s, DDG challenge 0.2-0.35 s.
 
-## 5. Sources
+## 5. Model tool-selection measurements (2026-12-20, Ollama, real tool schemas)
+
+Method: the app's real `TOOLS` list (all 24 schemas) sent to `/api/chat` with
+temperature 0, think off, 256-token output cap. 34 prompts: 19 web-search
+requests (EN + TR) and 15 control prompts (weather, notes, tasks, calendar,
+memory, email, datetime, plain chat). Scored on whether `web_search` was
+called for a web request / not called for a control, plus the query text.
+
+| Model | Correct | Avg latency | Notes |
+|---|---|---|---|
+| gemma4:e2b | 34/34 | 4.0 s | queries were faithful to the prompt; Turkish prompts produced Turkish queries |
+| gemma4:e4b | 34/34 | 4.5 s warm (22 s incl. cold load) | same; cold load ~100-130 s per first call |
+
+Observed (not web-related, pre-existing): "send an email to ali@example.com
+saying hi" produced no tool call on both models, and one e2b run of a
+calendar-create prompt answered without a tool. No control prompt produced a
+spurious `web_search` call.
+
+End-to-end through the running app (SSE, 11 prompts, e2b): 10/11 scenarios
+passed after the prompt fix - every web prompt called `web_search`, and the
+one miss ("saat kaç") answered the correct time from the prompt context
+without `get_datetime`.
+
+## 6. Sources
 
 - OpenAI web search guide: https://platform.openai.com/docs/guides/tools-web-search
 - Anthropic web search tool: https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/web-search-tool
