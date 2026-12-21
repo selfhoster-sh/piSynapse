@@ -68,6 +68,11 @@ DB_PATH = os.getenv("DB_PATH", str(_REPO_ROOT / "assistant.db"))
 LLM_BACKEND = os.getenv("LLM_BACKEND", "litert").lower()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LITERT_BASE_URL = os.getenv("LITERT_BASE_URL", "http://localhost:9379")
+# -- Groq (opt-in cloud backend, OpenAI-compatible) --
+# Enabled only when the operator saves a key (Settings -> Advanced or .env).
+# An empty key means the backend is unavailable and probe_backend explains it.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 # Shared secret for piServe when PISERVE_ADMIN_TOKEN is set in .env: the
 # server then requires X-Admin-Token from every caller (admin AND chat).
 PISERVE_ADMIN_TOKEN = os.getenv("PISERVE_ADMIN_TOKEN", "")
@@ -289,6 +294,13 @@ OLLAMA_MODEL_OPTIONS = [
     {"value": "qwen2.5:3b",     "label": {"tr": "Qwen2.5 3B (hizli, tool calling, ~2GB)",  "en": "Qwen2.5 3B (fast, tool calling, ~2GB)"}},
     {"value": "qwen3:4b",        "label": {"tr": "Qwen3 4B (hizli, 119 dil)",              "en": "Qwen3 4B (fast, 119 languages)"}},
 ]
+# Offline fallback only - the live /models list of the account wins.
+GROQ_MODEL_OPTIONS = [
+    {"value": "openai/gpt-oss-20b",  "label": {"tr": "GPT-OSS 20B (hızlı)", "en": "GPT-OSS 20B (fast)"}},
+    {"value": "openai/gpt-oss-120b", "label": {"tr": "GPT-OSS 120B", "en": "GPT-OSS 120B"}},
+    {"value": "qwen/qwen3.8-27b",    "label": {"tr": "Qwen3.8 27B", "en": "Qwen3.8 27B"}},
+    {"value": "allam-2-7b",          "label": {"tr": "Allam 2 7B", "en": "Allam 2 7B"}},
+]
 
 
 # Cache for get_llm_model_options — 30s TTL to avoid hammering the backend on every settings load.
@@ -308,6 +320,56 @@ async def get_llm_model_options(backend: str | None = None) -> dict:
     return await asyncio.to_thread(_query_model_options_sync, target)
 
 
+def _groq_models_url() -> str:
+    return f"{os.getenv('GROQ_BASE_URL', GROQ_BASE_URL).rstrip('/')}/models"
+
+
+# Groq sits behind Cloudflare, which answers the default Python/urllib
+# User-Agent with HTTP 403 "error code: 1010". A browser-like UA is required
+# for the plain-urllib probe/model listing (httpx is not affected).
+_GROQ_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+
+
+def _groq_models_request():
+    import urllib.request
+
+    key = _groq_key()
+    return urllib.request.Request(
+        _groq_models_url(),
+        headers={"Authorization": f"Bearer {key}", "User-Agent": _GROQ_UA},
+    )
+
+
+def _groq_key() -> str:
+    return os.getenv("GROQ_API_KEY", GROQ_API_KEY) or ""
+
+
+def _probe_groq() -> tuple[bool, str]:
+    """Reachability + key check for Groq (sync, <=5s). Never raises.
+
+    urllib instead of the curl subprocess used for local daemons: the API key
+    must never appear in argv (visible to every process on the machine).
+    """
+    import urllib.error
+    import urllib.request
+
+    key = _groq_key()
+    if not key:
+        return False, "GROQ_API_KEY is not set (add it in settings)"
+    url = _groq_models_url()
+    try:
+        with urllib.request.urlopen(_groq_models_request(), timeout=4) as r:
+            r.read(2048)
+        return True, ""
+    except urllib.error.HTTPError as e:
+        return False, f"Groq API error HTTP {e.code} at {url}"
+    except Exception:
+        return False, f"Groq not reachable at {url}"
+
+
 def probe_backend(backend: str) -> tuple[bool, str]:
     """Reachability check against a backend's model endpoint (sync, ≤5s).
 
@@ -318,6 +380,8 @@ def probe_backend(backend: str) -> tuple[bool, str]:
     import subprocess
 
     backend = (backend or "").strip().lower()
+    if backend == "groq":
+        return _probe_groq()
     url = f"{LITERT_BASE_URL}/v1/models" if backend == "litert" else f"{OLLAMA_BASE_URL}/api/tags"
     try:
         r = subprocess.run(
@@ -344,6 +408,8 @@ def start_backend(backend: str, wait_s: float = 25.0) -> tuple[bool, str]:
 
     units = {"litert": "piserve", "ollama": "ollama"}
     backend = (backend or "").strip().lower()
+    if backend == "groq":
+        return False, "Groq is a cloud API — nothing to start (check GROQ_API_KEY)"
     if backend not in units:
         return False, f"unknown backend: {backend}"
     unit = units[backend]
@@ -406,6 +472,21 @@ def _query_model_options_sync(backend: str) -> dict:
         if result is None:
             result = OLLAMA_MODEL_OPTIONS
 
+    elif backend == "groq":
+        try:
+            import json as _json
+            import urllib.request
+            if _groq_key():
+                with urllib.request.urlopen(_groq_models_request(), timeout=5) as r:
+                    data = _json.loads(r.read().decode("utf-8", "replace"))
+                ids = sorted(m["id"] for m in data.get("data", []) if "id" in m)
+                if ids:
+                    result = [{"value": mid, "label": {"tr": mid, "en": mid}} for mid in ids]
+        except Exception:
+            pass
+        if result is None:
+            result = GROQ_MODEL_OPTIONS
+
     else:
         result = OLLAMA_MODEL_OPTIONS
 
@@ -448,7 +529,10 @@ SETTINGS_SCHEMA: dict = {
     "options": [
         {"value": "litert", "label": {"tr": "LiteRT (yerel, hızlı)", "en": "LiteRT (local, fast)"}},
         {"value": "ollama", "label": {"tr": "Ollama (yerel)", "en": "Ollama (local)"}},
+        {"value": "groq", "label": {"tr": "Groq (bulut, API anahtarı gerekir)", "en": "Groq (cloud, API key required)"}},
     ]},
+    "GROQ_API_KEY":       {"type": "str",   "default": "",   "label": {"tr": "Groq API Anahtarı", "en": "Groq API Key"},
+        "desc": {"tr": "Yalnızca Groq motorunu kullanmak isterseniz girin (gsk_...). Boş = Groq devre dışı. Anahtar .env dosyasında saklanır ve arayüzde maskelenir.", "en": "Enter only if you want to use the Groq engine (gsk_...). Empty = Groq disabled. The key is stored in .env and masked in the UI."}},
     # Read live by messages.get_message() — deliberately NOT restart-required.
     "UI_LANGUAGE":        {"type": "select", "default": "en", "label": {"tr": "Asistan Dili (sistem mesajları)", "en": "Assistant Language (system messages)"}, "options": [
         {"value": "tr", "label": {"tr": "Türkçe",   "en": "Turkish"}},
@@ -610,6 +694,8 @@ def sync_config():
         ("ASSISTANT_USER", "ASSISTANT_USER"),
         ("DEFAULT_USER", "ASSISTANT_USER"),
         ("MAIL_PROVIDER", "MAIL_PROVIDER"),
+        ("GROQ_API_KEY", "GROQ_API_KEY"),
+        ("GROQ_BASE_URL", "GROQ_BASE_URL"),
         ("WEB_SEARCH_BACKEND", "WEB_SEARCH_BACKEND"),
         ("WEB_SEARCH_SEARXNG_URL", "WEB_SEARCH_SEARXNG_URL"),
         ("BRAVE_API_KEY", "BRAVE_API_KEY"),

@@ -255,3 +255,18 @@ def test_litert_log_is_created_owner_only():
     install_py = _read("install.py")
     assert "os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)" in install_py
     assert 'open(log_path, "ab")' not in install_py
+
+
+def test_groq_keys_present_everywhere():
+    """Opt-in Groq backend: the key is preserved on installer re-runs."""
+    example_env = _read("example.env")
+    install_py = _read("install.py")
+    config_py = _read("config.py")
+
+    for key in ("GROQ_API_KEY", "GROQ_BASE_URL"):
+        for content in (example_env, install_py):
+            m = re.search(rf"^{key}=(.*)$", content, re.M)
+            assert m, f"{key}= line missing"
+        assert f'"{key}"' in install_py  # preserved_keys
+    assert 'os.getenv("GROQ_API_KEY", "")' in config_py
+    assert 'os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")' in config_py

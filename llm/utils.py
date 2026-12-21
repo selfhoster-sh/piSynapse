@@ -408,6 +408,22 @@ def litert_auth_headers() -> dict[str, str]:
     return {"X-Admin-Token": token} if token else {}
 
 
+def groq_auth_headers() -> dict[str, str]:
+    """Bearer header for the Groq API (empty when no key is configured)."""
+    key = str(get("GROQ_API_KEY", "") or "")
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+def llm_auth_headers(backend: str | None = None) -> dict[str, str]:
+    """Auth headers for the active LLM backend (piServe token or Groq key)."""
+    backend = (backend or get("LLM_BACKEND", "litert") or "litert").strip().lower()
+    if backend == "groq":
+        return groq_auth_headers()
+    if backend == "litert":
+        return litert_auth_headers()
+    return {}
+
+
 def _get_client() -> httpx.AsyncClient:
     global _http_client
     timeout = float(get("LLM_TIMEOUT", 600))

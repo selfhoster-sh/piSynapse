@@ -246,7 +246,7 @@ class _FakeAsyncClient:
     async def __aexit__(self, *a):
         return False
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         _FakeAsyncClient.calls.append((url, json))
         if _FakeAsyncClient.behavior == "crash":
             raise RuntimeError("ollama runner crashed")

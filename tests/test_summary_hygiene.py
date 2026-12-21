@@ -27,7 +27,7 @@ class _Client:
         self.reply = reply_content
         self.payloads = []
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         self.payloads.append({"url": url, "json": json})
         return _Resp(self.reply)
 

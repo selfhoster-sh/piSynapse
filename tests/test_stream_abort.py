@@ -62,7 +62,7 @@ class _SeqClient:
         self._rounds = list(rounds)
         self.payloads = []
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         self.payloads.append(json)
         return _SeqResp(self._rounds.pop(0))
 

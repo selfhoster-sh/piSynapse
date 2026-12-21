@@ -29,7 +29,7 @@ class _FakeResp:
 class _SlowClient:
     """A stalled engine: the post never answers."""
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         await asyncio.sleep(30)
         raise AssertionError("unreachable")
 
@@ -39,7 +39,7 @@ class _FastClient:
         self._payload = payload
         self.payloads = []
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         self.payloads.append(json)
         return _FakeResp(self._payload)
 
@@ -53,7 +53,7 @@ class _ErrResp:
 
 
 class _ErrClient:
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         return _ErrResp()
 
 

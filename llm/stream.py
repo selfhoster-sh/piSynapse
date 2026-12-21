@@ -7,6 +7,7 @@ import time
 from config import (
     DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_NUM_CTX,
+    GROQ_BASE_URL,
     LITERT_BASE_URL,
     OLLAMA_BASE_URL,
     get,
@@ -152,19 +153,20 @@ def _build_round_request(backend: str, full_msgs: list[dict], current_msgs: list
     tools_tokens = 0
     if use_tools and filtered_tools:
         tools_tokens = len(json.dumps(filtered_tools, ensure_ascii=False)) // 4
-    if backend == "litert":
+    if backend in ("litert", "groq"):
         payload = _build_payload(
             trim_messages_for_context(
-                _normalize_messages_for_backend(full_msgs + current_msgs, backend="litert"),
+                _normalize_messages_for_backend(full_msgs + current_msgs, backend=backend),
                 context_window=int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX)),
                 reserved_output=int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)),
                 tools_tokens=tools_tokens,
             ),
             stream=True, think=think, use_tools=use_tools, tool_list=filtered_tools,
-            backend="litert", reasoning_effort=reasoning_effort,
-            session_cache_key=session_cache_key,
+            backend=backend, reasoning_effort=reasoning_effort,
+            session_cache_key=session_cache_key if backend == "litert" else None,
         )
-        url = f"{LITERT_BASE_URL}/v1/chat/completions"
+        url = (f"{LITERT_BASE_URL}/v1/chat/completions" if backend == "litert"
+               else f"{GROQ_BASE_URL.rstrip('/')}/chat/completions")
     else:
         payload = _build_payload(
             trim_messages_for_context(
@@ -301,7 +303,9 @@ async def chat_with_ollama_stream(
         escalate_now = False
 
         try:
-            async with client.stream("POST", url, json=payload) as resp:
+            from .utils import llm_auth_headers
+            async with client.stream("POST", url, json=payload,
+                                     headers=llm_auth_headers(backend)) as resp:
                 try:
                     resp.raise_for_status()
                 except Exception as e:
@@ -324,7 +328,7 @@ async def chat_with_ollama_stream(
                     if not raw:
                         continue
 
-                    if backend == "litert":
+                    if backend in ("litert", "groq"):
                         if raw.startswith("data: "):
                             raw = raw[6:]
                         if raw == "[DONE]":
@@ -339,7 +343,7 @@ async def chat_with_ollama_stream(
                             err = chunk["error"]
                             if isinstance(err, dict):
                                 err = err.get("message", str(err))
-                            raise RuntimeError(f"litert stream error: {err}")
+                            raise RuntimeError(f"{backend} stream error: {err}")
                         choice = chunk.get("choices", [{}])[0]
                         delta = choice.get("delta", {})
                         token = delta.get("content", "")
@@ -512,14 +516,15 @@ async def chat_with_ollama_stream(
             yield {"gen_retry": {"reason": "tool_leak"}}
             try:
                 retry_msgs = await _build_full_messages(messages, memories or [], summary, session_id, tool_group=tool_group, user_id=user_id or "default") + current_msgs
-                if backend == "litert":
+                if backend in ("litert", "groq"):
                     retry_payload = _build_payload(
-                        _normalize_messages_for_backend(retry_msgs, backend="litert"),
+                        _normalize_messages_for_backend(retry_msgs, backend=backend),
                         stream=False, think=True, use_tools=True, tool_list=filtered_tools,
-                        backend="litert", reasoning_effort=reasoning_effort,
-                        session_cache_key=cache_key,
+                        backend=backend, reasoning_effort=reasoning_effort,
+                        session_cache_key=cache_key if backend == "litert" else None,
                     )
-                    retry_url = f"{LITERT_BASE_URL}/v1/chat/completions"
+                    retry_url = (f"{LITERT_BASE_URL}/v1/chat/completions" if backend == "litert"
+                                 else f"{GROQ_BASE_URL.rstrip('/')}/chat/completions")
                 else:
                     retry_payload = _build_payload(
                         retry_msgs,
@@ -527,10 +532,11 @@ async def chat_with_ollama_stream(
                         backend="ollama", reasoning_effort=reasoning_effort,
                     )
                     retry_url = f"{OLLAMA_BASE_URL}/api/chat"
-                resp2 = await client.post(retry_url, json=retry_payload)
+                from .utils import llm_auth_headers
+                resp2 = await client.post(retry_url, json=retry_payload, headers=llm_auth_headers(backend))
                 resp2.raise_for_status()
                 rj2 = resp2.json()
-                msg2 = rj2["choices"][0]["message"] if backend == "litert" else (rj2.get("message") or {})
+                msg2 = rj2["choices"][0]["message"] if backend in ("litert", "groq") else (rj2.get("message") or {})
                 tc2 = msg2.get("tool_calls") or []
                 if tc2:
                     logger.info("Recovered tool calls via think-mode retry (streaming)")

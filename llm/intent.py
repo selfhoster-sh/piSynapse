@@ -4,7 +4,7 @@ import logging
 import re
 from pathlib import Path
 
-from config import LITERT_BASE_URL, OLLAMA_BASE_URL, get
+from config import GROQ_BASE_URL, LITERT_BASE_URL, OLLAMA_BASE_URL, get
 from utils import log_preview
 
 from .utils import _get_client
@@ -736,12 +736,16 @@ async def _llm_classify_call(system: str, user: str, max_tokens: int = 20) -> st
         ],
         "stream": False,
         "max_tokens": max_tokens,
-        "max_completion_tokens": max_tokens,
     }
     try:
-        if backend == "litert":
-            url = f"{LITERT_BASE_URL}/v1/chat/completions"
+        if backend in ("litert", "groq"):
+            if backend == "litert":
+                payload["max_completion_tokens"] = max_tokens
+                url = f"{LITERT_BASE_URL}/v1/chat/completions"
+            else:
+                url = f"{GROQ_BASE_URL.rstrip('/')}/chat/completions"
         else:
+            payload["max_completion_tokens"] = max_tokens
             # Explicit think=False: thinking-capable models (gemma4) otherwise
             # burn the tiny num_predict budget on hidden reasoning -> slow,
             # always-empty classification.
@@ -754,13 +758,14 @@ async def _llm_classify_call(system: str, user: str, max_tokens: int = 20) -> st
         # the setup phase of every chat for minutes. Hard budget; on timeout
         # the existing except-path degrades to question/None. Applies to
         # both backends (the wait_for wraps the shared post).
+        from llm.utils import llm_auth_headers
         resp = await asyncio.wait_for(
-            client.post(url, json=payload),
+            client.post(url, json=payload, headers=llm_auth_headers(backend)),
             timeout=float(get("INTENT_LLM_TIMEOUT", 10) or 10),
         )
         resp.raise_for_status()
         rj = resp.json()
-        if backend == "litert":
+        if backend in ("litert", "groq"):
             return rj["choices"][0]["message"]["content"].strip().lower()
         return rj["message"]["content"].strip().lower()
     except Exception as e:

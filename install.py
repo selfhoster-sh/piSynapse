@@ -1413,6 +1413,11 @@ LLM_BACKEND={LLM_BACKEND}
 OLLAMA_BASE_URL=http://localhost:11434
 LITERT_BASE_URL=http://localhost:{LITERT_PORT}
 
+# --- Groq (optional cloud LLM backend) ---
+# Opt-in: paste a key (gsk_...) and pick LLM_BACKEND=groq in Settings.
+GROQ_API_KEY=
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+
 # --- Model ---
 # Keep these in sync with config.DEFAULT_LLM_NUM_CTX / DEFAULT_LLM_MAX_OUTPUT_TOKENS.
 LLM_MODEL={LLM_MODEL}
@@ -1724,7 +1729,7 @@ def step_env() -> None:
 
     # Preserve any existing values not re-asked above.
     preserved_keys = {
-        "OLLAMA_BASE_URL", "LITERT_BASE_URL", "LLM_NUM_CTX", "LLM_NUM_BATCH",
+        "OLLAMA_BASE_URL", "LITERT_BASE_URL", "GROQ_API_KEY", "GROQ_BASE_URL", "LLM_NUM_CTX", "LLM_NUM_BATCH",
         "LLM_TEMPERATURE", "LLM_TOP_P", "LLM_TOP_K", "LLM_KEEP_ALIVE", "LLM_TIMEOUT",
         "INTENT_LLM_TIMEOUT",
         "SSE_READ_IDLE_TIMEOUT",

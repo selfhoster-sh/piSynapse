@@ -1,0 +1,149 @@
+"""Groq backend (opt-in cloud, OpenAI-compatible).
+
+Covers the pieces that differ from the local backends: payload shape
+(no litert-only extensions), per-request bearer auth, OpenAI-style message
+normalization, the streaming request builder, model listing and the probe.
+"""
+
+import asyncio
+import json
+
+import config
+from llm.chat import _llm_request
+from llm.payload import _build_payload, _normalize_messages_for_backend
+from llm.stream import _build_round_request
+from llm.utils import llm_auth_headers
+
+
+class _Resp:
+    def __init__(self, body):
+        self._body = body
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._body
+
+
+def test_groq_payload_is_openai_compatible(monkeypatch):
+    monkeypatch.setattr(config, "LLM_MODEL", "llama-3.3-70b-versatile")
+    p = _build_payload([{"role": "user", "content": "hi"}],
+                       think=False, use_tools=True, backend="groq")
+    assert p["model"] == "llama-3.3-70b-versatile"
+    assert p["max_tokens"] == config.LLM_MAX_OUTPUT_TOKENS
+    assert "tools" in p
+    # litert-only extensions must not leak into the OpenAI-compatible payload
+    for unsupported in ("top_k", "reasoning_effort", "session_id",
+                        "max_completion_tokens", "think", "options", "keep_alive"):
+        assert unsupported not in p
+
+
+def test_groq_model_name_keeps_its_format(monkeypatch):
+    # litert uses dashes; Groq ids (e.g. openai/gpt-oss-120b) must pass as-is.
+    monkeypatch.setattr(config, "LLM_MODEL", "openai/gpt-oss-120b")
+    p = _build_payload([{"role": "user", "content": "hi"}], use_tools=False, backend="groq")
+    assert p["model"] == "openai/gpt-oss-120b"
+
+
+def test_auth_headers_per_backend(monkeypatch):
+    monkeypatch.setattr(config, "PISERVE_ADMIN_TOKEN", "tok")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_x")
+    assert llm_auth_headers("litert") == {"X-Admin-Token": "tok"}
+    assert llm_auth_headers("groq") == {"Authorization": "Bearer gsk_x"}
+    assert llm_auth_headers("ollama") == {}
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    assert llm_auth_headers("groq") == {}
+
+
+def test_groq_request_url_auth_and_parse(monkeypatch):
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_test")
+    seen = {}
+
+    class C:
+        async def post(self, url, json, headers=None):
+            seen.update(url=url, headers=headers)
+            return _Resp({"choices": [{"message": {"content": "ok"},
+                                       "finish_reason": "stop"}]})
+
+    import llm.chat as lc
+    monkeypatch.setattr(lc, "_get_client", lambda: C())
+    rj, msg, err = asyncio.run(
+        _llm_request([{"role": "user", "content": "hi"}], use_tools=False))
+    assert err is None and msg["content"] == "ok"
+    assert seen["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert seen["headers"] == {"Authorization": "Bearer gsk_test"}
+    assert rj["done_reason"] == "stop"
+
+
+def test_groq_message_normalization():
+    msgs = [
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "web_search", "arguments": {"query": "x"}}}]},
+        {"role": "tool", "tool_name": "web_search", "content": "res", "tool_call_id": "1"},
+    ]
+    out = _normalize_messages_for_backend(msgs, backend="groq")
+    # arguments must be a JSON string on the wire
+    assert isinstance(out[0]["tool_calls"][0]["function"]["arguments"], str)
+    # tool attribution uses the OpenAI `name` field, no custom tool_name key
+    assert out[1]["name"] == "web_search"
+    assert "tool_name" not in out[1]
+
+
+def test_build_round_request_groq(monkeypatch):
+    monkeypatch.setattr(config, "LLM_MODEL", "llama-3.3-70b-versatile")
+    payload, url = _build_round_request(
+        "groq", [{"role": "system", "content": "s"}], [], False, None, False, "")
+    assert url == "https://api.groq.com/openai/v1/chat/completions"
+    assert payload["model"] == "llama-3.3-70b-versatile"
+    assert payload["stream"] is True
+    assert "reasoning_effort" not in payload
+
+
+def test_groq_probe_without_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    ok, detail = config.probe_backend("groq")
+    assert not ok
+    assert "GROQ_API_KEY" in detail
+
+
+def test_start_backend_groq_has_nothing_to_start():
+    ok, detail = config.start_backend("groq")
+    assert not ok
+    assert "cloud" in detail.lower()
+
+
+def test_groq_model_options_from_live_api(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_x")
+
+    class _HTTP:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=None):
+            return json.dumps({"data": [{"id": "m-b"}, {"id": "m-a"}]}).encode()
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=0: _HTTP())
+    config._MODEL_OPTIONS_CACHE.update({"data": [], "ts": 0.0, "backend": ""})
+    opts = config._query_model_options_sync("groq")
+    assert [o["value"] for o in opts] == ["m-a", "m-b"]
+
+
+def test_groq_model_options_offline_fallback(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    config._MODEL_OPTIONS_CACHE.update({"data": [], "ts": 0.0, "backend": ""})
+    assert config._query_model_options_sync("groq") == config.GROQ_MODEL_OPTIONS
+
+
+def test_groq_is_wired_into_settings():
+    assert any(o["value"] == "groq" for o in config.SETTINGS_SCHEMA["LLM_BACKEND"]["options"])
+    assert "GROQ_API_KEY" in config.SETTINGS_SCHEMA
+    # settable from settings (not protected), but masked by the API because
+    # its name contains API_KEY
+    assert "GROQ_API_KEY" not in config.PROTECTED_SETTINGS

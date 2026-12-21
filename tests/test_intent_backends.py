@@ -32,7 +32,7 @@ class _IntentClient:
         self.fail = fail
         self.posts = []
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         self.posts.append((url, json))
         if self.fail:
             raise RuntimeError("backend down")
@@ -200,3 +200,19 @@ def test_relaxed_resume_falls_back_to_history_markers(monkeypatch):
     history = [{"role": "user", "content": "internette person of interest araştır"}]
     assert asyncio.run(li.resolve_resume_context(
         "hakkında daha fazla bilgi", history, session_id="s", user_id="u", relaxed=True)) == "web"
+
+
+def test_llm_fallback_groq_branch(monkeypatch):
+    import config
+
+    monkeypatch.setattr(li, "_tool_embed_cache", [])
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_x")
+    _patch_cfg(monkeypatch, backend="groq", llm_fallback="on")
+    client = _IntentClient(body={"choices": [{"message": {"content": "Web"}}]})
+    monkeypatch.setattr(li, "_get_client", lambda: client)
+
+    intent, group = asyncio.run(li._classify_intent("bana bir şarkı önerir misin"))
+
+    assert (intent, group) == ("action", "web")
+    url, _payload = client.posts[0]
+    assert url == "https://api.groq.com/openai/v1/chat/completions"
