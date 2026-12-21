@@ -42,11 +42,12 @@ so the keyless default still starts with DuckDuckGo and falls back automatically
 Measured follow-up (2026-12-21): Wikimedia's edge answered **HTTP/1.1 requests from this
 host with 429** (`retry-after: 10`) while the **same URL over HTTP/2 returned 200** -
 curl `--http1.1` vs `--http2` reproduces it, cookies do not change it. httpx speaks
-HTTP/2 only with the `h2` package, which is not a dependency and was not added; so the
-Wikipedia fallback can be throttled here. Wikipedia's fuzzy full-text ranking is also
-weak for mixed queries ("person of interest dizi hakkında bilgi" returned unrelated TV
-shows), which is why the provider retries with a title prefix and drops irrelevant hits
-instead of returning them confidently.
+HTTP/2 only with the `h2` package; that small pure-Python dependency was approved by the
+user and added, so the web search client now negotiates h2 (`http2=True`) and the
+fallback is no longer throttled by the HTTP version. Wikipedia's fuzzy full-text
+ranking is also weak for mixed queries ("person of interest dizi hakkında bilgi"
+returned unrelated TV shows), which is why the provider retries with a title prefix
+and drops irrelevant hits instead of returning them confidently.
 
 ## 3. Decisions
 

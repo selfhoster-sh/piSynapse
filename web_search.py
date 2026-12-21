@@ -804,9 +804,16 @@ def reset_state() -> None:
 
 
 def _get_client() -> httpx.AsyncClient:
-    """HTTP client factory - the seam tests replace with a MockTransport."""
+    """HTTP client factory - the seam tests replace with a MockTransport.
+
+    ``http2=True`` is deliberate: Wikimedia's edge answers HTTP/1.1 requests
+    from some hosts with 429 while the same URL over HTTP/2 returns 200
+    (measured 2026-12-21). The h2 package is a small pure-Python dependency;
+    servers without HTTP/2 simply stay on 1.1.
+    """
     return httpx.AsyncClient(
         follow_redirects=False,
+        http2=True,
         timeout=httpx.Timeout(float(get("WEB_SEARCH_TIMEOUT", _DEFAULT_TIMEOUT) or _DEFAULT_TIMEOUT)),
     )
 

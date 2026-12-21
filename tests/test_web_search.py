@@ -384,6 +384,19 @@ def test_invisible_and_bidi_characters_are_removed():
     assert "this" in out
 
 
+def test_client_requests_http2(monkeypatch):
+    """The web client must offer h2 via ALPN (Wikimedia throttles HTTP/1.1)."""
+    seen = {}
+
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(ws.httpx, "AsyncClient", fake)
+    ws._get_client()
+    assert seen.get("http2") is True
+
+
 def test_output_length_is_capped():
     long = "word " * 5000
     out = ws._format_results(

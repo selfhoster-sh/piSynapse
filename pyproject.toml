@@ -25,6 +25,7 @@ dependencies = [
     "piper-tts>=1.2.0",
     "icalendar>=5.0.0",
     "radicale>=3.9.3",
+    "h2>=4.4.0",
 ]
 
 [project.optional-dependencies]
