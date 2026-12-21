@@ -205,8 +205,8 @@ def test_web_followup_injects_previous_web_context(monkeypatch):
     monkeypatch.setattr(rc, "chat_with_ollama", fake_chat)
     _call(_req(message="oyuncular hakkında daha detaylı bilgi"))
     assert captured["args"][0] == "s1"
-    assert any(m.get("role") == "system" and "PREVIOUS WEB RESULTS" in (m.get("content") or "")
-               for m in captured["history"])
+    assert any("PREVIOUS WEB RESULTS" in (m.get("content") or "")
+               for m in captured["history"] if m.get("role") == "user")
 
 
 def test_non_web_followup_does_not_inject(monkeypatch):

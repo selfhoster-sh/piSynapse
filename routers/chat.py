@@ -143,16 +143,21 @@ async def _inject_previous_web_context(history: list[dict], session_id: str,
 
     The result itself was never persisted in history; ``previous_web_context``
     re-runs the audited query (cached) and extracts what the new question is
-    about. Inserted as a system message right before the current user message.
+    about. Attached to the current user turn in memory (never stored).
     """
     from web_search import previous_web_context
 
     block = await previous_web_context(session_id, user_id, message)
     if not block:
         return False
-    idx = next((i for i in range(len(history) - 1, -1, -1)
-                if history[i].get("role") == "user"), len(history))
-    history.insert(idx, {"role": "system", "content": block})
+    # Attach to the CURRENT user turn (in memory only - the stored message is
+    # untouched). A mid-conversation system message is treated as background
+    # by the small model and ignored; context inside the user turn is used.
+    last_user = next((m for m in reversed(history) if m.get("role") == "user"), None)
+    if last_user is not None:
+        last_user["content"] = (last_user.get("content") or "") + "\n\n" + block
+    else:
+        history.append({"role": "user", "content": block})
     return True
 
 

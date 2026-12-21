@@ -22,6 +22,12 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Follow-up context, iteration 2: user-turn injection (branch feat/web-search)
+
+- Measured through the live app: routing to web + previous-result restoration worked, but e2b ignored a mid-conversation SYSTEM message and answered from memory. Moving the block into the current user turn (in memory only, stored message untouched) made the model call web_search with a refined query ("Person of Interest dizisi oyuncu kadrosu") in the next run.
+- The web group prompt now also tells the model to use PREVIOUS WEB RESULTS first and never invent names.
+- Residual gap measured honestly: cast pages either block the fetcher (sinefil 403) or keep the list behind JS/navigation, so snippets often do not contain the names, and the 2B-class model still summarizes vaguely. The pipeline (route -> restore -> refined search) is correct; synthesis quality is the model's limit.
+
 ## 2026-12-21 — Web follow-ups keep their search context (branch feat/web-search)
 
 - **Why**: after a web answer, "oyuncular hakkında daha detaylı bilgi ver" was classified as pure chat (no tools) and answered from model memory - the tool result is not in the SQLite history, so the model could not see it anymore.
