@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — MCP data bridge P0: read-only stdio server (branch main)
+
+- **Why**: the assistant's own small models cap its usefulness; the data layer is what is worth keeping. Exposing notes/tasks/calendar over MCP lets any good model use piSynapse's data while the data stays local (`docs/mcp-data-bridge-design.md`).
+- **What**: `mcp_server.py` (new top-level module, stdlib-only) speaks newline-delimited JSON-RPC 2.0 over stdio: `initialize`, `ping`, `tools/list`, `tools/call`, notifications ignored. Five read-only tools: `agenda`, `search_notes`, `get_note`, `list_tasks`, `free_busy`. Every tool goes through the local REST API with a device key (`PISYNAPSE_BASE_URL`, `PISYNAPSE_API_KEY`), so auth, ownership and validation stay in one place.
+- **Safety**: note/task/event text is wrapped in an `<untrusted-data>` frame (synced content may carry injected instructions); output is clipped (4000 chars, 3500 per note); HTTP and connection errors become `isError` tool results, never crashes; nothing but protocol messages goes to stdout.
+- **Tests**: `tests/test_mcp_server.py` - protocol surface, tool merge/filter/framing, error paths, and the stdio loop; 16 passed.
+
 ## 2026-12-21 — Dependency refresh from Dependabot findings (branch main)
 
 - **Finding**: 90 open Dependabot alerts, all transitive pins in `requirements-lock.txt` (plus one dev-only npm `playwright`). Highest severity: 5 critical on Pillow and 1 critical on certifi (the TLS CA bundle).
