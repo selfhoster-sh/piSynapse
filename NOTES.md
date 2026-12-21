@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Web search quality: query-aware snippets + enrichment on by default (branch feat/web-search)
+
+- **Why**: a live test ("person of interest dizisini internette araştır") returned real search results, but the snippets did not contain the cast and the model filled the gap with invented actors. The answer usually lives INSIDE the top pages, not in the 320-char search snippet.
+- **Change** (`web_search.py`): `_html_to_text` drops semantic chrome (nav/header/footer/aside/form) before stripping tags; `_extract_relevant` keeps windows around the query's content words (merged, capped) so the enriched snippet talks about what was asked; `_enrich` is query-aware and uses it. `WEB_SEARCH_FETCH_PAGES` default 0 -> 2 (measured: with 1 page a cast page at rank 2 was missed; 2 concurrent fetches stay inside the 10 s budget).
+- **Measured**: opecro cast page -> "Jim Caviezel John Reese ... Michael Emerson Harold Finch" now reaches the model; without chrome removal the snippet was the site menu.
+- **Tests**: extraction (query passages, no-hit fallback, empty inputs, cap), chrome removal; full suite green.
+
 ## 2026-12-21 — Wikipedia fallback relevance + HTTP/1.1 throttling finding (branch feat/web-search)
 
 - **Problem**: with DuckDuckGo challenged, the Wikipedia fallback returned unrelated articles for "person of interest dizi hakkında bilgi" (Erkenci Kuş, Iran, Yasak Elma) - confident garbage is worse than an honest error.

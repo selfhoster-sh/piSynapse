@@ -318,7 +318,7 @@ tool.
 | `WEB_SEARCH_TIMEOUT` | Whole-call timeout in seconds | `10` |
 | `WEB_SEARCH_RPM` | Searches per user per minute (0 = unlimited) | `6` |
 | `WEB_SEARCH_CACHE_TTL` | In-memory result cache TTL, seconds (0 = off) | `300` |
-| `WEB_SEARCH_FETCH_PAGES` | Fetch the top N result pages for richer snippets (0-3) | `0` |
+| `WEB_SEARCH_FETCH_PAGES` | Fetch the top N result pages for richer snippets (0-3) | `2` |
 | `WEB_SEARCH_SEARXNG_URL` | Your own SearXNG instance | — |
 | `BRAVE_API_KEY` | Brave Search API key | — |
 

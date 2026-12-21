@@ -198,6 +198,9 @@ async def _safe_get(
 _SCRIPT_STYLE_RE = re.compile(
     r"(?is)<(script|style|noscript|template|svg|head)\b[^>]*>.*?</\1\s*>"
 )
+# Site chrome (menus, breadcrumbs, footers, forms) is link soup that would
+# otherwise sit at the top of the extracted text and win every query match.
+_CHROME_RE = re.compile(r"(?is)<(nav|header|footer|aside|form)\b[^>]*>.*?</\1\s*>")
 _COMMENT_RE = re.compile(r"(?s)<!--.*?-->")
 _TAG_RE = re.compile(r"(?s)<[^>]*>")
 _META_DESC_RE = re.compile(
@@ -688,12 +691,14 @@ async def _search_with_fallback(
 
 # ── Enrichment: fetch backend-produced URLs only ─────────────────────────────
 
-async def _enrich(client: httpx.AsyncClient, results: list[dict], pages: int) -> dict[str, str]:
+async def _enrich(client: httpx.AsyncClient, results: list[dict], pages: int, query: str = "") -> dict[str, str]:
     """Fetch the top results' pages for a better snippet (best effort).
 
     Only URLs that came out of the search backend are opened - the model
     never supplies a URL here. Each fetch is SSRF-guarded, size-capped and
-    time-boxed; failures keep the provider snippet.
+    time-boxed; failures keep the provider snippet. The extracted snippet is
+    query-aware: navigation chrome and unrelated paragraphs are dropped in
+    favor of the passages that actually talk about what was asked.
     """
     targets = results[: max(0, min(pages, _MAX_FETCH_PAGES))]
 
@@ -702,10 +707,10 @@ async def _enrich(client: httpx.AsyncClient, results: list[dict], pages: int) ->
             _final, ctype, body = await _safe_get(client, r["url"], timeout=_PAGE_TIMEOUT)
             text = body.decode("utf-8", "replace")
             if ctype == "text/plain":
-                snippet = text
+                raw = text
             else:
-                snippet = _meta_description(text) or _html_to_text(text)
-            return r["url"], " ".join(snippet.split())[:600]
+                raw = _meta_description(text) + " " + _html_to_text(text)
+            return r["url"], _extract_relevant(raw, query, limit=600)
         except (WebSearchError, httpx.HTTPError) as e:
             logger.info("web_search enrich failed url=%s (%s)", log_preview(r["url"], 80), e)
             return r["url"], ""
@@ -714,9 +719,42 @@ async def _enrich(client: httpx.AsyncClient, results: list[dict], pages: int) ->
     return {url: snip for url, snip in pairs if snip}
 
 
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _extract_relevant(text: str, query: str, limit: int = 600) -> str:
+    """Pick the parts of ``text`` that talk about ``query``.
+
+    Positions of the query's content words are found case-insensitively and a
+    window is kept around each hit (merged when they overlap), so a page whose
+    cast list sits in one long unpunctuated run still yields the cast lines
+    instead of its navigation menu. Falls back to the head of the text when
+    nothing matches.
+    """
+    flat = " ".join((text or "").split())
+    if not flat:
+        return ""
+    tokens = _significant_tokens(query)
+    if not tokens:
+        return flat[:limit]
+    spans: list[list[int]] = []
+    for tok in tokens:
+        for m in re.finditer(re.escape(tok), flat, re.IGNORECASE):
+            a, b = max(0, m.start() - 120), min(len(flat), m.end() + 180)
+            if spans and a <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], b)
+            else:
+                spans.append([a, b])
+    if not spans:
+        return flat[:limit]
+    out = " … ".join(flat[a:b] for a, b in spans)
+    return out[:limit].rstrip()
+
+
 def _html_to_text(page: str) -> str:
     """Readable text of a page: drop chrome, keep the body prose."""
-    text = _SCRIPT_STYLE_RE.sub(" ", page or "")
+    text = _CHROME_RE.sub(" ", page or "")
+    text = _SCRIPT_STYLE_RE.sub(" ", text)
     text = _COMMENT_RE.sub(" ", text)
     text = _TAG_RE.sub(" ", text)
     return " ".join(_html.unescape(text).split())
@@ -863,8 +901,8 @@ async def web_search(query, max_results=None, *, user_id: str = "default") -> st
                 out = (f"ERROR: Web search is unavailable right now "
                        f"(tried: {detail}). Check the server's internet connection.")
                 return out
-            pages = int(get("WEB_SEARCH_FETCH_PAGES", 0) or 0)
-            enriched = await _enrich(client, results, pages) if pages > 0 else {}
+            pages = int(get("WEB_SEARCH_FETCH_PAGES", 1) or 0)
+            enriched = await _enrich(client, results, pages, q) if pages > 0 else {}
     except Exception:
         logger.exception("web_search failed")
         return "ERROR: Web search failed. Check server logs."

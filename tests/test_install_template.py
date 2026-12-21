@@ -173,7 +173,7 @@ def test_web_search_keys_present_everywhere():
                          ("WEB_SEARCH_TIMEOUT", "10"),
                          ("WEB_SEARCH_RPM", "6"),
                          ("WEB_SEARCH_CACHE_TTL", "300"),
-                         ("WEB_SEARCH_FETCH_PAGES", "0")):
+                         ("WEB_SEARCH_FETCH_PAGES", "2")):
         assert _env_literal(example_env, key) == default
         assert _env_literal(install_py, key) == default
         assert f'"{key}"' in install_py  # preserved_keys

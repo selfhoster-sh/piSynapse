@@ -538,10 +538,31 @@ async def test_enrichment_fetches_only_backend_urls_and_stays_untrusted(monkeypa
     assert "[neutralized]" in out
 
 
-def test_html_to_text_drops_scripts_and_styles():
+def test_html_to_text_drops_scripts_styles_and_chrome():
     text = ws._html_to_text("<html><head><style>x{}</style><script>bad()</script></head>"
-                            "<body><p>Hello <b>world</b></p></body></html>")
+                            "<body><nav>menu</nav><header>top</header>"
+                            "<p>Hello <b>world</b></p><footer>foot</footer></body></html>")
     assert text == "Hello world"
+
+
+def test_extract_relevant_prefers_query_passages():
+    # One long unpunctuated run: nav junk first, the answer in the middle.
+    text = ("Anasayfa / Diziler / Person of Interest / Oyuncular "
+            "Kadro Toplam 250 Oyuncu Jim Caviezel John Reese Michael Emerson Harold Finch "
+            "Kevin Chapman Lionel Fusco " * 3)
+    out = ws._extract_relevant(text, "Person of Interest oyuncular", limit=600)
+    assert "Jim Caviezel" in out and "Harold Finch" in out
+    assert len(out) <= 600
+
+
+def test_extract_relevant_falls_back_to_head_without_hits():
+    text = "Grandma's soup recipe. Simmer the tomatoes."
+    assert ws._extract_relevant(text, "quantum physics", limit=100) == text[:100]
+
+
+def test_extract_relevant_empty_inputs():
+    assert ws._extract_relevant("", "anything") == ""
+    assert ws._extract_relevant("some text", "") == "some text"
 
 
 # ── Dispatcher + audit masking ───────────────────────────────────────────
