@@ -147,3 +147,82 @@ def test_groq_is_wired_into_settings():
     # settable from settings (not protected), but masked by the API because
     # its name contains API_KEY
     assert "GROQ_API_KEY" not in config.PROTECTED_SETTINGS
+
+
+# ── Quota counters (rate-limit headers -> UI) ────────────────────────────
+
+def test_groq_rate_limits_parsing():
+    from llm.utils import groq_rate_limits
+
+    headers = {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-remaining-requests": "98",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "7739",
+        "x-ratelimit-reset-requests": "28m48s",
+        "x-ratelimit-reset-tokens": "1.957s",
+    }
+    rl = groq_rate_limits(headers)
+    assert rl["limit_requests"] == 100 and rl["remaining_requests"] == 98
+    assert rl["limit_tokens"] == 8000 and rl["remaining_tokens"] == 7739
+    assert rl["reset_requests"] == "28m48s" and rl["reset_tokens"] == "1.957s"
+    assert groq_rate_limits({}) is None
+    assert groq_rate_limits(None) is None
+    # unparseable values are ignored, not fatal
+    assert groq_rate_limits({"x-ratelimit-limit-requests": "nope"}) is None
+
+
+class _StreamResp:
+    def __init__(self, lines, headers=None):
+        self._lines = lines
+        self.headers = headers or {}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_lines(self):
+        for line in self._lines:
+            yield line
+
+
+class _StreamClient:
+    def __init__(self, lines, headers):
+        self._lines, self.headers = lines, headers
+
+    def stream(self, method, url, json=None, headers=None):
+        return _StreamResp(self._lines, self.headers)
+
+
+def test_stream_forwards_groq_rate_limits(monkeypatch):
+    import llm.stream as ls
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(config, "LLM_MODEL", "openai/gpt-oss-20b")
+    headers = {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-remaining-requests": "98",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-tokens": "7739",
+    }
+    lines = [
+        "data: " + json.dumps({"choices": [{"delta": {"content": "hi"}}]}),
+        "data: " + json.dumps({"choices": [{"delta": {}, "finish_reason": "stop"}]}),
+        "data: [DONE]",
+    ]
+    monkeypatch.setattr(ls, "_get_client", lambda: _StreamClient(lines, headers))
+
+    async def drain():
+        return [ev async for ev in ls.chat_with_ollama_stream(
+            [{"role": "user", "content": "hi"}], memories=[], think=False,
+            summary="", user_id="t", session_id="s-groq-rl", intent="question",
+            tool_group=None, reasoning_effort="")]
+
+    events = asyncio.run(drain())
+    rl = [e["rate_limits"] for e in events if "rate_limits" in e]
+    assert rl and rl[0]["remaining_requests"] == 98 and rl[0]["limit_tokens"] == 8000

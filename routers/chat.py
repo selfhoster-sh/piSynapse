@@ -593,6 +593,10 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                     yield f"data: {json.dumps(done_payload)}\n\n"
                 elif "reasoning" in event:
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                elif "rate_limits" in event:
+                    # Provider quota counters (Groq) - forwarded as-is, the UI
+                    # shows them next to the context gauge.
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                 elif "confirm" in event:
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                 elif "tool" in event:

@@ -146,6 +146,10 @@ const STRINGS = {
     edit:'Edit', save:'Save', eventStart:'Start', eventDesc:'Description (optional)', mcAdd:'Add event', mcAddBtn:'Add', mcDur:'Duration', mcSummaryPh:'Event title', mcMinutes:'min', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
+    ctxGroqReq:'Groq requests (day)', ctxGroqTok:'Groq tokens (min)',
+    ctxGroqResetReq:'Requests reset: %s', ctxGroqResetTok:'Token reset: %s',
+    ctxGroqReq:'Groq istek (gün)', ctxGroqTok:'Groq token (dk)',
+    ctxGroqResetReq:'İstek sıfırlanma: %s', ctxGroqResetTok:'Token sıfırlanma: %s',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
     ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
@@ -1054,6 +1058,9 @@ function _ctxSave(){
   }catch(e){}
 }
 const _ctxInfo = _ctxLoad(); // session_id -> {used, ctx, reserve, ts}
+// Provider quota counters from the last reply (Groq: requests/day,
+// tokens/minute). In-memory only - they go stale, so they are never stored.
+let _rateLimits = null;
 const _ctxBannerDismissed = {}; // session_id -> 1 once the heads-up was closed
 let _ctxSummaryOpen = false;
 function _fmtK(n){
@@ -1109,11 +1116,21 @@ function _fillCtxPopover(info, pct, usable){
   document.getElementById('ctxp-title').textContent = t('ctxTitle') + ' · %' + pct;
   document.querySelector('#ctxp-bar .ctxp-used').style.width = pct + '%';
   document.querySelector('#ctxp-bar .ctxp-free').style.width = (100 - pct) + '%';
-  document.getElementById('ctxp-rows').innerHTML =
-      `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
+  let rows = `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxFree')}</span><b>${_fmtK(free)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxReserve')}</span><b>${_fmtK(info.reserve)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxTotal')}</span><b>${_fmtK(info.ctx)}</b></div>`;
+  if(_rateLimits){
+    const rl = _rateLimits;
+    const req = rl.remaining_requests != null ? `${_fmtK(rl.remaining_requests)} / ${_fmtK(rl.limit_requests)}` : '—';
+    const tok = rl.remaining_tokens != null ? `${_fmtK(rl.remaining_tokens)} / ${_fmtK(rl.limit_tokens)}` : '—';
+    rows += `<div class="ctxp-row ctxp-provider"><span>${t('ctxGroqReq')}</span><b>${req}</b></div>`
+      + `<div class="ctxp-row"><span>${t('ctxGroqTok')}</span><b>${tok}</b></div>`;
+    const reset = [rl.reset_requests ? t('ctxGroqResetReq').replace('%s', rl.reset_requests) : '',
+                   rl.reset_tokens ? t('ctxGroqResetTok').replace('%s', rl.reset_tokens) : ''].filter(Boolean).join(' · ');
+    if(reset) rows += `<div class="ctxp-row ctxp-muted"><span>${reset}</span><b></b></div>`;
+  }
+  document.getElementById('ctxp-rows').innerHTML = rows;
 }
 function toggleCtxPopover(e){
   if(e) e.stopPropagation();
@@ -2853,6 +2870,14 @@ async function sendMsg(opts){
             if(data.tool.ok && (vs==='unverified' || vs==='verification_failed')) roundVerifWarn=true;
           }
           else { toolRow=showToolScan(toolRow, data.tool); }
+        } else if(data.rate_limits){
+          // Provider quota counters (Groq). Refresh the popover live if open.
+          _rateLimits = data.rate_limits;
+          if(_ctxPopoverOpen() && currentSid && _ctxInfo[currentSid]){
+            const info=_ctxInfo[currentSid];
+            const usable=Math.max(1, info.ctx-info.reserve);
+            _fillCtxPopover(info, Math.min(100, Math.round(info.used/usable*100)), usable);
+          }
         } else if(data.gen_retry){
           if(currentSid !== sid) continue;
           if(!bubble) bubble=createStreamBubble();

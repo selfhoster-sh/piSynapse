@@ -45,6 +45,7 @@ from .utils import (
     append_continuation_reminder,
     chip_clarify_response,
     clean_reasoning,
+    groq_rate_limits,
     is_lookup_tool,
     is_mutation_tool,
     parse_leaked_tool_call,
@@ -264,6 +265,7 @@ async def chat_with_ollama_stream(
     litert_parse_recovery_count = 0
     mutation_executed = False
     continuation_noted = False
+    rate_limits_seen: dict | None = None
 
     _user_request = next((m.get("content") for m in reversed(full_msgs or [])
                          if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)), "")
@@ -324,6 +326,13 @@ async def chat_with_ollama_stream(
                     if body:
                         raise RuntimeError(f"{e} | {body[:500]}") from e
                     raise
+                if backend == "groq":
+                    # Surface the provider's own quota counters to the UI
+                    # (requests/day, tokens/minute) - once per changed value.
+                    rl = groq_rate_limits(getattr(resp, "headers", None))
+                    if rl and rl != rate_limits_seen:
+                        rate_limits_seen = rl
+                        yield {"rate_limits": rl}
                 async for raw in _iter_sse_lines(resp, get("SSE_READ_IDLE_TIMEOUT", 300.0)):
                     if not raw:
                         continue

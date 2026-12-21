@@ -883,6 +883,9 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 .ctxp-row{display:flex;justify-content:space-between;gap:12px;
   font-size:var(--md-typescale-label-m-size);color:var(--md-sys-color-on-surface-variant)}
 .ctxp-row b{color:var(--md-sys-color-on-surface);font-weight:var(--md-typescale-weight-medium);font-variant-numeric:tabular-nums}
+/* Provider quota block (Groq): separated from the context numbers. */
+.ctxp-row.ctxp-provider{border-top:1px solid var(--md-sys-color-outline-variant);margin-top:6px;padding-top:8px}
+.ctxp-row.ctxp-muted{opacity:.7}
 .ctxp-sum{border-top:1px solid var(--md-sys-color-outline-variant);padding-top:10px;
   display:flex;flex-direction:column;gap:6px;font-size:var(--md-typescale-label-m-size);color:var(--md-sys-color-on-surface-variant)}
 .ctxp-sum:empty{display:none}

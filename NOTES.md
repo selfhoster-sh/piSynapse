@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Groq quota counters in the UI (branch feat/groq-backend)
+
+- **Why**: the Groq free plan has hard caps (measured headers: 100 requests/day, 8000 tokens/minute for gpt-oss-120b); without a display the user only notices them on a 429.
+- **How**: the stream captures `x-ratelimit-*` / `retry-after` headers from Groq responses (`llm.utils.groq_rate_limits`) and yields one `rate_limits` event per changed value; the router forwards it; the context-gauge popover shows "Groq requests (day)" and "Groq tokens (min)" plus the reset hints. In-memory only (never persisted - the numbers go stale).
+- **Measured**: Groq already includes `usage` in the stream (no `stream_options` needed) and the headers are present on every response; `retry-after` only on 429.
+- **Tests**: header parsing (values, empty, unparseable), a streamed round yielding the event, and static UI guards (tr/en strings, provider row, CSS).
+
 ## 2026-12-21 — Groq backend (opt-in) (branch feat/groq-backend)
 
 - **Why**: the user wanted an optional cloud engine without touching the local defaults. Groq is OpenAI-compatible, so it reuses the LiteRT request shape minus the litert-only extensions (session cache, reasoning_effort, top_k, max_completion_tokens).

@@ -128,3 +128,12 @@ def test_gauge_survives_reload_with_numbers_only():
     assert "slice(0, 50)" in js  # bounded
     # Only numeric fields are stored.
     assert "used: usage.prompt_tokens, ctx: ctx, reserve: reserve, ts: Date.now()" in js
+
+
+def test_groq_quota_rows_follow_provider_headers():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "data.rate_limits" in js
+    assert "ctxp-provider" in js
+    assert js.count("ctxGroqReq:") == 2 and js.count("ctxGroqTok:") == 2  # tr + en
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert ".ctxp-row.ctxp-provider" in css
