@@ -38,6 +38,7 @@
 - **Honest failure path**: DuckDuckGo is challenged from this IP and Wikipedia throttles bursts (429), so several web calls ended in the tool's `ERROR` line; the model apologized instead of inventing results.
 - **Abort / interruption**: `/chat/abort` during generation ended the stream and the session accepted the next message immediately; dropping the SSE connection mid-stream left the session usable too.
 - **Not browser-tested**: Playwright is not installed on this host (no node_modules, no browser); the UI was verified with static HTML/JS tests and API-level SSE, as the task allows.
+- **Observed, out of scope (2026-12-21)**: restarting the service while an SSE reply is streaming makes systemd wait on the open stream and SIGKILL the app after TimeoutStopSec (90 s); the browser then shows the connection error. Not web-search specific - a graceful shutdown that aborts in-flight streams would fix it.
 
 ## 2026-12-20 — Web search tool implemented and wired (branch feat/web-search)
 
