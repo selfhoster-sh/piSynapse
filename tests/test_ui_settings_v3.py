@@ -57,3 +57,10 @@ def test_app_scrollbar():
     assert "scrollbar-width:thin" in css
     assert "::-webkit-scrollbar{width:8px;height:8px}" in css
     assert "::-webkit-scrollbar-track{background:transparent}" in css
+
+
+def test_local_context_knob_hidden_on_groq():
+    """Groq's context window comes from the provider; the local knob is ignored."""
+    js = SETTINGS_JS.read_text(encoding="utf-8")
+    assert "key === 'LLM_NUM_CTX'" in js
+    assert "(data.LLM_BACKEND || {}).value" in js

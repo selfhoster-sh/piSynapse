@@ -376,5 +376,13 @@ async def update_settings(body: SettingsUpdate, request: Request):
     from config import sync_config
     sync_config()
 
+    # A backend/model switch must refresh the provider's per-model metadata
+    # (Groq context windows) right away, so the gauge and the trimmer use the
+    # real capacity from the next request on.
+    if any(k in validated for k in ("LLM_BACKEND", "LLM_MODEL", "GROQ_API_KEY")):
+        from config import reset_model_info_cache, warm_model_info
+        reset_model_info_cache()
+        await warm_model_info(os.getenv("LLM_BACKEND"))
+
     restart_keys = [k for k in updated_keys if k in RESTART_REQUIRED_KEYS]
     return {"ok": True, "updated": updated_keys, "restart_required": restart_keys}

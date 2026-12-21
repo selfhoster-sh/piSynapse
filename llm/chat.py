@@ -4,10 +4,12 @@ import logging
 import time
 
 from config import (
-    DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_NUM_CTX,
+    GROQ_BASE_URL,
     LITERT_BASE_URL,
     OLLAMA_BASE_URL,
+    effective_context_window,
+    effective_reserved_output,
     get,
 )
 from messages import get_message
@@ -90,19 +92,23 @@ async def _llm_request(
     reasoning_effort: str | None = None,
     session_cache_key: str | None = None,
 ) -> tuple[dict | None, dict | None, str | None]:
+    from llm.utils import llm_auth_headers
+
     client = _get_client()
     backend = get("LLM_BACKEND", "litert")
     normalized = _normalize_messages_for_backend(msgs, backend=backend)
 
-    if backend == "litert":
-        payload = _build_payload(normalized, stream=False, think=use_think, use_tools=use_tools, tool_list=tool_list, backend="litert", reasoning_effort=reasoning_effort, session_cache_key=session_cache_key)
+    if backend in ("litert", "groq"):
+        payload = _build_payload(normalized, stream=False, think=use_think, use_tools=use_tools, tool_list=tool_list, backend=backend, reasoning_effort=reasoning_effort, session_cache_key=session_cache_key)
+        url = (f"{LITERT_BASE_URL}/v1/chat/completions" if backend == "litert"
+               else f"{GROQ_BASE_URL.rstrip('/')}/chat/completions")
         try:
-            resp = await client.post(f"{LITERT_BASE_URL}/v1/chat/completions", json=payload)
+            resp = await client.post(url, json=payload, headers=llm_auth_headers(backend))
             resp.raise_for_status()
             rj = resp.json()
             choices = rj.get("choices", [])
             if not choices:
-                logger.error(f"LiteRT response missing 'choices'. Keys={list(rj.keys())}")
+                logger.error(f"{backend} response missing 'choices'. Keys={list(rj.keys())}")
                 return rj, None, None
             choice = choices[0]
             msg = choice.get("message", {})
@@ -110,7 +116,7 @@ async def _llm_request(
             return rj, msg, None
         except Exception as e:
             detail = _http_error_detail(e)
-            logger.error(f"LiteRT request exception: {e}" + (f" | body: {detail}" if detail else ""))
+            logger.error(f"{backend} request exception: {e}" + (f" | body: {detail}" if detail else ""))
             return None, None, (f"{e} | {detail}" if detail else str(e))
 
     payload = _build_payload(normalized, stream=False, think=use_think, use_tools=use_tools, tool_list=tool_list, backend="ollama")
@@ -294,8 +300,8 @@ async def chat_with_ollama(
         iter_msgs = _normalize_messages_for_backend(full_msgs + current_msgs, backend=get("LLM_BACKEND", "litert"))
         iter_msgs = trim_messages_for_context(
             iter_msgs,
-            context_window=int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX)),
-            reserved_output=int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)),
+            context_window=effective_context_window(),
+            reserved_output=effective_reserved_output(),
             tools_tokens=tools_tokens,
         )
         resp_json, message, err = await _llm_request(

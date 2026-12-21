@@ -408,6 +408,52 @@ def litert_auth_headers() -> dict[str, str]:
     return {"X-Admin-Token": token} if token else {}
 
 
+def groq_auth_headers() -> dict[str, str]:
+    """Bearer header for the Groq API (empty when no key is configured)."""
+    key = str(get("GROQ_API_KEY", "") or "")
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+def llm_auth_headers(backend: str | None = None) -> dict[str, str]:
+    """Auth headers for the active LLM backend (piServe token or Groq key)."""
+    backend = (backend or get("LLM_BACKEND", "litert") or "litert").strip().lower()
+    if backend == "groq":
+        return groq_auth_headers()
+    if backend == "litert":
+        return litert_auth_headers()
+    return {}
+
+
+def groq_rate_limits(headers) -> dict | None:
+    """Extract Groq's rate-limit headers into plain values (None when absent).
+
+    Groq documents two windows: requests are per DAY (RPD) and tokens per
+    MINUTE (TPM); ``retry-after`` appears only on a 429. The values are what
+    the API reported on the last response - the UI shows them as remaining
+    quota, not as a local estimate.
+    """
+    if not headers:
+        return None
+
+    def _int(name):
+        try:
+            raw = headers.get(name)
+            return int(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    out = {
+        "limit_requests": _int("x-ratelimit-limit-requests"),
+        "remaining_requests": _int("x-ratelimit-remaining-requests"),
+        "limit_tokens": _int("x-ratelimit-limit-tokens"),
+        "remaining_tokens": _int("x-ratelimit-remaining-tokens"),
+        "reset_requests": str(headers.get("x-ratelimit-reset-requests") or ""),
+        "reset_tokens": str(headers.get("x-ratelimit-reset-tokens") or ""),
+        "retry_after": str(headers.get("retry-after") or ""),
+    }
+    return out if any(v not in (None, "") for v in out.values()) else None
+
+
 def _get_client() -> httpx.AsyncClient:
     global _http_client
     timeout = float(get("LLM_TIMEOUT", 600))

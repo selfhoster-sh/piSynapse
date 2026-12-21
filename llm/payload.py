@@ -106,25 +106,29 @@ def _build_payload(
     top_k = get("LLM_TOP_K", 40)
     max_output = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
 
-    if backend == "litert":
+    if backend in ("litert", "groq"):
+        # Both are OpenAI-compatible chat APIs; groq is a hosted cloud API,
+        # so it gets neither the piServe conversation cache nor litert's
+        # reasoning_effort/top_k extensions.
         payload = {
-            "model": model_name.replace(":", "-"),
+            "model": model_name.replace(":", "-") if backend == "litert" else model_name,
             "messages": messages,
             "stream": stream,
             "temperature": temperature,
             "top_p": top_p,
-            "top_k": top_k,
             "max_tokens": max_output,
+        }
+        if backend == "litert":
+            payload["top_k"] = top_k
             # litert-lm only reads max_completion_tokens; max_tokens is ignored.
-            "max_completion_tokens": max_output,
+            payload["max_completion_tokens"] = max_output
             # Gemma 4 thinking is a native request-level feature (litert-lm >= 0.15):
             # "none" disables it, any of minimal/low/medium/high/xhigh enables it.
-            "reasoning_effort": _reasoning_effort(think, reasoning_effort),
-        }
+            payload["reasoning_effort"] = _reasoning_effort(think, reasoning_effort)
+            if session_cache_key:
+                payload["session_id"] = session_cache_key
         if use_tools:
             payload["tools"] = tool_list if tool_list is not None else TOOLS
-        if session_cache_key:
-            payload["session_id"] = session_cache_key
         return payload
 
     payload = {
@@ -280,7 +284,7 @@ def trim_messages_for_context(
 
 
 def _normalize_messages_for_backend(messages: list[dict], backend: str = "ollama") -> list[dict]:
-    if backend != "litert":
+    if backend not in ("litert", "groq"):
         return messages
 
     result = []
@@ -322,10 +326,12 @@ def _normalize_messages_for_backend(messages: list[dict], backend: str = "ollama
             new_msg["tool_call_id"] = msg["tool_call_id"]
         # Tool-result attribution: the bridge sets tool_name on tool results;
         # LiteRT also accepts the OpenAI `name` field. Dropping both left
-        # multi-turn tool results indistinguishable (audit Y12).
+        # multi-turn tool results indistinguishable (audit Y12). Groq is
+        # strict OpenAI: only `name` is safe there (no custom tool_name key).
         if "tool_name" in msg:
-            new_msg["tool_name"] = msg["tool_name"]
-            new_msg.setdefault("name", msg["tool_name"])
+            if backend == "litert":
+                new_msg["tool_name"] = msg["tool_name"]
+            new_msg["name"] = msg.get("name") or msg["tool_name"]
         elif "name" in msg:
             new_msg["name"] = msg["name"]
 

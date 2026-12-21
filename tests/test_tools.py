@@ -65,7 +65,13 @@ class TestToolDefinitions:
     def test_tool_names_match(self):
         defined = {t["function"]["name"] for t in TOOLS}
         assert defined == TOOL_NAMES
-        assert len(TOOLS) == 23
+        assert len(TOOLS) == 24
+
+    def test_web_search_registered_in_web_group(self):
+        assert "web_search" in TOOL_NAMES
+        assert "web_search" in TOOL_GROUPS["web"]
+        names = {t["function"]["name"] for t in get_tools_for_group("web")}
+        assert names == {"web_search", "get_datetime"}
 
     def test_tool_groups(self):
         for group, names in TOOL_GROUPS.items():

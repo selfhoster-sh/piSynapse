@@ -32,7 +32,7 @@ class _IntentClient:
         self.fail = fail
         self.posts = []
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         self.posts.append((url, json))
         if self.fail:
             raise RuntimeError("backend down")
@@ -101,6 +101,30 @@ def test_keyword_group_english_does_not_collide_negation():
     assert li._keyword_group("i could not find the file") is None
 
 
+def test_keyword_group_web_routing():
+    import llm.intent as li
+
+    cases = {
+        "search the web for asyncio docs": "web",
+        "internette istanbul deprem haberleri": "web",
+        "what are the latest news about the election": "web",
+        "google'da python öğreticisi ara": "web",
+        "look up the opening hours of the museum": "web",
+        "wikipedia'da izmir ne demek": "web",
+    }
+    for msg, expected in cases.items():
+        assert li._keyword_group(msg) == expected, f"{msg!r} -> {expected}"
+
+
+def test_keyword_group_web_does_not_hijack_existing_domains():
+    import llm.intent as li
+
+    # Bare "search"/"ara" are deliberately not web markers.
+    assert li._keyword_group("search my emails for the invoice") == "email"
+    assert li._keyword_group("notlarımda asyncio ara") == "notes"
+    assert li._keyword_group("hava durumu nasıl") == "weather"
+
+
 def test_llm_fallback_litert_branch(monkeypatch):
     monkeypatch.setattr(li, "_tool_embed_cache", [])
     _patch_cfg(monkeypatch, backend="litert", llm_fallback="on")
@@ -138,3 +162,57 @@ def test_llm_fallback_failure_defaults_to_question(monkeypatch):
 
     intent, group = asyncio.run(li._classify_intent("bana bir şarkı önerir misin"))
     assert (intent, group) == ("question", None)
+
+
+def test_topic_followup_detection():
+    import llm.intent as li
+
+    assert li.is_topic_followup("oyuncular hakkında daha detaylı bilgi verir misin")
+    assert li.is_topic_followup("tell me more about that")
+    assert li.is_topic_followup("peki ya sezon sayısı")
+    assert not li.is_topic_followup("notlarımı göster")
+    assert not li.is_topic_followup("send an email to ali@example.com")
+
+
+def test_relaxed_resume_uses_last_executed_tool(monkeypatch):
+    import llm.intent as li
+
+    msg = "oyuncular hakkında daha detaylı bilgi ver"
+    # premise: the strict anaphora gate stays closed for this message
+    assert not li._is_context_dependent(msg)
+
+    async def fake_last(session_id, user_id="default"):
+        return "web"
+
+    monkeypatch.setattr(li, "_last_executed_tool_group", fake_last)
+    assert asyncio.run(li.resolve_resume_context(msg, [], session_id="s", user_id="u")) is None
+    assert asyncio.run(li.resolve_resume_context(
+        msg, [], session_id="s", user_id="u", relaxed=True)) == "web"
+
+
+def test_relaxed_resume_falls_back_to_history_markers(monkeypatch):
+    import llm.intent as li
+
+    async def none_last(session_id, user_id="default"):
+        return None
+
+    monkeypatch.setattr(li, "_last_executed_tool_group", none_last)
+    history = [{"role": "user", "content": "internette person of interest araştır"}]
+    assert asyncio.run(li.resolve_resume_context(
+        "hakkında daha fazla bilgi", history, session_id="s", user_id="u", relaxed=True)) == "web"
+
+
+def test_llm_fallback_groq_branch(monkeypatch):
+    import config
+
+    monkeypatch.setattr(li, "_tool_embed_cache", [])
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_x")
+    _patch_cfg(monkeypatch, backend="groq", llm_fallback="on")
+    client = _IntentClient(body={"choices": [{"message": {"content": "Web"}}]})
+    monkeypatch.setattr(li, "_get_client", lambda: client)
+
+    intent, group = asyncio.run(li._classify_intent("bana bir şarkı önerir misin"))
+
+    assert (intent, group) == ("action", "web")
+    url, _payload = client.posts[0]
+    assert url == "https://api.groq.com/openai/v1/chat/completions"

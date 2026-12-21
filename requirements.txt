@@ -15,3 +15,6 @@ faster-whisper>=1.0.0
 piper-tts>=1.2.0
 icalendar>=5.0.0
 radicale>=3.9.3
+# HTTP/2 for the web search client (Wikimedia's edge throttles HTTP/1.1
+# from some hosts with 429; httpx needs h2 to negotiate h2 via ALPN).
+h2>=4.4.0

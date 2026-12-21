@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from auth import current_user, require_admin
 from config import (
-    DEFAULT_LLM_MAX_OUTPUT_TOKENS,
-    DEFAULT_LLM_NUM_CTX,
+    effective_context_window,
+    effective_reserved_output,
     get,
 )
 
@@ -111,6 +111,55 @@ def _tpm_debit(user_id: str, tokens: int) -> None:
         _token_limiter.debit(user_id, tokens)
     except Exception:
         pass
+
+# -- Follow-up resolution (web-aware) --
+async def _resolve_followup(message: str, history: list[dict], session_id: str,
+                           user_id: str) -> tuple[str, str] | None:
+    """Resolve a follow-up message to (intent, tool_group), or None.
+
+    Strict anaphoric follow-ups ("devam edelim ...") keep the LLM evidence
+    resolver as a last resort; looser topic follow-ups ("hakkında daha
+    detaylı bilgi ver") only trust deterministic session evidence (the last
+    executed tool group / history markers), never a guess.
+    """
+    from llm import is_contextual_followup, is_topic_followup, llm_resolve_with_evidence, resolve_resume_context
+
+    strict = is_contextual_followup(message)
+    if not strict and not is_topic_followup(message):
+        return None
+    resolved = await resolve_resume_context(
+        message, history, session_id=session_id, user_id=user_id, relaxed=not strict)
+    if resolved:
+        logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(message)}")
+        return "action", resolved
+    if strict:
+        return await llm_resolve_with_evidence(message, history)
+    return None
+
+
+async def _inject_previous_web_context(history: list[dict], session_id: str,
+                                       user_id: str, message: str) -> bool:
+    """Put the selected parts of the session's last web result before a follow-up.
+
+    The result itself was never persisted in history; ``previous_web_context``
+    re-runs the audited query (cached) and extracts what the new question is
+    about. Attached to the current user turn in memory (never stored).
+    """
+    from web_search import previous_web_context
+
+    block = await previous_web_context(session_id, user_id, message)
+    if not block:
+        return False
+    # Attach to the CURRENT user turn (in memory only - the stored message is
+    # untouched). A mid-conversation system message is treated as background
+    # by the small model and ignored; context inside the user turn is used.
+    last_user = next((m for m in reversed(history) if m.get("role") == "user"), None)
+    if last_user is not None:
+        last_user["content"] = (last_user.get("content") or "") + "\n\n" + block
+    else:
+        history.append({"role": "user", "content": block})
+    return True
+
 
 # -- Session ID validation --
 # Allow: alphanumeric, hyphens, underscores. Max 64 chars.
@@ -211,9 +260,8 @@ def _summary_token_trigger() -> int:
     trimmer agree on what "usable" means:
     usable = ctx - min(max_output, max(128, ctx // 4)).
     """
-    ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
-    max_out = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
-    reserve = min(max_out, max(128, ctx // 4))
+    ctx = effective_context_window()
+    reserve = effective_reserved_output()
     pct = float(get("SUMMARY_TOKEN_TRIGGER_PCT", 75) or 75)
     return max(1, int((ctx - reserve) * pct / 100.0))
 
@@ -321,7 +369,7 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
     try:
         await save_message(req.session_id, "user", req.message, images=req.images or None, user_id=user_id)
 
-        from llm import _classify_intent, is_contextual_followup
+        from llm import _classify_intent
         query_embedding = await _shared_query_embedding(req.message)
         history_coro = get_history(req.session_id, limit=get("HISTORY_LIMIT", 12), user_id=user_id)
         retrieval_coro = retrieve_relevant_history(req.session_id, req.message, query_embedding=query_embedding, user_id=user_id)
@@ -335,14 +383,12 @@ async def chat_endpoint(req: ChatRequest, request: Request, background_tasks: Ba
         retrieved_msgs, ret_stats = retrieved
         history = merge_history(history, retrieved_msgs)
 
-        if intent == "question" and tool_group is None and is_contextual_followup(req.message):
-            from llm import llm_resolve_with_evidence, resolve_resume_context
-            resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
-            if resolved:
-                intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
-            else:
-                intent, tool_group = await llm_resolve_with_evidence(req.message, history)
+        if intent == "question" and tool_group is None:
+            resolved_turn = await _resolve_followup(req.message, history, req.session_id, user_id)
+            if resolved_turn:
+                intent, tool_group = resolved_turn
+                if tool_group == "web":
+                    await _inject_previous_web_context(history, req.session_id, user_id, req.message)
 
         result = await chat_with_ollama(
             history, memories=memories, think=req.think_mode,
@@ -433,7 +479,7 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
     try:
         await save_message(req.session_id, "user", req.message, images=req.images or None, user_id=user_id)
 
-        from llm import _classify_intent, is_contextual_followup
+        from llm import _classify_intent
         query_embedding = await _shared_query_embedding(req.message)
         history_coro = get_history(req.session_id, limit=get("HISTORY_LIMIT", 12), user_id=user_id)
         retrieval_coro = retrieve_relevant_history(req.session_id, req.message, query_embedding=query_embedding, user_id=user_id)
@@ -447,14 +493,12 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
         retrieved_msgs, ret_stats = retrieved
         history = merge_history(history, retrieved_msgs)
 
-        if intent == "question" and tool_group is None and is_contextual_followup(req.message):
-            from llm import llm_resolve_with_evidence, resolve_resume_context
-            resolved = await resolve_resume_context(req.message, history, session_id=req.session_id, user_id=user_id)
-            if resolved:
-                intent, tool_group = "action", resolved
-                logger.info(f"Resume resolver -> {resolved} (session history): {log_preview(req.message)}")
-            else:
-                intent, tool_group = await llm_resolve_with_evidence(req.message, history)
+        if intent == "question" and tool_group is None:
+            resolved_turn = await _resolve_followup(req.message, history, req.session_id, user_id)
+            if resolved_turn:
+                intent, tool_group = resolved_turn
+                if tool_group == "web":
+                    await _inject_previous_web_context(history, req.session_id, user_id, req.message)
     except Exception as e:
         # Setup failed before generate() ran, so its finally never fires —
         # release the session turn slot here.
@@ -532,10 +576,10 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                         done_payload['usage'] = event['usage']
                     # Exact context budget for the gauge: usable = ctx - reserve
                     # (same math as trim_messages_for_context).
-                    _ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
+                    _ctx = effective_context_window()
                     done_payload['context'] = {
                         'ctx': _ctx,
-                        'reserve': min(int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)), _ctx // 4),
+                        'reserve': effective_reserved_output(),
                     }
                     if full:
                         msg_id = await save_message(req.session_id, "assistant", full, reasoning=event.get("reasoning") or None, user_id=user_id)
@@ -547,6 +591,10 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                         logger.info("Streamed assistant reply empty after sanitization — not saved (session %s)", req.session_id)
                     yield f"data: {json.dumps(done_payload)}\n\n"
                 elif "reasoning" in event:
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                elif "rate_limits" in event:
+                    # Provider quota counters (Groq) - forwarded as-is, the UI
+                    # shows them next to the context gauge.
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                 elif "confirm" in event:
                     yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"

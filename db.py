@@ -995,6 +995,12 @@ def _redact_params(value):
         }
     if isinstance(value, (list, tuple)):
         return [_redact_params(v) for v in value]
+    if isinstance(value, str):
+        # Key-based redaction misses a credential pasted into a free-text
+        # value (e.g. a web search query "send sk-... to ..."); scrub
+        # credential-shaped substrings everywhere before persisting.
+        from utils import redact_secrets
+        return redact_secrets(value)
     return value
 
 
@@ -1056,6 +1062,40 @@ async def log_tool_call(
         return cur.lastrowid
     except Exception as e:
         logger.warning(f"Tool audit log write failed for '{tool_name}': {e}")
+        return None
+
+
+async def last_tool_params(
+    session_id: str,
+    tool_name: str,
+    user_id: str | None = None,
+    max_age_minutes: int = 30,
+) -> dict | None:
+    """Newest successful audit params for one tool in one session.
+
+    Owner-scoped through the linked conversation row (same join as the
+    intent resume resolver). Used to re-materialize a previous tool result
+    that was never persisted in the chat history. Returns the parsed params
+    dict or None; never raises.
+    """
+    try:
+        db = await get_db()
+        async with db.execute(
+            """SELECT a.params FROM tool_audit_log a
+               JOIN conversations m ON m.id = a.conversation_id
+               WHERE m.session_id = ? AND m.user_id = ? AND a.tool_name = ?
+                 AND a.success = 1 AND a.is_summary = 0 AND a.params IS NOT NULL
+                 AND a.created_at >= datetime('now', ?)
+               ORDER BY a.id DESC LIMIT 1""",
+            (session_id, user_id or "default", tool_name, f"-{int(max_age_minutes)} minutes"),
+        ) as cur:
+            row = await cur.fetchone()
+        if not row or not row[0]:
+            return None
+        data = json.loads(row[0])
+        return data if isinstance(data, dict) else None
+    except Exception as e:
+        logger.warning(f"last_tool_params failed ({tool_name}): {e}")
         return None
 
 

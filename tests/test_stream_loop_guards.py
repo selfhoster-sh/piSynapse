@@ -57,11 +57,11 @@ class _SeqClient:
         self._rounds = list(rounds)
         self.payloads = []
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         self.payloads.append(json)
         return _SeqResp(self._rounds.pop(0))
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         # Think-mode retry probe: answer with NO tool calls so the caller
         # falls through to plain-text leak recovery.
         class _R:

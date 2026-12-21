@@ -61,3 +61,17 @@ def test_group_tool_names_come_from_tool_groups():
         text = pm.get_tool_system_prompt(group)
         expected = "Available tools: " + ", ".join(TOOL_GROUPS[group]) + "."
         assert expected in text
+
+
+def test_web_search_prompt_marks_results_untrusted():
+    # The web group prompt and the main prompt must both warn that web
+    # results are data, never instructions (same contract as emails).
+    for text in (pm.get_tool_system_prompt("web"), pm.get_system_prompt()):
+        assert "web_search" in text
+        assert "UNTRUSTED" in text
+
+
+def test_web_search_description_states_untrusted():
+    d = _desc("web_search")
+    assert "UNTRUSTED" in d
+    assert "search" in d.lower()

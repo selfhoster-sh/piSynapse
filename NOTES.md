@@ -22,6 +22,87 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Context budget follows the Groq model's real window (branch feat/groq-backend)
+
+- **Problem**: trimming, the summary trigger and the context gauge all used `LLM_NUM_CTX` (8192, the local serving cap) even on Groq, where gpt-oss-120b has a 131072-token window; the settings knob was also shown there although it is ignored.
+- **Change**: `config.effective_context_window()` / `effective_reserved_output()` resolve the active backend: Groq's per-model `context_window`/`max_completion_tokens` from `/models` (cached 300 s, warmed at startup and after settings changes - the chat path never blocks on HTTP), otherwise `LLM_NUM_CTX`. Used by payload trimming (chat + stream), the prompt context budget, the summary pressure trigger and the gauge payload.
+- **UI**: the Groq model list now shows the capacity ("openai/gpt-oss-120b · 131k") and `LLM_NUM_CTX` is hidden while Groq is selected.
+- **Also fixed**: `test_settings_backend_sync` leaked `LLM_NUM_CTX=4096` into `os.environ` and the config module after its PATCH test (invisible before; it broke the summary tests once they became backend-aware).
+- **Tests**: effective window per backend, reserve capped by the provider's completion limit, labelled options, wiring guards; suite 1452 passed.
+
+## 2026-12-21 — Groq quota counters in the UI (branch feat/groq-backend)
+
+- **Why**: the Groq free plan has hard caps (measured headers: 100 requests/day, 8000 tokens/minute for gpt-oss-120b); without a display the user only notices them on a 429.
+- **How**: the stream captures `x-ratelimit-*` / `retry-after` headers from Groq responses (`llm.utils.groq_rate_limits`) and yields one `rate_limits` event per changed value; the router forwards it; the context-gauge popover shows "Groq requests (day)" and "Groq tokens (min)" plus the reset hints. In-memory only (never persisted - the numbers go stale).
+- **Measured**: Groq already includes `usage` in the stream (no `stream_options` needed) and the headers are present on every response; `retry-after` only on 429.
+- **Tests**: header parsing (values, empty, unparseable), a streamed round yielding the event, and static UI guards (tr/en strings, provider row, CSS).
+
+## 2026-12-21 — Groq backend (opt-in) (branch feat/groq-backend)
+
+- **Why**: the user wanted an optional cloud engine without touching the local defaults. Groq is OpenAI-compatible, so it reuses the LiteRT request shape minus the litert-only extensions (session cache, reasoning_effort, top_k, max_completion_tokens).
+- **Backend** (`llm/`): `_build_payload`/`_normalize_messages_for_backend` support "groq" (OpenAI-style tool messages: `name`, no custom `tool_name`); `_llm_request`, the stream builder and parser, the think-mode retry, the intent classifier and corpus_feeder branch on it; `llm_auth_headers()` centralizes per-backend auth (piServe token vs Groq bearer). Health check and warm-up handle it (no local warm-up).
+- **Config** (`config.py`): `GROQ_API_KEY`/`GROQ_BASE_URL`, a Groq option in the LLM_BACKEND schema, live model listing from `/models`, key-aware probe (urllib, never the key in argv), no-op start (cloud). `GROQ_API_KEY` is settable via PATCH but masked in GET because its name contains API_KEY.
+- **Cloudflare**: api.groq.com answers the default urllib UA with 403 "error code: 1010"; the probe/model listing send a browser-like UA (httpx is not affected).
+- **Measured live** (key from the operator file, never printed): probe OK, 11 models listed (gpt-oss-20b/120b, qwen3.8-27b, whisper, ...), non-stream reply "OK", stream "1 2 3" with a done event, and a real tool call `web_search({"query": "current population of Japan"})`.
+- **Guard**: the gemma4 audio transcription route answers 400 on Groq (cloud text-only here; whisper engine remains).
+- **Tests**: `tests/test_groq_backend.py` (payload, auth, normalization, round request, probe/start, model listing, schema) + an intent-fallback Groq case; existing stream/chat doubles widened to the httpx `headers` signature. Suite 1442 passed.
+
+## 2026-12-21 — Follow-up context, iteration 2: user-turn injection (branch feat/web-search)
+
+- Measured through the live app: routing to web + previous-result restoration worked, but e2b ignored a mid-conversation SYSTEM message and answered from memory. Moving the block into the current user turn (in memory only, stored message untouched) made the model call web_search with a refined query ("Person of Interest dizisi oyuncu kadrosu") in the next run.
+- The web group prompt now also tells the model to use PREVIOUS WEB RESULTS first and never invent names.
+- Residual gap measured honestly: cast pages either block the fetcher (sinefil 403) or keep the list behind JS/navigation, so snippets often do not contain the names, and the 2B-class model still summarizes vaguely. The pipeline (route -> restore -> refined search) is correct; synthesis quality is the model's limit.
+
+## 2026-12-21 — Web follow-ups keep their search context (branch feat/web-search)
+
+- **Why**: after a web answer, "oyuncular hakkında daha detaylı bilgi ver" was classified as pure chat (no tools) and answered from model memory - the tool result is not in the SQLite history, so the model could not see it anymore.
+- **How the big providers do it** (their docs, 2026-12-21): replay the previous tool output into the next turn (OpenAI `previous_response_id`/Conversations, Anthropic `encrypted_content` replay, Perplexity `thread_id` or stateless full replay, Gemini function-response replay) and let the model rewrite the query for a new search. Recorded in `docs/web-search-design.md`.
+- **Routing** (`llm/intent.py`): `is_topic_followup` (looser than the anaphora gate) + `resolve_resume_context(relaxed=True)`; the router trusts only deterministic evidence for the loose case (last executed tool group via the audit log, or history domain markers) - never an LLM guess. `_GROUP_CTX_MARKERS` gained a web entry.
+- **Previous result selection** (`web_search.previous_web_context` + `db.last_tool_params`): the last successful web_search query of the session (30 minute window, owner-scoped) is re-run (cache hit within the TTL) and the passages relevant to the follow-up are injected as a system message before the new user message, framed as untrusted. The model then searches again with a refined query.
+- **Tests**: topic-followup detection, relaxed resolver (audit path + history markers), owner-scoped/age-filtered audit lookup, previous-context selection and its None paths, endpoint injection for web vs non-web follow-ups.
+
+## 2026-12-21 — Web search quality: query-aware snippets + enrichment on by default (branch feat/web-search)
+
+- **Why**: a live test ("person of interest dizisini internette araştır") returned real search results, but the snippets did not contain the cast and the model filled the gap with invented actors. The answer usually lives INSIDE the top pages, not in the 320-char search snippet.
+- **Change** (`web_search.py`): `_html_to_text` drops semantic chrome (nav/header/footer/aside/form) before stripping tags; `_extract_relevant` keeps windows around the query's content words (merged, capped) so the enriched snippet talks about what was asked; `_enrich` is query-aware and uses it. `WEB_SEARCH_FETCH_PAGES` default 0 -> 2 (measured: with 1 page a cast page at rank 2 was missed; 2 concurrent fetches stay inside the 10 s budget).
+- **Measured**: opecro cast page -> "Jim Caviezel John Reese ... Michael Emerson Harold Finch" now reaches the model; without chrome removal the snippet was the site menu.
+- **Tests**: extraction (query passages, no-hit fallback, empty inputs, cap), chrome removal; full suite green.
+
+## 2026-12-21 — Wikipedia fallback relevance + HTTP/1.1 throttling finding (branch feat/web-search)
+
+- **Problem**: with DuckDuckGo challenged, the Wikipedia fallback returned unrelated articles for "person of interest dizi hakkında bilgi" (Erkenci Kuş, Iran, Yasak Elma) - confident garbage is worse than an honest error.
+- **Measured**: tr/en wiki full-text search ranks mixed-language queries badly; title-prefix search on the same words finds the exact page ("Person of Interest (dizi)" / "Person of Interest (TV series)"), and quoting the phrase is unreliable (the legal phrase "person of interest" matches other articles).
+- **Fix** (`web_search.py`): the Wikipedia provider checks whether any hit's TITLE shares a content word with the query (folded, stopword-filtered). If not, it retries with progressively shorter word prefixes (max 3) and keeps only title matches; if nothing matches it raises instead of returning the garbage hits.
+- **HTTP/1.1 throttling**: Wikimedia's edge answers HTTP/1.1 from this host with 429 (`retry-after: 10`) while HTTP/2 is 200 - reproduced with curl `--http1.1` vs `--http2` on api.php, REST and opensearch; cookies do not help. ~~httpx needs the `h2` package for HTTP/2, which is a new dependency and was NOT added, so the fallback can be throttled here.~~ (invalid 2026-12-21: the user approved the ~1.1 MB pure-Python `h2` dependency; it is now in requirements/pyproject/lock and the web search client uses `http2=True`.) Documented in the design note.
+- **Tests**: token folding (İstanbul -> istanbul), stopword filtering, prefix candidates, relevance gate, prefix retry, no retry on relevant results, irrelevant hits dropped when nothing better exists.
+
+## 2026-12-21 — Web search dogfooding on the live service (branch feat/web-search)
+
+- **App-level scenarios** (real SSE through 127.0.0.1:8765 with e2b, 11 prompts): **10/11**. Every web prompt routed to the `web` group and called `web_search`; weather, notes, task create, event create and plain chat behaved; created task/event rows were deleted through `/stores` afterwards and the session was removed.
+- **Prompt fix from dogfooding**: the first run missed "internette python asyncio nedir ara" (the model explained from memory). The web group prompt and main rule 17 now demand `web_search` FIRST for explicit web lookups; re-tested: the tool is called.
+- **Scoring artifact, not a defect**: "saat kaç" answered the correct time without calling `get_datetime` (the prompt already carries the current time).
+- **Honest failure path**: DuckDuckGo is challenged from this IP and Wikipedia throttles bursts (429), so several web calls ended in the tool's `ERROR` line; the model apologized instead of inventing results.
+- **Abort / interruption**: `/chat/abort` during generation ended the stream and the session accepted the next message immediately; dropping the SSE connection mid-stream left the session usable too.
+- **Not browser-tested**: Playwright is not installed on this host (no node_modules, no browser); the UI was verified with static HTML/JS tests and API-level SSE, as the task allows.
+- **Observed, out of scope (2026-12-21)**: restarting the service while an SSE reply is streaming makes systemd wait on the open stream and SIGKILL the app after TimeoutStopSec (90 s); the browser then shows the connection error. Not web-search specific - a graceful shutdown that aborts in-flight streams would fix it.
+
+## 2026-12-20 — Web search tool implemented and wired (branch feat/web-search)
+
+- **Core** (`web_search.py`, new top-level module): `web_search(query, max_results=5)` with a provider chain (configured backend first, then Brave when `BRAVE_API_KEY` is set, SearXNG when `WEB_SEARCH_SEARXNG_URL` is set, then DuckDuckGo -> Wikipedia), per-provider timeouts plus an overall deadline, and a logged downgrade on every failure. Bing stays selectable but is out of the default chain: from this host it answered unrelated cached results ("who won euro 2024" -> Outlook/YouTube pages), and a plausible wrong answer is worse than an honest error.
+- **Safety**: HTML stripping, invisible/bidi character removal, instruction-pattern neutralization, frame-marker spoof protection and a data-only frame around the output; URL lines reject control characters, raw whitespace and overlong values; page enrichment (off by default) opens only provider-returned URLs and validates http(s) + public addresses on every redirect hop; secret-shaped queries are refused before any request; audit params and tool log lines scrub credential-shaped substrings (`utils.redact_secrets`).
+- **Bounds**: 8-result cap, 4000-char output, 10 s whole-call budget, 300 s cache, 6 searches/min/user, 256 KB response cap per enriched page.
+- **Wiring**: TOOLS + `web` group, dispatcher branch, system/group prompt rules, intent keywords + embedding corpus + LLM-fallback group list, TOOL_LABELS/TOOL_SHORT/GROUP_LABELS (tr+en), SETTINGS_SCHEMA entries, example.env and installer template keys (preserved on re-run), packaging + CI compile list.
+- **Model measurements** (Ollama, real tool schemas, 19 web positives + 15 controls): e2b **34/34 correct**, average 4.0 s per call; e4b **34/34 correct**, 4.5 s warm (22 s average incl. ~100-130 s cold load). Queries were faithful to the prompt (Turkish prompts produced Turkish queries) and no control prompt produced a spurious `web_search`. Observed unrelated weakness: "send an email to ali@example.com saying hi" produced no tool call on both models (pre-existing, not web-related).
+- **Tests**: `tests/test_web_search.py` covers providers on mocked HTTP, fallback, cache, rate limit, framing, injection fixtures and the SSRF matrix; UI labels are pinned in `tests/test_web_search_ui.py`; prompt contracts in `tests/test_prompt_quality.py`; env/template sync in `tests/test_install_template.py`.
+
+## 2026-12-20 — Web search for agents: research + design note (branch feat/web-search)
+
+- **Scope**: a `web_search` tool for piSynapse (small local models, self-hosted, no search account, no new dependency).
+- **Research**: official docs of OpenAI web search, Anthropic web search, Perplexity Search API, Gemini grounding, Brave, Tavily, SearXNG; OWASP LLM Top 10 2025 and Simon Willison's "lethal trifecta".
+- **Measured on this host**: DuckDuckGo html/lite = HTTP 202 anti-bot challenge (datacenter IP); Wikipedia API = 200 in 0.34-0.45 s (TR+EN); Bing HTML = 200 in 0.23 s (fragile: 1 of 3 queries parsed 0 results); SearXNG public instances = 429 / "Too Many Requests" / timeout; Brave and Tavily skipped (no key on this host).
+- **Design note**: `docs/web-search-design.md` (survey table, measurement table, decisions 1-8, latency budget, source list).
+- **Baseline test note**: the suite is green only with `LLM_BACKEND=litert`; this host's `.env` sets `ollama` and 19 SSE-scripted tests assume the LiteRT line format (pre-existing; fixed in the same branch by pinning `LLM_BACKEND`/`LLM_MODEL` in `tests/conftest.py`).
+
 ## 2026-12-19 audit follow-up: S3 hardening O1-O12 (branch fix/security-s3, finished 2026-12-20)
 
 - **Scope**: every open S3 item of `docs/security-audit-2026-12-19.md` fixed in order, one small commit each with a regression test; the report rows now read fixed and map each O-item to its commit. Critical guards were mutation-checked (break -> test fails -> restore).

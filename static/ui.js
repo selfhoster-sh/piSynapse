@@ -28,6 +28,8 @@ const STRINGS = {
     serverMisconf:'Sunucu API_KEY olmadan çalışıyor — .env dosyasında API_KEY ayarlayın.',
     noMemNote:'Konuşurken paylaştığın önemli detaylar burada tutulur.', loading:'Yükleniyor…',
     connErr:'Sunucuya ulaşılamadı', errConnLost:'Sunucuyla bağlantı kurulamadı. Lütfen tekrar dene.',
+    errRateLimited:'Çok fazla istek gönderildi, bir dakika bekleyip tekrar dene',
+    errBusy:'Bu oturumda zaten bir yanıt üretiliyor, bitmesini bekle',
     errContextTooLong:'Bağlam çok uzun olduğu için model yanıt üretemedi. Lütfen yeni bir sohbet açıp tekrar dene.',
     delErr:'Sohbet silinemedi', thinkOn:'Think modu açık',
     thinkOff:'Think modu kapalı', copy:'Kopyala', copied:'Kopyalandı', emailConfirm:'E-posta Gönder',
@@ -144,6 +146,10 @@ const STRINGS = {
     edit:'Edit', save:'Save', eventStart:'Start', eventDesc:'Description (optional)', mcAdd:'Add event', mcAddBtn:'Add', mcDur:'Duration', mcSummaryPh:'Event title', mcMinutes:'min', mobCamera:'Camera', mobPhotos:'Photos', mobThinking:'Thinking', mobAdd:'Add',
     ctxChip:'Context %s', ctxTitle:'Context usage', ctxUsed:'Used', ctxFree:'Free',
     ctxReserve:'Reply reserve', ctxTotal:'Model context', ctxSummary:'Chat summary',
+    ctxGroqReq:'Groq requests (day)', ctxGroqTok:'Groq tokens (min)',
+    ctxGroqResetReq:'Requests reset: %s', ctxGroqResetTok:'Token reset: %s',
+    ctxGroqReq:'Groq istek (gün)', ctxGroqTok:'Groq token (dk)',
+    ctxGroqResetReq:'İstek sıfırlanma: %s', ctxGroqResetTok:'Token sıfırlanma: %s',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
     ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
@@ -152,6 +158,8 @@ const STRINGS = {
     serverMisconf:'The server is running without an API key — set API_KEY in .env.',
     noMemNote:'Important details you share will be structured here.', loading:'Loading…',
     connErr:'Could not reach server', errConnLost:'Could not connect to the server. Please try again.',
+    errRateLimited:'Too many requests - wait a minute and try again',
+    errBusy:'A reply is already being generated in this session - wait for it to finish',
     errContextTooLong:'The model could not produce a reply because the context is too long. Please start a new chat and try again.',
     delErr:'Could not delete chat', thinkOn:'Think mode on',
     thinkOff:'Think mode off', copy:'Copy', copied:'Copied', emailConfirm:'Send Email',
@@ -373,7 +381,8 @@ const TOOL_LABELS={
     list_notes:'Notlarını listeliyorum', read_note:'Notu okuyorum',
     update_note:'Notu güncelliyorum', delete_note:'Notu siliyorum', search_notes:'Notlarda arıyorum',
     create_task:'Görev oluşturuyorum', list_tasks:'Görevlerini listeliyorum',
-    complete_task:'Görevi tamamlıyorum', delete_task:'Görevi siliyorum', search_tasks:'Görevlerde arıyorum'},
+    complete_task:'Görevi tamamlıyorum', delete_task:'Görevi siliyorum', search_tasks:'Görevlerde arıyorum',
+    web_search:"Web'de arıyorum"},
   en:{get_weather:'Checking the weather', get_datetime:'Checking the time',
     create_calendar_event:'Creating an event', list_calendar_events:'Checking your calendar',
     delete_calendar_event:'Deleting an event', update_calendar_event:'Updating an event',
@@ -384,7 +393,8 @@ const TOOL_LABELS={
     list_notes:'Listing your notes', read_note:'Reading a note',
     update_note:'Updating a note', delete_note:'Deleting a note', search_notes:'Searching notes',
     create_task:'Creating a task', list_tasks:'Listing your tasks',
-    complete_task:'Completing a task', delete_task:'Deleting a task', search_tasks:'Searching tasks'}
+    complete_task:'Completing a task', delete_task:'Deleting a task', search_tasks:'Searching tasks',
+    web_search:'Searching the web'}
 };
 function toolLabel(n){ return (TOOL_LABELS[lang] && TOOL_LABELS[lang][n]) || n; }
 // Compact per-tool names for the multi-tool correction chips — the full
@@ -397,7 +407,7 @@ const TOOL_SHORT={
     save_memory:'Hafıza', create_note:'Notlar', list_notes:'Notlar', read_note:'Notlar',
     update_note:'Notlar', delete_note:'Notlar', search_notes:'Notlar',
     create_task:'Görevler', list_tasks:'Görevler', complete_task:'Görevler',
-    delete_task:'Görevler', search_tasks:'Görevler'},
+    delete_task:'Görevler', search_tasks:'Görevler', web_search:'Web'},
   en:{get_weather:'Weather', get_datetime:'Time',
     create_calendar_event:'Calendar', list_calendar_events:'Calendar',
     delete_calendar_event:'Calendar', update_calendar_event:'Calendar', find_free_slots:'Time',
@@ -405,13 +415,13 @@ const TOOL_SHORT={
     save_memory:'Memory', create_note:'Notes', list_notes:'Notes', read_note:'Notes',
     update_note:'Notes', delete_note:'Notes', search_notes:'Notes',
     create_task:'Tasks', list_tasks:'Tasks', complete_task:'Tasks',
-    delete_task:'Tasks', search_tasks:'Tasks'}
+    delete_task:'Tasks', search_tasks:'Tasks', web_search:'Web'}
 };
 function toolShort(n){ return (TOOL_SHORT[lang] && TOOL_SHORT[lang][n]) || n; }
 
 const GROUP_LABELS={
-  tr:{calendar:'Takvim', tasks:'Görevler', memory:'Hafıza', email:'E-posta', notes:'Notlar', weather:'Hava Durumu'},
-  en:{calendar:'Calendar', tasks:'Tasks', memory:'Memory', email:'Email', notes:'Notes', weather:'Weather'}
+  tr:{calendar:'Takvim', tasks:'Görevler', memory:'Hafıza', email:'E-posta', notes:'Notlar', weather:'Hava Durumu', web:'Web'},
+  en:{calendar:'Calendar', tasks:'Tasks', memory:'Memory', email:'Email', notes:'Notes', weather:'Weather', web:'Web'}
 };
 function groupLabel(g){ return (GROUP_LABELS[lang] && GROUP_LABELS[lang][g]) || g; }
 
@@ -1048,6 +1058,9 @@ function _ctxSave(){
   }catch(e){}
 }
 const _ctxInfo = _ctxLoad(); // session_id -> {used, ctx, reserve, ts}
+// Provider quota counters from the last reply (Groq: requests/day,
+// tokens/minute). In-memory only - they go stale, so they are never stored.
+let _rateLimits = null;
 const _ctxBannerDismissed = {}; // session_id -> 1 once the heads-up was closed
 let _ctxSummaryOpen = false;
 function _fmtK(n){
@@ -1103,11 +1116,21 @@ function _fillCtxPopover(info, pct, usable){
   document.getElementById('ctxp-title').textContent = t('ctxTitle') + ' · %' + pct;
   document.querySelector('#ctxp-bar .ctxp-used').style.width = pct + '%';
   document.querySelector('#ctxp-bar .ctxp-free').style.width = (100 - pct) + '%';
-  document.getElementById('ctxp-rows').innerHTML =
-      `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
+  let rows = `<div class="ctxp-row"><span>${t('ctxUsed')}</span><b>${_fmtK(used)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxFree')}</span><b>${_fmtK(free)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxReserve')}</span><b>${_fmtK(info.reserve)}</b></div>`
     + `<div class="ctxp-row"><span>${t('ctxTotal')}</span><b>${_fmtK(info.ctx)}</b></div>`;
+  if(_rateLimits){
+    const rl = _rateLimits;
+    const req = rl.remaining_requests != null ? `${_fmtK(rl.remaining_requests)} / ${_fmtK(rl.limit_requests)}` : '—';
+    const tok = rl.remaining_tokens != null ? `${_fmtK(rl.remaining_tokens)} / ${_fmtK(rl.limit_tokens)}` : '—';
+    rows += `<div class="ctxp-row ctxp-provider"><span>${t('ctxGroqReq')}</span><b>${req}</b></div>`
+      + `<div class="ctxp-row"><span>${t('ctxGroqTok')}</span><b>${tok}</b></div>`;
+    const reset = [rl.reset_requests ? t('ctxGroqResetReq').replace('%s', rl.reset_requests) : '',
+                   rl.reset_tokens ? t('ctxGroqResetTok').replace('%s', rl.reset_tokens) : ''].filter(Boolean).join(' · ');
+    if(reset) rows += `<div class="ctxp-row ctxp-muted"><span>${reset}</span><b></b></div>`;
+  }
+  document.getElementById('ctxp-rows').innerHTML = rows;
 }
 function toggleCtxPopover(e){
   if(e) e.stopPropagation();
@@ -2750,7 +2773,13 @@ async function sendMsg(opts){
     const originFlag = _chipOrigin ? 'chip' : ''; _chipOrigin = false;
     const _payload = { message: text, session_id: sid, user_id: config.username||'default', think_mode: thinkMode, images: images||[], reasoning_effort: thinkEffort, origin: originFlag };
     const _resp = _NATIVE ? await _nativeSSEResponse(Object.assign({}, _payload, { system: _nativeSystem(), messages: _nativeHistory.slice(-200) })) : await fetch(API+'/chat/stream',{ method:'POST', headers, body: JSON.stringify(_payload) });
-    if(!_resp.ok) throw new Error('HTTP '+_resp.status);
+    if(!_resp.ok){
+      // Carry the status so the catch can tell a rate limit / busy session
+      // apart from a real connection failure (it used to show "server
+      // unreachable" for every non-OK response, including 429).
+      let _detail=''; try{ _detail=((await _resp.json())||{}).detail||''; }catch(_e){}
+      const _err=new Error('HTTP '+_resp.status); _err.status=_resp.status; _err.detail=_detail; throw _err;
+    }
     const reader=_resp.body.getReader(), dec=new TextDecoder(); let buf='';
     while(true){
       const {done,value}=await reader.read(); if(done) break;
@@ -2841,6 +2870,14 @@ async function sendMsg(opts){
             if(data.tool.ok && (vs==='unverified' || vs==='verification_failed')) roundVerifWarn=true;
           }
           else { toolRow=showToolScan(toolRow, data.tool); }
+        } else if(data.rate_limits){
+          // Provider quota counters (Groq). Refresh the popover live if open.
+          _rateLimits = data.rate_limits;
+          if(_ctxPopoverOpen() && currentSid && _ctxInfo[currentSid]){
+            const info=_ctxInfo[currentSid];
+            const usable=Math.max(1, info.ctx-info.reserve);
+            _fillCtxPopover(info, Math.min(100, Math.round(info.used/usable*100)), usable);
+          }
         } else if(data.gen_retry){
           if(currentSid !== sid) continue;
           if(!bubble) bubble=createStreamBubble();
@@ -2870,10 +2907,12 @@ async function sendMsg(opts){
         }
       }
     }
-  } catch{
+  } catch(e){
     terminated=true;
     if(currentSid === sid){
-      hideTyping(); if(bubble) bubble.textContent='\u26A0\uFE0F '+t('connErr'); else noteGroup=addMsg('assistant','\u26A0\uFE0F '+t('connErr')); toast(t('connErr'),true);
+      const _st=(e && e.status)||0;
+      const _msg = _st===429 ? t('errRateLimited') : _st===409 ? t('errBusy') : t('connErr');
+      hideTyping(); if(bubble) bubble.textContent='\u26A0\uFE0F '+_msg; else noteGroup=addMsg('assistant','\u26A0\uFE0F '+_msg); toast(_msg,true);
     }
   } finally{
     if(_pendingStream?.sid === sid) _pendingStream=null;

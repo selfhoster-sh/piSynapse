@@ -51,10 +51,10 @@ class _NdjsonClient:
     def __init__(self, rounds):
         self._rounds = list(rounds)
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         return _NdjsonResp(self._rounds.pop(0))
 
-    async def post(self, url, json=None):  # think-retry probe (unused here)
+    async def post(self, url, json=None, headers=None):  # think-retry probe (unused here)
         class _R:
             def raise_for_status(self):
                 return None

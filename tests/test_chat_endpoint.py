@@ -185,3 +185,40 @@ def test_token_budget_debits_after_turn(monkeypatch):
     )
     _call(_req())
     assert debits and debits[0][0] == "tester" and debits[0][1] > 0
+
+
+def test_web_followup_injects_previous_web_context(monkeypatch):
+    _install_fakes(monkeypatch, intent=("question", None), followup=True, resume="web")
+    captured = {}
+
+    async def fake_prev(session_id, user_id, message):
+        captured["args"] = (session_id, user_id, message)
+        return "PREVIOUS WEB RESULTS (selected)\nJim Caviezel John Reese"
+
+    import web_search as wsmod
+    monkeypatch.setattr(wsmod, "previous_web_context", fake_prev)
+
+    async def fake_chat(history, **kw):
+        captured["history"] = history
+        return {"reply": "ok", "pending_action": None, "memories_saved": 0, "thinking": None}
+
+    monkeypatch.setattr(rc, "chat_with_ollama", fake_chat)
+    _call(_req(message="oyuncular hakkında daha detaylı bilgi"))
+    assert captured["args"][0] == "s1"
+    assert any("PREVIOUS WEB RESULTS" in (m.get("content") or "")
+               for m in captured["history"] if m.get("role") == "user")
+
+
+def test_non_web_followup_does_not_inject(monkeypatch):
+    _install_fakes(monkeypatch, intent=("question", None), followup=True, resume="notes")
+    called = []
+
+    import web_search as wsmod
+
+    async def fake_prev(*a, **k):
+        called.append(1)
+        return "x"
+
+    monkeypatch.setattr(wsmod, "previous_web_context", fake_prev)
+    _call(_req(message="devam edelim"))
+    assert not called

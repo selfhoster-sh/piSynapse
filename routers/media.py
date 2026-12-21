@@ -273,6 +273,11 @@ async def transcribe_gemma4(
         raise HTTPException(status_code=503, detail="ffmpeg not installed — gemma4 audio transcription unavailable. Install ffmpeg or use whisper engine.")
     from config import LITERT_BASE_URL, LLM_BACKEND, LLM_MODEL, OLLAMA_BASE_URL
     from llm.utils import litert_auth_headers
+    if LLM_BACKEND == "groq":
+        raise HTTPException(
+            status_code=400,
+            detail="Gemma4 audio transcription needs a local LiteRT/Ollama backend; Groq is cloud text-only here. Use the whisper engine.",
+        )
     try:
         tmp_path = await _save_upload(audio)
     except _UploadTooLargeError as e:

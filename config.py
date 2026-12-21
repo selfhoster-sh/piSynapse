@@ -68,6 +68,11 @@ DB_PATH = os.getenv("DB_PATH", str(_REPO_ROOT / "assistant.db"))
 LLM_BACKEND = os.getenv("LLM_BACKEND", "litert").lower()
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 LITERT_BASE_URL = os.getenv("LITERT_BASE_URL", "http://localhost:9379")
+# -- Groq (opt-in cloud backend, OpenAI-compatible) --
+# Enabled only when the operator saves a key (Settings -> Advanced or .env).
+# An empty key means the backend is unavailable and probe_backend explains it.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 # Shared secret for piServe when PISERVE_ADMIN_TOKEN is set in .env: the
 # server then requires X-Admin-Token from every caller (admin AND chat).
 PISERVE_ADMIN_TOKEN = os.getenv("PISERVE_ADMIN_TOKEN", "")
@@ -233,6 +238,24 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/paraphrase-multili
 DEFAULT_CITY = os.getenv("DEFAULT_CITY", "")
 WEATHER_TIMEOUT = _safe_int("WEATHER_TIMEOUT", 10)
 
+# -- Web search --
+# Provider: "auto" (default chain) or one of duckduckgo/bing/wikipedia/
+# brave/searxng. Keyless providers always work as a fallback chain.
+WEB_SEARCH_BACKEND = os.getenv("WEB_SEARCH_BACKEND", "auto")
+WEB_SEARCH_MAX_RESULTS = _safe_int("WEB_SEARCH_MAX_RESULTS", 5)
+WEB_SEARCH_TIMEOUT = _safe_int("WEB_SEARCH_TIMEOUT", 10)
+# Per-user searches per minute (sliding window).
+WEB_SEARCH_RPM = _safe_int("WEB_SEARCH_RPM", 6)
+# In-memory result cache TTL (seconds; 0 disables).
+WEB_SEARCH_CACHE_TTL = _safe_int("WEB_SEARCH_CACHE_TTL", 300)
+# How many top result pages to fetch for richer snippets (0 = off). One page
+# by default: the fetched page is where the actual answer usually lives, and
+# the SSRF guard + untrusted framing make it safe.
+WEB_SEARCH_FETCH_PAGES = _safe_int("WEB_SEARCH_FETCH_PAGES", 2)
+# Optional upgrades: a user-run SearXNG instance and/or the Brave API.
+WEB_SEARCH_SEARXNG_URL = os.getenv("WEB_SEARCH_SEARXNG_URL", "")
+BRAVE_API_KEY = os.getenv("BRAVE_API_KEY", "")
+
 # -- Nextcloud --
 NEXTCLOUD_URL = os.getenv("NEXTCLOUD_URL", "")
 NEXTCLOUD_USER = os.getenv("NEXTCLOUD_USER", "")
@@ -271,6 +294,13 @@ OLLAMA_MODEL_OPTIONS = [
     {"value": "qwen2.5:3b",     "label": {"tr": "Qwen2.5 3B (hizli, tool calling, ~2GB)",  "en": "Qwen2.5 3B (fast, tool calling, ~2GB)"}},
     {"value": "qwen3:4b",        "label": {"tr": "Qwen3 4B (hizli, 119 dil)",              "en": "Qwen3 4B (fast, 119 languages)"}},
 ]
+# Offline fallback only - the live /models list of the account wins.
+GROQ_MODEL_OPTIONS = [
+    {"value": "openai/gpt-oss-20b",  "label": {"tr": "GPT-OSS 20B (hızlı)", "en": "GPT-OSS 20B (fast)"}},
+    {"value": "openai/gpt-oss-120b", "label": {"tr": "GPT-OSS 120B", "en": "GPT-OSS 120B"}},
+    {"value": "qwen/qwen3.8-27b",    "label": {"tr": "Qwen3.8 27B", "en": "Qwen3.8 27B"}},
+    {"value": "allam-2-7b",          "label": {"tr": "Allam 2 7B", "en": "Allam 2 7B"}},
+]
 
 
 # Cache for get_llm_model_options — 30s TTL to avoid hammering the backend on every settings load.
@@ -290,6 +320,56 @@ async def get_llm_model_options(backend: str | None = None) -> dict:
     return await asyncio.to_thread(_query_model_options_sync, target)
 
 
+def _groq_models_url() -> str:
+    return f"{os.getenv('GROQ_BASE_URL', GROQ_BASE_URL).rstrip('/')}/models"
+
+
+# Groq sits behind Cloudflare, which answers the default Python/urllib
+# User-Agent with HTTP 403 "error code: 1010". A browser-like UA is required
+# for the plain-urllib probe/model listing (httpx is not affected).
+_GROQ_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+
+
+def _groq_models_request():
+    import urllib.request
+
+    key = _groq_key()
+    return urllib.request.Request(
+        _groq_models_url(),
+        headers={"Authorization": f"Bearer {key}", "User-Agent": _GROQ_UA},
+    )
+
+
+def _groq_key() -> str:
+    return os.getenv("GROQ_API_KEY", GROQ_API_KEY) or ""
+
+
+def _probe_groq() -> tuple[bool, str]:
+    """Reachability + key check for Groq (sync, <=5s). Never raises.
+
+    urllib instead of the curl subprocess used for local daemons: the API key
+    must never appear in argv (visible to every process on the machine).
+    """
+    import urllib.error
+    import urllib.request
+
+    key = _groq_key()
+    if not key:
+        return False, "GROQ_API_KEY is not set (add it in settings)"
+    url = _groq_models_url()
+    try:
+        with urllib.request.urlopen(_groq_models_request(), timeout=4) as r:
+            r.read(2048)
+        return True, ""
+    except urllib.error.HTTPError as e:
+        return False, f"Groq API error HTTP {e.code} at {url}"
+    except Exception:
+        return False, f"Groq not reachable at {url}"
+
+
 def probe_backend(backend: str) -> tuple[bool, str]:
     """Reachability check against a backend's model endpoint (sync, ≤5s).
 
@@ -300,6 +380,8 @@ def probe_backend(backend: str) -> tuple[bool, str]:
     import subprocess
 
     backend = (backend or "").strip().lower()
+    if backend == "groq":
+        return _probe_groq()
     url = f"{LITERT_BASE_URL}/v1/models" if backend == "litert" else f"{OLLAMA_BASE_URL}/api/tags"
     try:
         r = subprocess.run(
@@ -326,6 +408,8 @@ def start_backend(backend: str, wait_s: float = 25.0) -> tuple[bool, str]:
 
     units = {"litert": "piserve", "ollama": "ollama"}
     backend = (backend or "").strip().lower()
+    if backend == "groq":
+        return False, "Groq is a cloud API — nothing to start (check GROQ_API_KEY)"
     if backend not in units:
         return False, f"unknown backend: {backend}"
     unit = units[backend]
@@ -388,6 +472,21 @@ def _query_model_options_sync(backend: str) -> dict:
         if result is None:
             result = OLLAMA_MODEL_OPTIONS
 
+    elif backend == "groq":
+        try:
+            if _groq_key():
+                info = _refresh_model_info("groq")
+                if info:
+                    result = []
+                    for mid in sorted(info):
+                        cw = int(info[mid].get("context_window") or 0)
+                        label = f"{mid} · {_fmt_ctx(cw)}" if cw else mid
+                        result.append({"value": mid, "label": {"tr": label, "en": label}})
+        except Exception:
+            pass
+        if result is None:
+            result = GROQ_MODEL_OPTIONS
+
     else:
         result = OLLAMA_MODEL_OPTIONS
 
@@ -395,6 +494,99 @@ def _query_model_options_sync(backend: str) -> dict:
     _MODEL_OPTIONS_CACHE["ts"] = now
     _MODEL_OPTIONS_CACHE["backend"] = backend
     return result
+
+
+# -- Model metadata (context capacity per backend) --
+# Groq publishes each model's real context window and max output on /models;
+# local engines are capped by LLM_NUM_CTX (our own serving configuration).
+# The cache is refreshed off the event loop at startup and after settings
+# changes, so the chat path only ever reads it (never blocks on HTTP).
+_MODEL_INFO_CACHE: dict = {"backend": "", "ts": 0.0, "info": {}}
+_MODEL_INFO_TTL = 300.0
+
+
+def _fmt_ctx(n: int) -> str:
+    return f"{n // 1000}k" if n >= 1000 else str(n)
+
+
+def _groq_models_payload() -> list[dict]:
+    """Raw /models entries from Groq (sync, <=5s). Raises on failure."""
+    import json as _json
+    import urllib.request
+
+    with urllib.request.urlopen(_groq_models_request(), timeout=5) as r:
+        data = _json.loads(r.read().decode("utf-8", "replace"))
+    return data.get("data") or []
+
+
+def _refresh_model_info(backend: str) -> dict:
+    """Fetch and cache per-model metadata (currently Groq only)."""
+    import time as _time
+    now = _time.time()
+    if _MODEL_INFO_CACHE["backend"] == backend and now - _MODEL_INFO_CACHE["ts"] < _MODEL_INFO_TTL:
+        return _MODEL_INFO_CACHE["info"]
+    info: dict = {}
+    if backend == "groq" and _groq_key():
+        try:
+            for m in _groq_models_payload():
+                mid = m.get("id")
+                if mid:
+                    info[mid] = {
+                        "context_window": int(m.get("context_window") or m.get("context_length") or 0),
+                        "max_completion_tokens": int(m.get("max_completion_tokens") or m.get("max_output_length") or 0),
+                        "label": m.get("name") or mid,
+                    }
+        except Exception as e:
+            logger.warning(f"Groq model metadata fetch failed: {e}")
+    _MODEL_INFO_CACHE.update(backend=backend, ts=now, info=info)
+    return info
+
+
+async def warm_model_info(backend: str | None = None) -> None:
+    """Refresh model metadata off the event loop (startup / settings switch)."""
+    import asyncio
+    target = (backend or os.getenv("LLM_BACKEND") or "litert").strip().lower()
+    if target == "groq":
+        await asyncio.to_thread(_refresh_model_info, target)
+
+
+def get_model_info(model: str | None = None, backend: str | None = None) -> dict:
+    """Cached metadata for the active (or given) model; {} for local engines."""
+    target = (backend or os.getenv("LLM_BACKEND") or "litert").strip().lower()
+    if target != "groq":
+        return {}
+    info = _MODEL_INFO_CACHE["info"] if _MODEL_INFO_CACHE["backend"] == "groq" else {}
+    return info.get(model or os.getenv("LLM_MODEL", "") or "") or {}
+
+
+def effective_context_window(model: str | None = None, backend: str | None = None) -> int:
+    """Context budget for the active backend/model.
+
+    Groq's real per-model window when known (131072 for gpt-oss-*), otherwise
+    LLM_NUM_CTX - the local serving cap. Cache-only by design.
+    """
+    cw = int(get_model_info(model, backend).get("context_window") or 0)
+    import config as _cfg
+    local = int(getattr(_cfg, "LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX) or DEFAULT_LLM_NUM_CTX)
+    return cw if cw > 0 else local
+
+
+def effective_reserved_output(model: str | None = None, backend: str | None = None) -> int:
+    """Output tokens reserved by the trimmer and the context gauge.
+
+    Same math as trim_messages_for_context (max output, at most a quarter of
+    the window) additionally capped by the provider's own completion limit.
+    """
+    ctx = effective_context_window(model, backend)
+    max_out = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
+    reserve = min(max_out, max(128, ctx // 4))
+    mct = int(get_model_info(model, backend).get("max_completion_tokens") or 0)
+    return min(reserve, mct) if mct > 0 else reserve
+
+
+def reset_model_info_cache() -> None:
+    """Forget cached model metadata (tests, key/model changes)."""
+    _MODEL_INFO_CACHE.update(backend="", ts=0.0, info={})
 
 
 # -- Settings API (for PATCH /config/settings) --
@@ -430,7 +622,10 @@ SETTINGS_SCHEMA: dict = {
     "options": [
         {"value": "litert", "label": {"tr": "LiteRT (yerel, hızlı)", "en": "LiteRT (local, fast)"}},
         {"value": "ollama", "label": {"tr": "Ollama (yerel)", "en": "Ollama (local)"}},
+        {"value": "groq", "label": {"tr": "Groq (bulut, API anahtarı gerekir)", "en": "Groq (cloud, API key required)"}},
     ]},
+    "GROQ_API_KEY":       {"type": "str",   "default": "",   "label": {"tr": "Groq API Anahtarı", "en": "Groq API Key"},
+        "desc": {"tr": "Yalnızca Groq motorunu kullanmak isterseniz girin (gsk_...). Boş = Groq devre dışı. Anahtar .env dosyasında saklanır ve arayüzde maskelenir.", "en": "Enter only if you want to use the Groq engine (gsk_...). Empty = Groq disabled. The key is stored in .env and masked in the UI."}},
     # Read live by messages.get_message() — deliberately NOT restart-required.
     "UI_LANGUAGE":        {"type": "select", "default": "en", "label": {"tr": "Asistan Dili (sistem mesajları)", "en": "Assistant Language (system messages)"}, "options": [
         {"value": "tr", "label": {"tr": "Türkçe",   "en": "Turkish"}},
@@ -492,6 +687,22 @@ SETTINGS_SCHEMA: dict = {
     "NEXTCLOUD_USER":     {"type": "str",   "default": "", "label": {"tr": "Nextcloud Kullanıcı", "en": "Nextcloud User"}},
     "NEXTCLOUD_PASSWORD": {"type": "str",   "default": "", "label": {"tr": "Nextcloud Parola", "en": "Nextcloud Password"},
         "desc": {"tr": "Sunucudaki parola yalnız telefona okunur, buradan değiştirilemez.", "en": "Password from the server is read-only here, not editable from here."}},
+    "WEB_SEARCH_BACKEND": {"type": "select", "default": "auto", "label": {"tr": "Web Araması Motoru", "en": "Web Search Backend"}, "options": [
+        {"value": "auto", "label": {"tr": "Otomatik (anahtarsız zincir)", "en": "Auto (keyless chain)"}},
+        {"value": "duckduckgo", "label": {"tr": "DuckDuckGo", "en": "DuckDuckGo"}},
+        {"value": "bing", "label": {"tr": "Bing", "en": "Bing"}},
+        {"value": "wikipedia", "label": {"tr": "Wikipedia", "en": "Wikipedia"}},
+        {"value": "brave", "label": {"tr": "Brave (API anahtarı gerekir)", "en": "Brave (API key required)"}},
+        {"value": "searxng", "label": {"tr": "SearXNG (kendi sunucun)", "en": "SearXNG (your own instance)"}},
+    ],
+        "desc": {"tr": "Birincil motor; başarısız olursa otomatik olarak yedeğe düşer. Brave/SearXNG için anahtar ya da URL gerekir.", "en": "Primary engine; falls back automatically when it fails. Brave/SearXNG need a key or URL."}},
+    "WEB_SEARCH_MAX_RESULTS": {"type": "int", "default": "5", "label": {"tr": "Web Araması Sonuç Sayısı", "en": "Web Search Results"}, "min": 1, "max": 8, "step": 1},
+    "WEB_SEARCH_TIMEOUT": {"type": "int", "default": "10", "label": {"tr": "Web Araması Zaman Aşımı (sn)", "en": "Web Search Timeout (s)"}, "min": 3, "max": 30, "step": 1},
+    "WEB_SEARCH_RPM": {"type": "int", "default": "6", "label": {"tr": "Web Araması Limiti (dakikada/kullanıcı)", "en": "Web Search Limit (per minute/user)"}, "min": 0, "max": 60, "step": 1},
+    "WEB_SEARCH_FETCH_PAGES": {"type": "int", "default": "2", "label": {"tr": "Sayfa Zenginleştirme (sonuç sayısı, 0=kapalı)", "en": "Page Enrichment (results, 0=off)"}, "min": 0, "max": 3, "step": 1,
+        "desc": {"tr": "Açıksa en üstteki sonuçların sayfaları SSRF korumasıyla getirilir ve sorguyla ilgili bölümler özete eklenir. Yavaşlatır.", "en": "When on, the top result pages are fetched with SSRF protection and the parts relevant to the query are added to the snippet. Slower."}},
+    "WEB_SEARCH_SEARXNG_URL": {"type": "str", "default": "", "label": {"tr": "SearXNG Adresi", "en": "SearXNG URL"},
+        "desc": {"tr": "Kendi SearXNG sunucunun adresi (örn. http://localhost:8888). Halka açık instance'lar güvenilmez.", "en": "Address of your own SearXNG instance (e.g. http://localhost:8888). Public instances are unreliable."}},
 }
 
 # Settings that require a server restart to take effect. Only keys settable
@@ -503,7 +714,7 @@ RESTART_REQUIRED_KEYS = {"LLM_BACKEND"}
 # LLM_BACKEND is intentionally NOT here: switching engines via PATCH
 # /config/settings triggers model auto-mapping (routers/config.py) so the
 # stored LLM_MODEL always matches the active daemon's registry format.
-PROTECTED_SETTINGS = {"OLLAMA_BASE_URL", "LITERT_BASE_URL", "API_KEY", "CORS_ORIGINS", "TRUSTED_HOSTS", "TRUST_X_FORWARDED_FOR", "MEDIA_MAX_MB", "NEXTCLOUD_URL", "NEXTCLOUD_USER", "NEXTCLOUD_PASSWORD"}
+PROTECTED_SETTINGS = {"OLLAMA_BASE_URL", "LITERT_BASE_URL", "API_KEY", "CORS_ORIGINS", "TRUSTED_HOSTS", "TRUST_X_FORWARDED_FOR", "MEDIA_MAX_MB", "NEXTCLOUD_URL", "NEXTCLOUD_USER", "NEXTCLOUD_PASSWORD", "BRAVE_API_KEY"}
 
 # All integer/float config keys that should be re-synced after .env updates
 _NUMERIC_KEYS = {
@@ -516,6 +727,9 @@ _NUMERIC_KEYS = {
     "SUMMARY_BATCH_SIZE": (int, 5), "SUMMARY_EARLY_TRIGGER": (int, 6),
     "SUMMARY_TOKEN_TRIGGER_PCT": (int, 75), "SUMMARY_PRESSURE_KEEP": (int, 6),
     "WEATHER_TIMEOUT": (int, 10), "NEXTCLOUD_TIMEOUT": (int, 10),
+    "WEB_SEARCH_MAX_RESULTS": (int, 5), "WEB_SEARCH_TIMEOUT": (int, 10),
+    "WEB_SEARCH_RPM": (int, 6), "WEB_SEARCH_CACHE_TTL": (int, 300),
+    "WEB_SEARCH_FETCH_PAGES": (int, 2),
     "IMAP_PORT": (int, 993), "SMTP_PORT": (int, 465),
     "IMAP_TIMEOUT": (int, 20), "SMTP_TIMEOUT": (int, 20),
     "PROTON_IMAP_PORT": (int, 1143), "PROTON_SMTP_PORT": (int, 1025),
@@ -573,6 +787,11 @@ def sync_config():
         ("ASSISTANT_USER", "ASSISTANT_USER"),
         ("DEFAULT_USER", "ASSISTANT_USER"),
         ("MAIL_PROVIDER", "MAIL_PROVIDER"),
+        ("GROQ_API_KEY", "GROQ_API_KEY"),
+        ("GROQ_BASE_URL", "GROQ_BASE_URL"),
+        ("WEB_SEARCH_BACKEND", "WEB_SEARCH_BACKEND"),
+        ("WEB_SEARCH_SEARXNG_URL", "WEB_SEARCH_SEARXNG_URL"),
+        ("BRAVE_API_KEY", "BRAVE_API_KEY"),
     ):
         raw = os.getenv(env_key)
         if raw is not None:

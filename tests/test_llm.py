@@ -73,7 +73,7 @@ class _FakeClient:
     def __init__(self):
         self.last_payload = None
 
-    async def post(self, url, json):
+    async def post(self, url, json, headers=None):
         self.last_payload = json
         return _FakeResponse("ok")
 
@@ -178,7 +178,7 @@ class _FakeStreamResp:
 
 
 class _FakeStreamClient:
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         return _FakeStreamResp(json or {})
 
 
@@ -215,7 +215,7 @@ class _FakeTextStreamClient:
     def __init__(self, text):
         self._text = text
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         return _FakeTextStreamResp(self._text)
 
 
@@ -228,7 +228,7 @@ class _LeakThenRetryClient(_FakeTextStreamClient):
         super().__init__(text)
         self.posts = []
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         self.posts.append((url, json))
 
         class _R:
@@ -772,7 +772,7 @@ def test_stream_ollama_error_line_surfaces_as_error_event(monkeypatch):
             yield '{"error":"model runner has unexpectedly stopped"}'
 
     class _Client:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             return _ErrResp()
 
     monkeypatch.setattr(config, "LLM_BACKEND", "ollama")
@@ -919,7 +919,7 @@ class _TruncateThenContinueClient:
         self.requests = []
         self._round = 0
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         self.requests.append(json)
         round_ = self._round
         self._round += 1
@@ -1088,7 +1088,7 @@ def test_stream_length_cut_with_empty_partial_yields_fallback(monkeypatch):
         def __init__(self):
             self.calls = 0
 
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             self.calls += 1
             return _SSELinesResp([
                 _sse_chunk(finish="length"), "data: [DONE]",
@@ -1275,7 +1275,7 @@ def test_stream_overflow_500_body_triggers_shrink_retry(monkeypatch):
             self.calls = 0
             self.requests = []
 
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             self.calls += 1
             self.requests.append(json)
             if self.calls == 1:
@@ -1354,7 +1354,7 @@ def test_stream_done_event_carries_usage(monkeypatch):
     import llm.stream as llm_stream
 
     class _UsageClient:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             return _SSELinesResp([
                 _sse_chunk("Merhaba!"),
                 'data: {"choices":[{"delta":{},"finish_reason":"stop"}], "usage": {"prompt_tokens": 42, "completion_tokens": 7}}',
@@ -1387,7 +1387,7 @@ class _LeakThenEscalateClient:
         self.rounds_seen = []
         self._round = 0
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         self.rounds_seen.append(bool(json and json.get("tools")))
         r = self._round
         self._round += 1
@@ -1547,7 +1547,7 @@ class _ThinkMarkerClient:
     def __init__(self):
         self._round = 0
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         r = self._round
         self._round += 1
         if r == 0:

@@ -494,7 +494,7 @@ async def lifespan(app: FastAPI):
                     logger.info("LiteRT model ready."
                                 if r.status_code == 200
                                 else f"LiteRT warmup HTTP {r.status_code}")
-                else:
+                elif LLM_BACKEND == "ollama":
                     logger.info(f"Warming up Ollama model '{LLM_MODEL}'...")
                     from tools import TOOLS
                     r = await client.post(
@@ -521,6 +521,15 @@ async def lifespan(app: FastAPI):
                                 else f"Ollama warmup HTTP {r.status_code}")
         except Exception as e:
             logger.warning(f"Warmup failed: {e}")
+
+    # Warm the per-model metadata (Groq context windows) in the background:
+    # the chat path reads it from the cache and must never block on HTTP.
+    async def _warm_model_info():
+        try:
+            from config import warm_model_info
+            await warm_model_info()
+        except Exception as e:
+            logger.warning(f"Model info warmup skipped: {e}")
 
     # Pre-warm the embedding model (used by retrieval, intent and memory
     # search). Without this the very first chat request pays the ONNX model
@@ -555,6 +564,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_warmup()),
         asyncio.create_task(_warmup_embeddings()),
         asyncio.create_task(_preload_whisper()),
+        asyncio.create_task(_warm_model_info()),
     ]
 
     yield
@@ -1016,14 +1026,22 @@ async def _check_db() -> str:
 
 
 async def _check_llm() -> str:
-    """Ping the active LLM backend (LiteRT or Ollama) with a short timeout."""
+    """Ping the active LLM backend (LiteRT, Ollama or Groq) with a short timeout."""
     try:
         import httpx
 
-        from config import LITERT_BASE_URL, OLLAMA_BASE_URL
-        url = f"{LITERT_BASE_URL}/v1/models" if LLM_BACKEND == "litert" else f"{OLLAMA_BASE_URL}/api/tags"
+        from config import GROQ_BASE_URL, LITERT_BASE_URL, OLLAMA_BASE_URL
+        from llm.utils import llm_auth_headers
+        if LLM_BACKEND == "litert":
+            url = f"{LITERT_BASE_URL}/v1/models"
+        elif LLM_BACKEND == "groq":
+            url = f"{GROQ_BASE_URL.rstrip('/')}/models"
+        else:
+            url = f"{OLLAMA_BASE_URL}/api/tags"
         async with httpx.AsyncClient(timeout=5) as client:
-            r = await client.get(url)
+            r = await client.get(url, headers=llm_auth_headers())
+        if LLM_BACKEND == "groq":
+            return "ok" if r.status_code == 200 else "error"
         return "ok" if r.status_code < 500 else "error"
     except Exception as e:
         logger.warning(f"Health: llm check failed: {e}")

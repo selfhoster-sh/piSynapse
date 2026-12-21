@@ -4,6 +4,7 @@ from .intent import (
     _classify_intent,
     contextual_email_followup,
     is_contextual_followup,
+    is_topic_followup,
     llm_resolve_with_evidence,
     resolve_resume_context,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "_classify_intent",
     "contextual_email_followup",
     "is_contextual_followup",
+    "is_topic_followup",
     "resolve_resume_context",
     "llm_resolve_with_evidence",
     "_build_payload",

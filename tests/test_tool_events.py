@@ -100,13 +100,13 @@ class _SeqRoundClient:
     def __init__(self, rounds):
         self._rounds = list(rounds)
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         rnd = self._rounds.pop(0)
         if rnd is _OVERFLOW:
             return _OverflowResp()
         return _SeqResp(rnd)
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         raise AssertionError("think-retry not expected in this test")
 
 

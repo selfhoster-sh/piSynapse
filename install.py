@@ -1413,6 +1413,11 @@ LLM_BACKEND={LLM_BACKEND}
 OLLAMA_BASE_URL=http://localhost:11434
 LITERT_BASE_URL=http://localhost:{LITERT_PORT}
 
+# --- Groq (optional cloud LLM backend) ---
+# Opt-in: paste a key (gsk_...) and pick LLM_BACKEND=groq in Settings.
+GROQ_API_KEY=
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+
 # --- Model ---
 # Keep these in sync with config.DEFAULT_LLM_NUM_CTX / DEFAULT_LLM_MAX_OUTPUT_TOKENS.
 LLM_MODEL={LLM_MODEL}
@@ -1456,6 +1461,19 @@ CALDAV_PORT=5232
 # --- Weather ---
 DEFAULT_CITY={DEFAULT_CITY}
 WEATHER_TIMEOUT=10
+
+# --- Web Search ---
+# Provider: "auto" (default chain) or duckduckgo/bing/wikipedia/brave/searxng.
+# Keyless providers always work; brave/searxng are optional upgrades.
+WEB_SEARCH_BACKEND=auto
+WEB_SEARCH_MAX_RESULTS=5
+WEB_SEARCH_TIMEOUT=10
+WEB_SEARCH_RPM=6
+WEB_SEARCH_CACHE_TTL=300
+WEB_SEARCH_FETCH_PAGES=2
+# Optional: your own SearXNG instance / Brave Search API key
+WEB_SEARCH_SEARXNG_URL=
+BRAVE_API_KEY=
 
 # --- Nextcloud (optional) ---
 NEXTCLOUD_URL={NEXTCLOUD_URL}
@@ -1711,7 +1729,7 @@ def step_env() -> None:
 
     # Preserve any existing values not re-asked above.
     preserved_keys = {
-        "OLLAMA_BASE_URL", "LITERT_BASE_URL", "LLM_NUM_CTX", "LLM_NUM_BATCH",
+        "OLLAMA_BASE_URL", "LITERT_BASE_URL", "GROQ_API_KEY", "GROQ_BASE_URL", "LLM_NUM_CTX", "LLM_NUM_BATCH",
         "LLM_TEMPERATURE", "LLM_TOP_P", "LLM_TOP_K", "LLM_KEEP_ALIVE", "LLM_TIMEOUT",
         "INTENT_LLM_TIMEOUT",
         "SSE_READ_IDLE_TIMEOUT",
@@ -1720,6 +1738,9 @@ def step_env() -> None:
         "HISTORY_LIMIT", "MEMORY_LIMIT", "SUMMARY_BATCH_SIZE", "SUMMARY_EARLY_TRIGGER",
         "CONVERSATION_RETENTION_DAYS", "MEMORY_RETENTION_DAYS",
         "DB_PATH", "WEATHER_TIMEOUT", "NEXTCLOUD_TIMEOUT",
+        "WEB_SEARCH_BACKEND", "WEB_SEARCH_MAX_RESULTS", "WEB_SEARCH_TIMEOUT",
+        "WEB_SEARCH_RPM", "WEB_SEARCH_CACHE_TTL", "WEB_SEARCH_FETCH_PAGES",
+        "WEB_SEARCH_SEARXNG_URL", "BRAVE_API_KEY",
         "CALDAV_EMBEDDED", "CALDAV_HOST", "CALDAV_PORT",
         "IMAP_HOST", "IMAP_PORT", "SMTP_HOST", "SMTP_PORT",
         "PROTON_IMAP_HOST", "PROTON_IMAP_PORT", "PROTON_SMTP_HOST", "PROTON_SMTP_PORT",

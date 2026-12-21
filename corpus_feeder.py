@@ -52,7 +52,7 @@ import config  # noqa: E402
 # NEVER feed such fragments into the corpus) and the live router can never
 # drift apart.
 from llm.intent import _is_context_dependent  # noqa: E402
-from llm.utils import litert_auth_headers  # noqa: E402
+from llm.utils import llm_auth_headers  # noqa: E402
 
 
 def _db_path(args_db: str | None = None) -> str:
@@ -600,19 +600,23 @@ async def _llm_resolve(text: str, group_a: str, group_b: str) -> str | None:
             "max_completion_tokens": 20,
         }
 
-        if backend == "litert":
-            url = f"{getattr(config, 'LITERT_BASE_URL', 'http://localhost:9379')}/v1/chat/completions"
+        if backend in ("litert", "groq"):
+            if backend == "litert":
+                url = f"{getattr(config, 'LITERT_BASE_URL', 'http://localhost:9379')}/v1/chat/completions"
+            else:
+                payload.pop("max_completion_tokens", None)
+                url = f"{getattr(config, 'GROQ_BASE_URL', 'https://api.groq.com/openai/v1').rstrip('/')}/chat/completions"
         else:
             payload["think"] = False
             payload["options"] = {"temperature": 0, "num_predict": 20, "num_ctx": 512}
             payload["keep_alive"] = getattr(config, "LLM_KEEP_ALIVE", "4h")
             url = f"{getattr(config, 'OLLAMA_BASE_URL', 'http://localhost:11434')}/api/chat"
 
-        resp = await client.post(url, json=payload, headers=litert_auth_headers() if backend == "litert" else None)
+        resp = await client.post(url, json=payload, headers=llm_auth_headers(backend))
         resp.raise_for_status()
         rj = resp.json()
 
-        if backend == "litert":
+        if backend in ("litert", "groq"):
             answer = rj["choices"][0]["message"]["content"].strip().lower()
         else:
             answer = rj["message"]["content"].strip().lower()

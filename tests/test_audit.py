@@ -1150,3 +1150,44 @@ def test_rollup_holds_the_process_write_lock(audit_db, monkeypatch):
     n = asyncio.run(dbmod.rollup_tool_audit())
     assert n == 1
     assert acquisitions, "rollup must serialize its transaction via _write_lock"
+
+
+def test_last_tool_params_is_owner_scoped_and_recent(audit_db):
+    """The follow-up context re-runs the LAST audited web query - owner only."""
+    async def seed():
+        db = await audit_db.get_db()
+        cur = await db.execute(
+            "INSERT INTO conversations (session_id, role, content, user_id) "
+            "VALUES ('s1','user','hi','alice')")
+        conv_a = cur.lastrowid
+        cur = await db.execute(
+            "INSERT INTO conversations (session_id, role, content, user_id) "
+            "VALUES ('s2','user','hi','bob')")
+        conv_b = cur.lastrowid
+        for conv, tool, params, ok in (
+            (conv_a, "web_search", '{"query": "eski"}', 1),
+            (conv_a, "web_search", '{"query": "yeni"}', 1),
+            (conv_a, "web_search", '{"query": "hatali"}', 0),
+            (conv_a, "send_email", '{"to": "a@b.c"}', 1),
+            (conv_b, "web_search", '{"query": "bobun"}', 1),
+        ):
+            await db.execute(
+                "INSERT INTO tool_audit_log (conversation_id, tool_name, params, success, user_id) "
+                "VALUES (?,?,?,?,?)", (conv, tool, params, ok,
+                                       "alice" if conv == conv_a else "bob"))
+        # newest row overall, but outside the default 30-minute window
+        await db.execute(
+            "INSERT INTO tool_audit_log (conversation_id, tool_name, params, success, user_id, created_at) "
+            "VALUES (?, 'web_search', '{\"query\": \"cok eski\"}', 1, 'alice', datetime('now','-2 hours'))",
+            (conv_a,))
+        await db.commit()
+
+    asyncio.run(seed())
+    assert asyncio.run(audit_db.last_tool_params("s1", "web_search", "alice")) == {"query": "yeni"}
+    # another owner's session id never resolves
+    assert asyncio.run(audit_db.last_tool_params("s1", "web_search", "bob")) is None
+    # tool filter
+    assert asyncio.run(audit_db.last_tool_params("s1", "send_email", "alice")) == {"to": "a@b.c"}
+    # age window widened -> the old row becomes visible
+    assert asyncio.run(audit_db.last_tool_params(
+        "s1", "web_search", "alice", max_age_minutes=180)) == {"query": "cok eski"}

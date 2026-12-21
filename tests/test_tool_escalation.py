@@ -19,11 +19,11 @@ class _CaptureClient:
         self._rounds = list(rounds)
         self.payloads = []
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         self.payloads.append(json or {})
         return _SeqResp(self._rounds.pop(0))
 
-    async def post(self, url, json=None):
+    async def post(self, url, json=None, headers=None):
         raise AssertionError("non-stream retry not expected")
 
 
@@ -181,11 +181,11 @@ def test_marker_escalation_synced_on_both_backends(monkeypatch):
         holder = {"rounds": list(rounds), "payloads": []}
 
         class C:
-            def stream(self, method, url, json=None):
+            def stream(self, method, url, json=None, headers=None):
                 holder["payloads"].append(json or {})
                 return _SeqResp(holder["rounds"].pop(0))
 
-            async def post(self, url, json=None):
+            async def post(self, url, json=None, headers=None):
                 raise AssertionError("non-stream retry not expected")
 
         monkeypatch.setattr(_cfg, "LLM_BACKEND", backend)
@@ -269,7 +269,7 @@ def test_marker_aborts_round_before_it_finishes(monkeypatch):
     resp = _CountingResp(lines)
 
     client = _CaptureClient([])
-    client.stream = lambda method, url, json=None: resp
+    client.stream = lambda method, url, json=None, headers=None: resp
 
     async def fake_verify(*a, **k):
         return (None, None)
@@ -301,7 +301,7 @@ def test_marker_aborts_round_before_it_finishes(monkeypatch):
         [_tc("list_notes"), _fin("tool_calls"), _DONE_LINE],
         [_tok("tamam."), _fin("stop"), _DONE_LINE],
     ]
-    def multi_stream(method, url, json=None):
+    def multi_stream(method, url, json=None, headers=None):
         nonlocal resp
         if resp.consumed and client._rounds:
             return _SeqResp(client._rounds.pop(0))
@@ -339,11 +339,11 @@ def test_hallucinated_tool_rejected_when_not_offered(monkeypatch):
     holder = {"rounds": list(rounds), "payloads": []}
 
     class C:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             holder["payloads"].append(json or {})
             return _SeqResp(holder["rounds"].pop(0))
 
-        async def post(self, url, json=None):
+        async def post(self, url, json=None, headers=None):
             raise AssertionError("non-stream retry not expected")
 
     monkeypatch.setattr(llm_stream, "_get_client", lambda: C())
@@ -399,7 +399,7 @@ def test_litert_server_parse_failure_recovered_via_leak(monkeypatch):
     state = {"n": 0}
 
     class C:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             if state["n"] == 0:
                 state["n"] += 1
                 return ExplodingResp()
@@ -435,7 +435,7 @@ def test_chip_origin_create_gets_instant_clarify(monkeypatch):
     async def fake_verify(*a, **k): return (None, None)
 
     class C:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             raise AssertionError("LLM must not be called for chip clarify")
 
     monkeypatch.setattr(llm_stream, "_get_client", lambda: C())
@@ -483,7 +483,7 @@ def test_create_tools_single_shot(monkeypatch):
     ]
     state = {"n": 0}
     class C:
-        def stream(self, method, url, json=None):
+        def stream(self, method, url, json=None, headers=None):
             r = rounds[state["n"]]
             state["n"] += 1
             return _SeqResp(r)

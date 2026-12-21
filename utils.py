@@ -151,8 +151,8 @@ def retry(attempts: int = 2, delay: float = 1.0, backoff: float = 2.0, jitter: f
 # (nbsp, figure space, soft hyphen, zero-width chars, combining marks, controls).
 _INVISIBLE_RE = re.compile(
     "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u0350-\u036f\u061c\u115f\u1160"
-    "\u17b4-\u17b5\u180b-\u180d\u200b-\u200f\u2028\u2029\u2060-\u2064"
-    "\u206a-\u206f\ufeff]"
+    "\u17b4-\u17b5\u180b-\u180d\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064"
+    "\u2066-\u206f\ufeff]"
 )
 
 
@@ -165,6 +165,48 @@ def clean_body_text(text: str) -> str:
         return ""
     text = _INVISIBLE_RE.sub("", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def strip_invisible(text: str) -> str:
+    """Remove invisible/format characters (zero-width, bidi controls, BOM...).
+
+    Kept separate from ``clean_body_text`` (which also collapses whitespace)
+    for callers that want to preserve the original layout, e.g. web snippets.
+    """
+    if not text:
+        return ""
+    return _INVISIBLE_RE.sub("", text)
+
+
+# Credential-shaped strings that must never be logged, stored in an audit row,
+# or forwarded inside an outbound search query. Deliberately conservative
+# (long, prefixed tokens and explicit key=value assignments) so ordinary prose
+# is left alone.
+_SECRET_PATTERNS = (
+    re.compile(r"(?i)\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}\b"),          # OpenAI-style keys
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"),      # GitHub tokens
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),                             # AWS key id
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),                 # Slack tokens
+    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*"),          # bearer tokens
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd)"
+               r"\s*[:=]\s*\S{8,}"),                                 # explicit assignments
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Replace credential-shaped substrings with ``[REDACTED]``.
+
+    Used before a value is logged, audited or sent out (web search queries).
+    Idempotent; non-secret prose is returned unchanged.
+    """
+    if not text:
+        return text
+    out = text
+    for pat in _SECRET_PATTERNS:
+        out = pat.sub("[REDACTED]", out)
+    return out
 
 
 def decode_email_header(value) -> str:

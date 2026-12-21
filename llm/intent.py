@@ -4,7 +4,7 @@ import logging
 import re
 from pathlib import Path
 
-from config import LITERT_BASE_URL, OLLAMA_BASE_URL, get
+from config import GROQ_BASE_URL, LITERT_BASE_URL, OLLAMA_BASE_URL, get
 from utils import log_preview
 
 from .utils import _get_client
@@ -33,6 +33,7 @@ _GROUP_CTX_MARKERS: dict[str, tuple[str, ...]] = {
     "tasks": ("görev", "gorev", "yapılacak", "yapilacak", "todo", "task", "aufgabe"),
     "notes": ("notlar", "notu", "notta", "not defteri", "not defter", "note", "notizen"),
     "memory": ("hatırla", "hatirla", "hatırlama", "hatirlama", "remember"),
+    "web": ("internet", "internette", "web'de", "webde", "google", "wikipedia", "vikipedi"),
 }
 
 # -- Reminder disambiguation (calendar vs memory) --
@@ -326,10 +327,11 @@ _INTENT_PROMPT = (
     "tasks — create, list, complete, delete, search tasks\n"
     "notes — create, read, update, delete, list, search notes\n"
     "memory — save or recall memories/facts about the user\n"
+    "web — search the web, look something up online, latest news, wikipedia\n"
     "question — general knowledge, opinions, conversation, coding help, translation, math, greetings\n\n"
     "A request phrased as a question (e.g. 'could you list...', 'can you check...') "
     "is still the action category if it involves personal data or tools.\n\n"
-    "Respond with ONLY one word: weather, email, calendar, tasks, notes, memory, or question."
+    "Respond with ONLY one word: weather, email, calendar, tasks, notes, memory, web, or question."
 )
 
 _TOOL_EMBED_CORPUS: list[tuple[str | None, str]] = [
@@ -387,6 +389,11 @@ _TOOL_EMBED_CORPUS: list[tuple[str | None, str]] = [
     ("memory", "merken, erinnere dich, speichere information, behalte das"),
     ("memory", "souviens-toi, retiens cette information, mémo, enregistre"),
     ("memory", "recuerda esto, guarda información sobre mí, no olvides"),
+    ("web", "search the web, look it up online, google it, find it on the internet, latest news, wikipedia article"),
+    ("web", "internette ara, web'de ara, google'da ara, haberleri bul, güncel bilgi, vikipedi'de bak"),
+    ("web", "im internet suchen, online nachschauen, google mal, aktuelle nachrichten, wikipedia"),
+    ("web", "chercher sur internet, regarde en ligne, actualités récentes, wikipédia"),
+    ("web", "buscar en internet, mira online, noticias recientes, wikipedia"),
     (None, "general question, tell me a joke, explain, give advice, translate, help with code, solve math, what do you think, how does it work, fact, opinion"),
     (None, "genel soru, sohbet, fikir sor, komik bir şey söyle, yardım et, açıkla, ne düşünüyorsun"),
     (None, "allgemeine frage, gespräch, hilf mir, erkläre etwas, rate etwas, was denkst du"),
@@ -524,6 +531,13 @@ _KEYWORD_CHECKS = (
       "weather", "temperature", "rain", "snow", "humidity", "windy", "forecast"], "weather"),
     (["etkinlik", "takvim", "randevu", "toplantı", "olay",
       "event", "meeting", "appointment", "schedule", "calendar", "agenda"], "calendar"),
+    # Web search: distinctive markers only. Bare "search"/"ara" are absent on
+    # purpose - they collide with email/notes search and Turkish substrings
+    # ("para", "araba"), which would hijack existing routing.
+    (["internet", "web", "google", "wikipedia", "vikipedi", "son dakika",
+      "güncel bilgi", "guncel bilgi", "haberleri", "haber ver", "araştır", "arastir",
+      "web search", "search the web", "search online", "look up", "latest news",
+      "breaking news", "news about"], "web"),
     # 'gönder' generic ama tek araç-evreninde gönderim=email; multi-domain
     # tespiti için de kritik ('hava durumunu maille gönder' sınıfı).
     (["email", "e-posta", "eposta", "posta", "gelen kutusu", "ileti", "mesaj", "mail",
@@ -693,7 +707,7 @@ async def _classify_intent(message: str, query_embedding: bytes | None = None) -
     if get("INTENT_LLM_FALLBACK", "off") == "on":
         answer = await _llm_classify_call(_INTENT_PROMPT, message, max_tokens=20)
         if answer is not None:
-            valid_groups = {"weather", "email", "calendar", "tasks", "notes", "memory"}
+            valid_groups = {"weather", "email", "calendar", "tasks", "notes", "memory", "web"}
             if answer in valid_groups:
                 logger.info(f"Intent=action group={answer} via LLM (raw={log_preview(answer)})")
                 return "action", answer
@@ -722,12 +736,16 @@ async def _llm_classify_call(system: str, user: str, max_tokens: int = 20) -> st
         ],
         "stream": False,
         "max_tokens": max_tokens,
-        "max_completion_tokens": max_tokens,
     }
     try:
-        if backend == "litert":
-            url = f"{LITERT_BASE_URL}/v1/chat/completions"
+        if backend in ("litert", "groq"):
+            if backend == "litert":
+                payload["max_completion_tokens"] = max_tokens
+                url = f"{LITERT_BASE_URL}/v1/chat/completions"
+            else:
+                url = f"{GROQ_BASE_URL.rstrip('/')}/chat/completions"
         else:
+            payload["max_completion_tokens"] = max_tokens
             # Explicit think=False: thinking-capable models (gemma4) otherwise
             # burn the tiny num_predict budget on hidden reasoning -> slow,
             # always-empty classification.
@@ -740,13 +758,14 @@ async def _llm_classify_call(system: str, user: str, max_tokens: int = 20) -> st
         # the setup phase of every chat for minutes. Hard budget; on timeout
         # the existing except-path degrades to question/None. Applies to
         # both backends (the wait_for wraps the shared post).
+        from llm.utils import llm_auth_headers
         resp = await asyncio.wait_for(
-            client.post(url, json=payload),
+            client.post(url, json=payload, headers=llm_auth_headers(backend)),
             timeout=float(get("INTENT_LLM_TIMEOUT", 10) or 10),
         )
         resp.raise_for_status()
         rj = resp.json()
-        if backend == "litert":
+        if backend in ("litert", "groq"):
             return rj["choices"][0]["message"]["content"].strip().lower()
         return rj["message"]["content"].strip().lower()
     except Exception as e:
@@ -806,15 +825,36 @@ async def _last_executed_tool_group(session_id: str, user_id: str = "default") -
         return None
 
 
+# Looser than _is_context_dependent: a message that clearly wants MORE on the
+# topic just discussed ("hakkında daha detaylı", "tell me more") is a follow-up
+# too, but it is only ever routed through deterministic session evidence (the
+# last executed tool group / history markers) - never an LLM guess.
+_TOPIC_FOLLOWUP_RE = re.compile(
+    r"(?i)(hakkında\s+(daha|detaylı|detayli|fazla)"
+     r"|daha\s+(detaylı|detayli|fazla)\s+(bilgi|detay)"
+     r"|detaylandır|detaylandir"
+     r"|peki\s+ya|onun\s+hakkında|bunun\s+hakkında"
+     r"|tell\s+me\s+more|more\s+(details?|about\s+(that|it|this))|elaborate|go\s+deeper|expand\s+on)"
+)
+
+
+def is_topic_followup(message: str) -> bool:
+    """True for a looser 'more about that' follow-up (see _TOPIC_FOLLOWUP_RE)."""
+    return bool(_TOPIC_FOLLOWUP_RE.search(message or ""))
+
+
 async def resolve_resume_context(message: str, history: list[dict],
                                  session_id: str | None = None,
-                                 user_id: str = "default") -> str | None:
+                                 user_id: str = "default",
+                                 relaxed: bool = False) -> str | None:
     """Layer 0: deterministically route an anaphoric follow-up, no model call.
 
     Returns the group the follow-up refers to, or None when there is no
     evidence in the session (genuinely ambiguous — caller moves to Layer 1).
+    ``relaxed`` skips the strict anaphora gate for callers that already
+    decided the message is a topic follow-up (is_topic_followup).
     """
-    if not _is_context_dependent(message):
+    if not relaxed and not _is_context_dependent(message):
         return None
     if session_id:
         group = await _last_executed_tool_group(session_id, user_id)

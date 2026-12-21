@@ -45,6 +45,7 @@ def test_groups_returns_canonical_keys(client):
         "notes",
         "tasks",
         "weather",
+        "web",
     ]
 
 

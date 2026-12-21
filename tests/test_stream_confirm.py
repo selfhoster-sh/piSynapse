@@ -56,7 +56,7 @@ class _SeqClient:
     def __init__(self, rounds):
         self._rounds = list(rounds)
 
-    def stream(self, method, url, json=None):
+    def stream(self, method, url, json=None, headers=None):
         return _SeqResp(self._rounds.pop(0))
 
 
