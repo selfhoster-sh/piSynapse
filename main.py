@@ -522,6 +522,15 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Warmup failed: {e}")
 
+    # Warm the per-model metadata (Groq context windows) in the background:
+    # the chat path reads it from the cache and must never block on HTTP.
+    async def _warm_model_info():
+        try:
+            from config import warm_model_info
+            await warm_model_info()
+        except Exception as e:
+            logger.warning(f"Model info warmup skipped: {e}")
+
     # Pre-warm the embedding model (used by retrieval, intent and memory
     # search). Without this the very first chat request pays the ONNX model
     # load inside the request path, inflating TTFT.
@@ -555,6 +564,7 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(_warmup()),
         asyncio.create_task(_warmup_embeddings()),
         asyncio.create_task(_preload_whisper()),
+        asyncio.create_task(_warm_model_info()),
     ]
 
     yield

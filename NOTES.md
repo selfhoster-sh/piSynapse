@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Context budget follows the Groq model's real window (branch feat/groq-backend)
+
+- **Problem**: trimming, the summary trigger and the context gauge all used `LLM_NUM_CTX` (8192, the local serving cap) even on Groq, where gpt-oss-120b has a 131072-token window; the settings knob was also shown there although it is ignored.
+- **Change**: `config.effective_context_window()` / `effective_reserved_output()` resolve the active backend: Groq's per-model `context_window`/`max_completion_tokens` from `/models` (cached 300 s, warmed at startup and after settings changes - the chat path never blocks on HTTP), otherwise `LLM_NUM_CTX`. Used by payload trimming (chat + stream), the prompt context budget, the summary pressure trigger and the gauge payload.
+- **UI**: the Groq model list now shows the capacity ("openai/gpt-oss-120b · 131k") and `LLM_NUM_CTX` is hidden while Groq is selected.
+- **Also fixed**: `test_settings_backend_sync` leaked `LLM_NUM_CTX=4096` into `os.environ` and the config module after its PATCH test (invisible before; it broke the summary tests once they became backend-aware).
+- **Tests**: effective window per backend, reserve capped by the provider's completion limit, labelled options, wiring guards; suite 1452 passed.
+
 ## 2026-12-21 — Groq quota counters in the UI (branch feat/groq-backend)
 
 - **Why**: the Groq free plan has hard caps (measured headers: 100 requests/day, 8000 tokens/minute for gpt-oss-120b); without a display the user only notices them on a 429.

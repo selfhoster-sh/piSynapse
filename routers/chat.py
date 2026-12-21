@@ -15,8 +15,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from auth import current_user, require_admin
 from config import (
-    DEFAULT_LLM_MAX_OUTPUT_TOKENS,
-    DEFAULT_LLM_NUM_CTX,
+    effective_context_window,
+    effective_reserved_output,
     get,
 )
 
@@ -260,9 +260,8 @@ def _summary_token_trigger() -> int:
     trimmer agree on what "usable" means:
     usable = ctx - min(max_output, max(128, ctx // 4)).
     """
-    ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
-    max_out = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
-    reserve = min(max_out, max(128, ctx // 4))
+    ctx = effective_context_window()
+    reserve = effective_reserved_output()
     pct = float(get("SUMMARY_TOKEN_TRIGGER_PCT", 75) or 75)
     return max(1, int((ctx - reserve) * pct / 100.0))
 
@@ -577,10 +576,10 @@ async def chat_stream(req: ChatRequest, request: Request, background_tasks: Back
                         done_payload['usage'] = event['usage']
                     # Exact context budget for the gauge: usable = ctx - reserve
                     # (same math as trim_messages_for_context).
-                    _ctx = int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX))
+                    _ctx = effective_context_window()
                     done_payload['context'] = {
                         'ctx': _ctx,
-                        'reserve': min(int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)), _ctx // 4),
+                        'reserve': effective_reserved_output(),
                     }
                     if full:
                         msg_id = await save_message(req.session_id, "assistant", full, reasoning=event.get("reasoning") or None, user_id=user_id)

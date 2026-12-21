@@ -474,14 +474,14 @@ def _query_model_options_sync(backend: str) -> dict:
 
     elif backend == "groq":
         try:
-            import json as _json
-            import urllib.request
             if _groq_key():
-                with urllib.request.urlopen(_groq_models_request(), timeout=5) as r:
-                    data = _json.loads(r.read().decode("utf-8", "replace"))
-                ids = sorted(m["id"] for m in data.get("data", []) if "id" in m)
-                if ids:
-                    result = [{"value": mid, "label": {"tr": mid, "en": mid}} for mid in ids]
+                info = _refresh_model_info("groq")
+                if info:
+                    result = []
+                    for mid in sorted(info):
+                        cw = int(info[mid].get("context_window") or 0)
+                        label = f"{mid} · {_fmt_ctx(cw)}" if cw else mid
+                        result.append({"value": mid, "label": {"tr": label, "en": label}})
         except Exception:
             pass
         if result is None:
@@ -494,6 +494,99 @@ def _query_model_options_sync(backend: str) -> dict:
     _MODEL_OPTIONS_CACHE["ts"] = now
     _MODEL_OPTIONS_CACHE["backend"] = backend
     return result
+
+
+# -- Model metadata (context capacity per backend) --
+# Groq publishes each model's real context window and max output on /models;
+# local engines are capped by LLM_NUM_CTX (our own serving configuration).
+# The cache is refreshed off the event loop at startup and after settings
+# changes, so the chat path only ever reads it (never blocks on HTTP).
+_MODEL_INFO_CACHE: dict = {"backend": "", "ts": 0.0, "info": {}}
+_MODEL_INFO_TTL = 300.0
+
+
+def _fmt_ctx(n: int) -> str:
+    return f"{n // 1000}k" if n >= 1000 else str(n)
+
+
+def _groq_models_payload() -> list[dict]:
+    """Raw /models entries from Groq (sync, <=5s). Raises on failure."""
+    import json as _json
+    import urllib.request
+
+    with urllib.request.urlopen(_groq_models_request(), timeout=5) as r:
+        data = _json.loads(r.read().decode("utf-8", "replace"))
+    return data.get("data") or []
+
+
+def _refresh_model_info(backend: str) -> dict:
+    """Fetch and cache per-model metadata (currently Groq only)."""
+    import time as _time
+    now = _time.time()
+    if _MODEL_INFO_CACHE["backend"] == backend and now - _MODEL_INFO_CACHE["ts"] < _MODEL_INFO_TTL:
+        return _MODEL_INFO_CACHE["info"]
+    info: dict = {}
+    if backend == "groq" and _groq_key():
+        try:
+            for m in _groq_models_payload():
+                mid = m.get("id")
+                if mid:
+                    info[mid] = {
+                        "context_window": int(m.get("context_window") or m.get("context_length") or 0),
+                        "max_completion_tokens": int(m.get("max_completion_tokens") or m.get("max_output_length") or 0),
+                        "label": m.get("name") or mid,
+                    }
+        except Exception as e:
+            logger.warning(f"Groq model metadata fetch failed: {e}")
+    _MODEL_INFO_CACHE.update(backend=backend, ts=now, info=info)
+    return info
+
+
+async def warm_model_info(backend: str | None = None) -> None:
+    """Refresh model metadata off the event loop (startup / settings switch)."""
+    import asyncio
+    target = (backend or os.getenv("LLM_BACKEND") or "litert").strip().lower()
+    if target == "groq":
+        await asyncio.to_thread(_refresh_model_info, target)
+
+
+def get_model_info(model: str | None = None, backend: str | None = None) -> dict:
+    """Cached metadata for the active (or given) model; {} for local engines."""
+    target = (backend or os.getenv("LLM_BACKEND") or "litert").strip().lower()
+    if target != "groq":
+        return {}
+    info = _MODEL_INFO_CACHE["info"] if _MODEL_INFO_CACHE["backend"] == "groq" else {}
+    return info.get(model or os.getenv("LLM_MODEL", "") or "") or {}
+
+
+def effective_context_window(model: str | None = None, backend: str | None = None) -> int:
+    """Context budget for the active backend/model.
+
+    Groq's real per-model window when known (131072 for gpt-oss-*), otherwise
+    LLM_NUM_CTX - the local serving cap. Cache-only by design.
+    """
+    cw = int(get_model_info(model, backend).get("context_window") or 0)
+    import config as _cfg
+    local = int(getattr(_cfg, "LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX) or DEFAULT_LLM_NUM_CTX)
+    return cw if cw > 0 else local
+
+
+def effective_reserved_output(model: str | None = None, backend: str | None = None) -> int:
+    """Output tokens reserved by the trimmer and the context gauge.
+
+    Same math as trim_messages_for_context (max output, at most a quarter of
+    the window) additionally capped by the provider's own completion limit.
+    """
+    ctx = effective_context_window(model, backend)
+    max_out = int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS) or DEFAULT_LLM_MAX_OUTPUT_TOKENS)
+    reserve = min(max_out, max(128, ctx // 4))
+    mct = int(get_model_info(model, backend).get("max_completion_tokens") or 0)
+    return min(reserve, mct) if mct > 0 else reserve
+
+
+def reset_model_info_cache() -> None:
+    """Forget cached model metadata (tests, key/model changes)."""
+    _MODEL_INFO_CACHE.update(backend="", ts=0.0, info={})
 
 
 # -- Settings API (for PATCH /config/settings) --

@@ -226,3 +226,88 @@ def test_stream_forwards_groq_rate_limits(monkeypatch):
     events = asyncio.run(drain())
     rl = [e["rate_limits"] for e in events if "rate_limits" in e]
     assert rl and rl[0]["remaining_requests"] == 98 and rl[0]["limit_tokens"] == 8000
+
+
+# ── Model capacity drives the context budget ────────────────────────────
+
+import time as _time  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fresh_model_info():
+    config.reset_model_info_cache()
+    yield
+    config.reset_model_info_cache()
+
+
+def _seed_info(model="openai/gpt-oss-120b", cw=131072, mct=65536):
+    config._MODEL_INFO_CACHE.update({
+        "backend": "groq", "ts": _time.time(),
+        "info": {model: {"context_window": cw, "max_completion_tokens": mct}},
+    })
+
+
+def test_effective_context_window_uses_groq_model_info(monkeypatch):
+    monkeypatch.setenv("LLM_BACKEND", "groq")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setattr(config, "LLM_NUM_CTX", 8192)
+    _seed_info()
+    assert config.effective_context_window() == 131072
+    # unknown model -> conservative local cap
+    monkeypatch.setenv("LLM_MODEL", "unknown-model")
+    assert config.effective_context_window() == 8192
+
+
+def test_effective_context_window_local_backend(monkeypatch):
+    monkeypatch.setenv("LLM_BACKEND", "ollama")
+    monkeypatch.setattr(config, "LLM_NUM_CTX", 6144)
+    assert config.effective_context_window() == 6144
+
+
+def test_effective_reserved_output_capped_by_model(monkeypatch):
+    monkeypatch.setenv("LLM_BACKEND", "groq")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.setattr(config, "LLM_MAX_OUTPUT_TOKENS", 4096)
+    config._MODEL_INFO_CACHE.update({
+        "backend": "groq", "ts": _time.time(),
+        "info": {"m": {"context_window": 4000, "max_completion_tokens": 2048}},
+    })
+    # ctx/4 = 1000 wins over both the configured 4096 and the model's 2048
+    assert config.effective_reserved_output() == 1000
+
+
+def test_model_options_label_the_context_capacity(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_x")
+
+    class _HTTP:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=None):
+            return json.dumps({"data": [
+                {"id": "m1", "context_window": 131072, "max_completion_tokens": 65536},
+            ]}).encode()
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=0: _HTTP())
+    config._MODEL_OPTIONS_CACHE.update({"data": [], "ts": 0.0, "backend": ""})
+    opts = config._query_model_options_sync("groq")
+    assert opts[0]["value"] == "m1"
+    assert "131k" in opts[0]["label"]["en"]
+
+
+def test_context_budget_is_wired_into_chat_and_prompt():
+    root = __import__("pathlib").Path(__file__).resolve().parent.parent
+    chat = (root / "routers" / "chat.py").read_text(encoding="utf-8")
+    prompt = (root / "prompt.py").read_text(encoding="utf-8")
+    stream = (root / "llm" / "stream.py").read_text(encoding="utf-8")
+    chat_llm = (root / "llm" / "chat.py").read_text(encoding="utf-8")
+    assert "_ctx = effective_context_window()" in chat
+    assert "'reserve': effective_reserved_output()" in chat
+    assert "effective_context_window() * 0.40" in prompt
+    assert stream.count("context_window=effective_context_window()") == 2
+    assert "context_window=effective_context_window()" in chat_llm

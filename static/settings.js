@@ -226,6 +226,10 @@ function psServerDescriptors(){
   const data = (typeof _settingsData !== 'undefined' && _settingsData) || {};
   for (const key of Object.keys(data)) {
     if (PS_HIDDEN_KEYS.has(key)) continue;
+    // Groq models bring their own context window from the provider (shown in
+    // the model list); the local serving knob is ignored on that backend, so
+    // showing it there would only mislead.
+    if (key === 'LLM_NUM_CTX' && String((data.LLM_BACKEND || {}).value || '').toLowerCase() === 'groq') continue;
     const entry = data[key] || {};
     const mapped = PS_KEY_MAP[key];
     let page = mapped ? mapped[0] : 'advanced';

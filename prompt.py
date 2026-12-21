@@ -188,12 +188,12 @@ def build_context(
     memories + summary from starving the conversation and response space.
     1 token ≈ 4 chars (rough estimate for English; worse for CJK/emoji).
     """
-    from config import LLM_NUM_CTX
+    from config import effective_context_window
     now = datetime.now()
     parts = [f'\n\nCurrent date and time: {now.strftime("%Y-%m-%d %H:%M")} ({now.strftime("%A")}) — local time.']
 
     # Soft budget: 40% of context for system+context, leaving 60% for history+response
-    token_budget = int(LLM_NUM_CTX * 0.40)
+    token_budget = int(effective_context_window() * 0.40)
     used_tokens = 0
 
     if email_context:

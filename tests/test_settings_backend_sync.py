@@ -147,6 +147,12 @@ def test_switch_without_equivalent_keeps_old_model_and_succeeds(monkeypatch, tmp
 def test_no_backend_change_skips_automap(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_BACKEND", "litert")
     monkeypatch.setenv("LLM_MODEL", "gemma4-e2b")
+    # update_settings writes os.environ directly AND sync_config() mutates
+    # the config module attr; pin both so teardown restores them (4096 leaked
+    # into the rest of the suite before).
+    import config as _cfg
+    monkeypatch.setenv("LLM_NUM_CTX", "8192")
+    monkeypatch.setattr(_cfg, "LLM_NUM_CTX", 8192)
     fake = _FakeOptions({"litert": ["gemma4-e2b"], "ollama": ["gemma4:e2b"]})
 
     result, content = _run_update(

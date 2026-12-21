@@ -4,11 +4,12 @@ import logging
 import time
 
 from config import (
-    DEFAULT_LLM_MAX_OUTPUT_TOKENS,
     DEFAULT_LLM_NUM_CTX,
     GROQ_BASE_URL,
     LITERT_BASE_URL,
     OLLAMA_BASE_URL,
+    effective_context_window,
+    effective_reserved_output,
     get,
 )
 from messages import get_message
@@ -299,8 +300,8 @@ async def chat_with_ollama(
         iter_msgs = _normalize_messages_for_backend(full_msgs + current_msgs, backend=get("LLM_BACKEND", "litert"))
         iter_msgs = trim_messages_for_context(
             iter_msgs,
-            context_window=int(get("LLM_NUM_CTX", DEFAULT_LLM_NUM_CTX)),
-            reserved_output=int(get("LLM_MAX_OUTPUT_TOKENS", DEFAULT_LLM_MAX_OUTPUT_TOKENS)),
+            context_window=effective_context_window(),
+            reserved_output=effective_reserved_output(),
             tools_tokens=tools_tokens,
         )
         resp_json, message, err = await _llm_request(
