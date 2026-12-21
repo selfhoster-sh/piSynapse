@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 
 from config import (
@@ -143,6 +144,21 @@ def _merge_tool_calls(acc: list, tc: list) -> list:
     return acc
 
 
+def _is_rate_limit(err) -> bool:
+    """True for provider 429 / token-per-minute errors (Groq free tier)."""
+    s = str(err).lower()
+    return "429" in s or "rate limit" in s or "rate_limit" in s
+
+
+def _retry_after_seconds(err, default: float = 1.0, cap: float = 5.0) -> float:
+    """Parse the provider's suggested wait ("try again in 307.5ms")."""
+    m = re.search(r"try again in ([\d.]+)\s*(ms|s)", str(err), re.IGNORECASE)
+    if not m:
+        return default
+    value = float(m.group(1))
+    return min(cap, value / 1000.0 if m.group(2).lower() == "ms" else value)
+
+
 def _build_round_request(backend: str, full_msgs: list[dict], current_msgs: list[dict],
                          use_tools: bool, filtered_tools, think: bool, reasoning_effort: str,
                          session_cache_key: str | None = None):
@@ -255,6 +271,8 @@ async def chat_with_ollama_stream(
     sig_exec_counts: dict[str, int] = {}
     truncation_retried = False
     overflow_retried = False
+    rate_limit_retries = 0
+    no_tools_nudged = False
     final_nudge_used = False
     tools_escalated = False
     # LiteRT server-side parse failures (doubled-brace tool calls on non-ASCII
@@ -463,6 +481,46 @@ async def chat_with_ollama_stream(
                              backend, litert_parse_recovery_cap, e)
                 yield {"error": "Tool call could not be parsed (LiteRT). Retry or use the memory panel."}
                 return
+            elif "Tool choice is none" in err_str and hint_armed and not tools_escalated:
+                # The model wanted a tool in a round where the intent filter
+                # offered none. Same hatch as the text-marker path, gated on
+                # hint_armed so injected content cannot attach tools by itself.
+                tools_escalated = True
+                use_tools = True
+                try:
+                    filtered_tools, esc_scope = _escalation_tools("", _user_request)
+                except Exception:
+                    filtered_tools, esc_scope = get_combined_tools(), "combined"
+                logger.info("Provider rejected a tool call in a no-tools round - "
+                            "redoing with tools (scope=%s, %d tools)", esc_scope, len(filtered_tools))
+                yield {"gen_retry": {"reason": "tools_escalated"}}
+                continue
+            elif "Tool choice is none" in err_str and not no_tools_nudged:
+                # No tool domain in the user's text, but the model continued a
+                # tool pattern from history. Nudge it to answer in text and
+                # retry once - tools stay off, so nothing can execute.
+                no_tools_nudged = True
+                current_msgs.append({"role": "user", "content":
+                    "No tools are available in this turn. Answer in plain text without calling any tool."})
+                logger.info("Model called a tool with tools disabled - nudging a text-only retry")
+                yield {"gen_retry": {"reason": "no_tools_nudge"}}
+                continue
+            elif "Tool choice is none" in err_str:
+                logger.warning("Model tried to call a tool with tools disabled: %s", err_str)
+                yield {"error": "model tried to call a tool but no tools were offered this turn"}
+                return
+            elif _is_rate_limit(e) and rate_limit_retries < 2:
+                # Groq's free tier enforces tokens-per-minute; its 429 body
+                # even says how long to wait ("try again in 307.5ms"). The
+                # request failed before any token was streamed, so redoing
+                # the round is safe.
+                rate_limit_retries += 1
+                delay = _retry_after_seconds(e)
+                logger.warning("Rate limited by %s (attempt %d/2) - retrying in %.1fs",
+                               backend, rate_limit_retries, delay)
+                yield {"gen_retry": {"reason": "rate_limit"}}
+                await asyncio.sleep(delay)
+                continue
             elif _is_context_overflow(e) and not overflow_retried and current_msgs:
                 overflow_retried = True
                 _shrink_tool_responses(current_msgs)
@@ -471,7 +529,10 @@ async def chat_with_ollama_stream(
                 continue
             else:
                 logger.error(f"Stream error ({backend}): {e}")
-                yield {"error": f"{backend} connection error"}
+                if _is_rate_limit(e):
+                    yield {"error": "rate limit reached on the model provider (free tier) - wait a minute and try again"}
+                else:
+                    yield {"error": f"{backend} connection error"}
                 return
 
         if not full_text and not full_reasoning and not tool_calls_acc and current_msgs:

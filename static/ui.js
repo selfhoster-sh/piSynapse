@@ -2897,7 +2897,9 @@ async function sendMsg(opts){
           // real connection drop is a connection problem; anything else (context
           // overflow, generation failure…) is its own, specific recoverable error.
           const isConnErr = /connection error/i.test(data.error);
+          const isRateLimit = /rate limit/i.test(data.error);
           const eMsg = isConnErr ? t('errConnLost')
+            : isRateLimit ? t('errRateLimited')
             : /context too long/i.test(data.error) ? t('errContextTooLong')
             : data.error;
           const errText = '\u26A0\uFE0F '+eMsg;

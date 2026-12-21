@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2026-12-21 — Stream recovery for Groq rate limits and tool-choice errors (branch main)
+
+- **Field report**: a chat (Ex Machina session) showed "server unreachable" errors. The journal showed the web searches themselves succeeded; right after them Groq answered **429** (free-tier TPM: limit 8000, used 4136, requested 3905, "try again in 307.5ms"), and a later turn failed with `Tool choice is none, but model called a tool`.
+- **Rate limit**: the stream now retries the round up to twice, waiting the provider's own hint (`_retry_after_seconds` parses "try again in 307.5ms", capped at 5 s). No token had streamed yet, so redoing the round is safe. When retries are exhausted the error event says "rate limit reached on the model provider (free tier)" instead of a fake connection error; the UI maps it to the localized `errRateLimited` message.
+- **Tool choice**: when the model insists on a tool in a no-tools round, hint-armed turns redo the round with the escalation toolset (same gate as the text-marker hatch - injected content cannot attach tools by itself); other turns get one text-only nudge retry, then a specific error.
+- **Tests**: 429 retry then success, exhausted 429 message, tool-choice escalation with tools attached, nudge without tools; suite 1475 passed, ruff clean.
+
 ## 2026-12-21 — Groq think mode: effort in, reasoning out (branch main)
 
 - **Problem**: think mode did nothing on Groq. `reasoning_effort` was only sent for litert, and the stream parser only read `reasoning_content` while Groq returns reasoning in `reasoning`.

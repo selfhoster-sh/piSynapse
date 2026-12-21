@@ -403,3 +403,134 @@ def test_groq_non_stream_reasoning_field(monkeypatch):
         [{"role": "user", "content": "2+2?"}], intent="question", think=True))
     assert result["reply"] == "4"
     assert result["thinking"] == "2+2 dört eder"
+
+
+class _RateLimitedResp:
+    """Fake Groq 429 response: raise_for_status fails, body carries the hint."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        import httpx
+        req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+        resp = httpx.Response(429, request=req)
+        raise httpx.HTTPStatusError("Client error '429 Too Many Requests'",
+                                   request=req, response=resp)
+
+    async def aread(self):
+        return (b'{"error":{"message":"Rate limit reached on tokens per minute (TPM). '
+                b'Please try again in 100ms."}}')
+
+
+def _run_stream(monkeypatch, client, text="merhaba"):
+    import llm.stream as llm_stream
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(llm_stream, "_get_client", lambda: client)
+
+    async def collect():
+        return [ev async for ev in llm_stream.chat_with_ollama_stream(
+            [{"role": "user", "content": text}],
+            intent="question", tool_group=None, think=True)]
+
+    return asyncio.run(collect())
+
+
+def test_groq_rate_limit_is_retried_then_succeeds(monkeypatch):
+    calls = {"n": 0}
+
+    class _Client:
+        def stream(self, method, url, json=None, headers=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _RateLimitedResp()
+            return _ReasoningSSEResp([
+                'data: {"choices":[{"delta":{"content":"tamam"},"finish_reason":null}]}',
+                'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+                "data: [DONE]",
+            ])
+
+    events = _run_stream(monkeypatch, _Client())
+    assert calls["n"] == 2
+    assert any((ev.get("gen_retry") or {}).get("reason") == "rate_limit" for ev in events)
+    assert not any(ev.get("error") for ev in events)
+    assert any(ev.get("done") for ev in events)
+
+
+def test_groq_rate_limit_exhausted_shows_specific_error(monkeypatch):
+    class _Client:
+        def stream(self, method, url, json=None, headers=None):
+            return _RateLimitedResp()
+
+    events = _run_stream(monkeypatch, _Client())
+    errors = [ev["error"] for ev in events if ev.get("error")]
+    assert errors and "rate limit" in errors[0].lower()
+    assert "connection error" not in errors[0].lower()
+
+
+class _ToolChoiceResp:
+    """Fake Groq 400: the model called a tool while tool_choice was none."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        import httpx
+        req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+        resp = httpx.Response(400, request=req)
+        raise httpx.HTTPStatusError("Client error '400 Bad Request'",
+                                   request=req, response=resp)
+
+    async def aread(self):
+        return b'{"error":{"message":"Tool choice is none, but model called a tool","type":"invalid_request_error"}}'
+
+
+def _ok_stream():
+    return _ReasoningSSEResp([
+        'data: {"choices":[{"delta":{"content":"düz cevap"},"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+        "data: [DONE]",
+    ])
+
+
+def test_groq_tool_choice_error_escalates_when_hint_armed(monkeypatch):
+    calls = {"n": 0}
+
+    class _Client:
+        def stream(self, method, url, json=None, headers=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                assert not json.get("tools")
+                return _ToolChoiceResp()
+            assert json.get("tools")  # retry round must offer tools
+            return _ok_stream()
+
+    events = _run_stream(monkeypatch, _Client(), text="notlarımı listele")
+    assert calls["n"] == 2
+    assert any((ev.get("gen_retry") or {}).get("reason") == "tools_escalated" for ev in events)
+    assert not any(ev.get("error") for ev in events)
+    assert any(ev.get("done") for ev in events)
+
+
+def test_groq_tool_choice_error_nudges_without_hint(monkeypatch):
+    calls = {"n": 0}
+
+    class _Client:
+        def stream(self, method, url, json=None, headers=None):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _ToolChoiceResp()
+            assert not json.get("tools")  # nudge never attaches tools
+            return _ok_stream()
+
+    events = _run_stream(monkeypatch, _Client(), text="merhaba")
+    assert calls["n"] == 2
+    assert any((ev.get("gen_retry") or {}).get("reason") == "no_tools_nudge" for ev in events)
+    assert not any(ev.get("error") for ev in events)
