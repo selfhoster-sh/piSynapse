@@ -256,6 +256,11 @@ _TOOL_LEAK_RE = re.compile(r'\b(' + _TOOL_NAMES_ALTERNATION + r')\s*[\{\(]')
 _TOOL_TAG_RE = re.compile(r'<\|?/?tool[|_]call\|?>', re.IGNORECASE)
 # 3. JSON echo of a tool_calls object: "name": "send_email" in the reply text
 _TOOL_JSON_NAME_RE = re.compile(r'"name"\s*:\s*"(' + _TOOL_NAMES_ALTERNATION + r')"')
+# 4. Bracketed placeholders the model writes instead of calling: `[web_search]`,
+#    `[web_search_results]` (Gemma 4 E2B pure-chat tool simulation, 2026-12-28).
+_BRACKET_TOOL_RE = re.compile(
+    r'\[\s*(' + _TOOL_NAMES_ALTERNATION + r')(?:_results)?\s*\]'
+)
 # Defensive strip: Qwen-style <think>...</think> and Gemma 4 channel tags.
 # litert-lm already separates thinking into channels (never in content), but
 # keep this in case the raw format ever leaks into a response.
@@ -274,17 +279,21 @@ _REASONING_WRAP_RE = re.compile(r'<\|channel>.*?\n|<channel\|>|</?think>', re.DO
 # through think mode) and a missing argument payload entirely.
 # Group 1 = tool name, group 2 = `key:value` argument payload (optional).
 _TOOL_CALL_TAG_RE = re.compile(
-    r'<\|?/?tool[|_]call\|?>\s*call:(\w+)\s*(?:\{\{?([^{}]*)\}?\})?\s*<\|?/?tool[|_]call\|?>',
+    r'<\|?/?tool[|_]call\|?>\s*call:\s*(\w+)\s*(?:'
+    r'\{\{?([^{}]*)\}?\}|\(([^()]*)\))?\s*<\|?/?tool[|_]call\|?>',
     re.DOTALL,
 )
 
 # Tag-less residue: a leak whose channel tags were already stripped surfaces
-# as a bare `call:name{{...}}` fragment (observed in saved history). Restricted
-# to known tool names so ordinary prose containing "call:" is never touched.
-# Closing braces are optional inside the payload so truncated-stream variants
-# like `call:read_email{id:` (no closing brace/tag) are consumed entirely.
+# as a bare `call:name{{...}}` or `call: name(...)` fragment (observed in
+# saved history and in Gemma's parenthesized web_search leak, 2026-12-28).
+# Restricted to known tool names so ordinary prose containing "call:" is never
+# touched. Closing braces are optional inside the payload so truncated-stream
+# variants like `call:read_email{id:` (no closing brace/tag) are consumed
+# entirely; parentheses use key=value pairs.
 _TOOL_CALL_BARE_RE = re.compile(
-    r'\bcall:(' + _TOOL_NAMES_ALTERNATION + r')\s*(?:\{\{?([^{}]*)(?:\}?\})?)?'
+    r'\bcall:\s*(' + _TOOL_NAMES_ALTERNATION + r')\s*(?:'
+    r'\{\{?([^{}]*)(?:\}?\})?|\(([^()]*)\))?'
 )
 
 
@@ -300,15 +309,23 @@ def parse_leaked_tool_call(text: str) -> dict | None:
     m = _TOOL_CALL_TAG_RE.search(text) or _TOOL_CALL_BARE_RE.search(text)
     if not m:
         return None
-    name, args_src = m.group(1), m.group(2) or ""
+    name = m.group(1)
+    g2 = m.group(2) if m.lastindex and m.lastindex >= 2 else None
+    g3 = m.group(3) if m.lastindex and m.lastindex >= 3 else None
+    args_src = g2 if g2 is not None else (g3 or "")
     args: dict = {}
-    for kq, ku, val in re.findall(r'(?:"(\w+)"|(\w+))\s*:\s*("(?:\\.|[^"])*"|[^,}\s]+)', args_src):
+    for kq, ku, val in re.findall(
+        r'(?:"(\w+)"|(\w+))\s*[:=]\s*("(?:\\.|[^"])*"|\'(?:\\.|[^\'])*\'|[^,}\s)]+)',
+        args_src,
+    ):
         key = kq or ku
         if val.startswith('"') and val.endswith('"'):
             try:
                 val = json.loads(val)
             except (ValueError, TypeError):
                 val = val[1:-1]
+        elif val.startswith("'") and val.endswith("'"):
+            val = val[1:-1].replace("\\'", "'")
         elif val.isdigit():
             val = int(val)
         elif val == "true":
@@ -393,6 +410,7 @@ def strip_tool_leaks(text: str) -> str:
     text = _TOOL_CALL_TAG_RE.sub("", text)
     text = _TOOL_CALL_BARE_RE.sub("", text)
     text = _TOOL_TAG_RE.sub("", text)
+    text = _BRACKET_TOOL_RE.sub("", text)
     text = _strip_json_tool_echo(text)
     return _collapse_spaces_outside_fences(text).strip()
 
@@ -471,7 +489,7 @@ def _get_client() -> httpx.AsyncClient:
 def _check_tool_leak(text: str) -> bool:
     if not text:
         return False
-    if _TOOL_TAG_RE.search(text) or _TOOL_JSON_NAME_RE.search(text):
+    if _TOOL_TAG_RE.search(text) or _TOOL_JSON_NAME_RE.search(text) or _BRACKET_TOOL_RE.search(text):
         return True
     if "{" not in text and "(" not in text:
         return False
@@ -554,6 +572,13 @@ def _escalation_tools(full_text: str, user_message: str = "") -> tuple[list, str
         g = name_to_group.get(leaked["function"]["name"])
         if g:
             return get_tools_for_group(g), g
+    # Placeholder / malformed-call forms (`[web_search]`, `web_search(...)`):
+    # infer the group from the tool name the model tried to use.
+    m = _BRACKET_TOOL_RE.search(full_text) or _TOOL_LEAK_RE.search(full_text)
+    if m:
+        g = name_to_group.get(m.group(1))
+        if g:
+            return get_tools_for_group(g), g
     try:
         from llm.intent import _hit_groups, _keyword_group
         groups = _hit_groups(user_message or "")
@@ -626,9 +651,8 @@ def _chip_clarify_question(tool_group: str, message: str) -> str | None:
 # escalation still requires the model to actually emit the marker or a
 # leaked call — false arms cost one prompt line, never an execution.
 _READ_ACTION_RE = re.compile(
-    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyabilir|okuyabilirsin|"
-    r"göster|listele|getir|aç|read|show|open|list)\b"
-    r"|\boku(?:r|ma|yun|yalım|yayım|yabilir)?\b",
+    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyor|okuyabilir\w*|"
+    r"göster\w*|listele\w*|getir\w*|aç|read|show|open|list)\b",
     re.IGNORECASE,
 )
 

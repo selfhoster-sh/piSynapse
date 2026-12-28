@@ -21,6 +21,41 @@ import llm.stream as llm_stream
 LEAK_TEXT = '<|tool_call|>call:create_note{title:"enjeksiyon"}<tool_call|>'
 
 
+def test_parse_parenthesized_web_search_leak_and_read_inflection():
+    # 2026-12-28 live: Gemma emitted
+    # `<|tool_call>call: web_search(query="Person of Interest ...")<tool_call|>`
+    # with a space after `call:` and parentheses instead of braces; the leak
+    # was detected but not parsed/recovered.
+    from llm.utils import _check_tool_leak, parse_leaked_tool_call, strip_tool_leaks, should_arm_tool_hint
+
+    text = '<|tool_call>call: web_search(query="Person of Interest series actors")<tool_call|>'
+    call = parse_leaked_tool_call(text)
+    assert call is not None
+    assert call["function"]["name"] == "web_search"
+    assert json.loads(call["function"]["arguments"]) == {"query": "Person of Interest series actors"}
+    assert _check_tool_leak(text) is True
+    assert strip_tool_leaks(text) == ""
+
+    bare = parse_leaked_tool_call("call: web_search(query='Person of Interest', limit=3)")
+    assert bare is not None
+    assert json.loads(bare["function"]["arguments"]) == {"query": "Person of Interest", "limit": 3}
+
+    # "listeler misin" is the same read/display action as "listele"; the exact
+    # suffix missed the word-boundary regex, so the pure-chat hatch was not armed.
+    assert should_arm_tool_hint("selam dostum, bana person of interest dizisinin oyuncularını listeler misin?") is True
+
+    # Placeholder form the same live run produced instead of TOOL_NEEDED:
+    # `[web_search] [web_search_results]` with fabricated actors.
+    from llm.utils import _escalation_tools
+
+    placeholder = "Merhaba! [web_search] [web_search_results] Person of Interest oyuncuları..."
+    assert _check_tool_leak(placeholder) is True
+    assert "[web_search]" not in strip_tool_leaks(placeholder)
+    tools, scope = _escalation_tools(placeholder, "person of interest oyuncularını listeler misin?")
+    assert scope == "web"
+    assert any(t["function"]["name"] == "web_search" for t in tools)
+
+
 @pytest.fixture(autouse=True)
 def _no_email_db(monkeypatch):
     async def _empty(_session_id, user_id="default"):
