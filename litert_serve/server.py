@@ -50,7 +50,7 @@ DEFAULT_CONFIG = {
     "model_path": "~/.litert-lm/models/gemma4-e2b/model.litertlm",
     "max_num_tokens": 8192,
     "speculative_decoding": True,
-    "speculative_lenience": 0.35,
+    "speculative_lenience": 0.1,
     "use_ringbuffers_local_attention": True,
     "enable_ynnpack": False,
     "thread_count": 4,
