@@ -85,6 +85,10 @@ def _tok(text):
     return "data: " + json.dumps({"choices": [{"delta": {"content": text}}]})
 
 
+def _reas(text):
+    return "data: " + json.dumps({"choices": [{"delta": {"reasoning_content": text}}]})
+
+
 def _fin(reason):
     return "data: " + json.dumps({"choices": [{"delta": {}, "finish_reason": reason}]})
 
@@ -263,3 +267,42 @@ def test_identical_signature_executed_at_most_twice(monkeypatch, caplog):
     tokens = "".join(ev["token"] for ev in events if "token" in ev)
     assert "bitti." in tokens
     assert any(ev.get("done") for ev in events)
+
+
+def test_stream_reasoning_only_after_tool_triggers_empty_recovery(monkeypatch):
+    # 2026-12-28 live: create_calendar_event succeeded, then the final round
+    # returned only reasoning_content (think mode) and no content; the app
+    # showed "empty reply". full_reasoning must not mask empty-after-tool
+    # recovery; a second reasoning-only round yields the friendly fallback.
+    rounds = [
+        [_tc("list_calendar_events", '{}', cid="c1"), _fin("tool_calls"), _DONE_LINE],
+        [_reas("Thinking about the calendar result..."), _fin("stop"), _DONE_LINE],
+        [_reas("Still thinking, no final text..."), _fin("stop"), _DONE_LINE],
+    ]
+    events, executed, client = _run_with_text(
+        monkeypatch, rounds, "takvimde neler var?", group="calendar",
+    )
+    assert executed == ["list_calendar_events"]
+    assert len(client.payloads) == 3
+    reasons = [ev["gen_retry"]["reason"] for ev in events if "gen_retry" in ev]
+    assert reasons == ["empty"]
+    tokens = "".join(ev["token"] for ev in events if "token" in ev)
+    assert empty_answer_fallback() in tokens
+    assert any(ev.get("done") for ev in events)
+    assert not any("error" in ev for ev in events)
+
+
+def test_stream_reasoning_only_after_tool_recovers_with_content(monkeypatch):
+    rounds = [
+        [_tc("get_datetime", '{}', cid="c1"), _fin("tool_calls"), _DONE_LINE],
+        [_reas("Let me think..."), _fin("stop"), _DONE_LINE],
+        [_tok("Şu an saat 08:30."), _fin("stop"), _DONE_LINE],
+    ]
+    events, executed, client = _run_with_text(
+        monkeypatch, rounds, "saat kaç?", group="calendar",
+    )
+    assert executed == ["get_datetime"]
+    assert len(client.payloads) == 3
+    tokens = "".join(ev["token"] for ev in events if "token" in ev)
+    assert tokens == "Şu an saat 08:30."
+    assert not any("error" in ev for ev in events)

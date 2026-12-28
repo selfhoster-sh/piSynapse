@@ -535,14 +535,20 @@ async def chat_with_ollama_stream(
                     yield {"error": f"{backend} connection error"}
                 return
 
-        if not full_text and not full_reasoning and not tool_calls_acc and current_msgs:
+        # Reasoning-only output is still an empty answer: think mode can spend
+        # tokens in the reasoning channel and stop without content (live
+        # 2026-12-28: create_calendar_event succeeded, then the final round
+        # returned only thinking and the UI showed "empty reply"). Do not let
+        # full_reasoning mask the recovery/fallback path.
+        if not full_text and not tool_calls_acc and current_msgs:
             if not overflow_retried:
                 overflow_retried = True
                 _shrink_tool_responses(current_msgs)
                 yield {"gen_retry": {"reason": "empty"}}
                 logger.warning("Generation returned empty after tool call — shrinking tool responses and retrying")
                 continue
-            yield {"error": "Model generation failed (context too long). Please ask again."}
+            yield {"token": _empty_answer_fallback()}
+            yield {"done": True, "memories_saved": memories_saved, "reasoning": clean_reasoning(full_reasoning), "usage": usage_acc}
             return
 
         if done_reason == "length":
