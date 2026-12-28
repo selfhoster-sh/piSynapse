@@ -673,11 +673,112 @@ def chip_clarify_response(origin: str, think: bool, tool_group: str | None, last
 # accumulated, and lives only in the in-turn message list.
 _CONT_MARK = "[System note: continue the SAME answer"
 
+# Input-language detector. The 2026-12-28 multilingual probe showed small
+# models mirror the language of the most recent tool result (a Turkish
+# "İzmir: 9.1°C, Kapalı..." made English/Italian/Hindi turns answer in
+# Turkish) even though LANGUAGE RULE says to mirror the user's words. A
+# generic "same language" nudge was not enough; naming the detected language
+# in the post-tool reminder fixed mirroring for en/it/hi with the exact same
+# tool result. Kept dependency-free and deterministic for short chat input.
+_LATIN_LANGS = {
+    "Turkish": frozenset("ve bir bu şu ne nasıl bugün hava mı mi mu mü için ile çok daha var yok değil ama ben sen o biz siz onlar nerede zaman saat lütfen teşekkür merhaba yarın bugünkü kaç nedir kimin hangi neden evet hayır".split()),
+    "English": frozenset("the is are am was were be been what how today weather like please a an to of in on for and or do does did can could would should you your my me it its this that these those with at from by about not yes no hello hi thanks thank tomorrow where when who which why".split()),
+    "German": frozenset("der die das den dem des ist sind bin bist wie heute wetter bitte ein eine einen einem einer und oder nicht ich du er sie es wir ihr mit für auf von zu sich auch noch mal was wo wann wer warum ja nein danke hallo morgen gestern welche welcher welches".split()),
+    "French": frozenset("le la les un une des du de et ou est sont quel quelle quels quelles temps fait aujourd hui bonjour merci je tu il elle nous vous ils elles ne pas pour avec dans sur ce cette ces qui que quoi comment plaît plait météo meteo demain hier oui non salut".split()),
+    "Spanish": frozenset("el la los las un una unos unas es son qué que tiempo hace hoy cómo como está esta están por para con sin del y o no sí muy más mas pero mi tu su yo tú usted nosotros ellos gracias hola mañana clima pronóstico donde cuando quien cual porque".split()),
+    "Italian": frozenset("il lo la gli le è sono che tempo fa oggi come stai sto per con senza un uno una di del della e o non sì si molto più ma mio tuo suo io tu lui lei noi voi loro grazie ciao domani ieri meteo previsioni dove quando chi perché".split()),
+    "Portuguese": frozenset("o a os as é são que tempo hoje como está esta estão por para com sem um uma uns umas de do da e ou não sim muito mais mas meu tua seu eu você vocês eles elas obrigado obrigada olá clima previsão amanhã ontem onde quando quem porque".split()),
+    "Dutch": frozenset("de het een is zijn hoe weer vandaag wat ik jij hij zij wij jullie niet wel en of met voor van op in te dat dit deze die er maar ook nog alstublieft dank hallo morgen gisteren waar wanneer wie waarom ja nee".split()),
+    "Polish": frozenset("jest są jak jaka jaki dzisiaj dziś pogoda pogody proszę dziękuję cześć nie tak i lub w we na z ze do od dla to ten ta te ja ty on ona my wy oni się bardzo więcej ale co gdzie kiedy jutro wczoraj dzień dobry".split()),
+    "Indonesian": frozenset("bagaimana cuaca hari ini apa yang di ke dari untuk dengan dan atau tidak ya saya kamu anda dia kami kita mereka adalah ada besok kemarin halo terima kasih selamat pagi siang malam dimana kapan siapa mengapa".split()),
+    "Vietnamese": frozenset("hôm nay thời tiết thế nào là gì có không và hoặc của cho với ở trong tôi bạn anh chị em họ xin chào cảm ơn ngày mai hôm qua tại sao khi nào ai".split()),
+    "Swedish": frozenset("det en ett är och hur vädret idag vad jag du han hon vi ni de inte ja nej med för av på i till att som men också hej tack imorgon igår var när vem varför".split()),
+    "Czech": frozenset("je jsou jak jaké dnes počasí prosím děkuji ahoj ne ano a nebo v ve na z ze do od pro to ten ta te já ty on ona my vy oni se velmi více ale co kde kdy zítra včera dobrý den".split()),
+    "Romanian": frozenset("este sunt cum ce vremea azi astăzi mâine ieri te rog mulțumesc bună da nu și sau în pe cu pentru de la din un o eu tu el ea noi voi ei ele foarte mai mult dar unde când cine de ce".split()),
+    "Hungarian": frozenset("van vannak hogy milyen ma időjárás kérem köszönöm szia igen nem és vagy a az egy ban ben on en nál nél tól től ról ről ba be hoz hez hozzá én te ő mi ti ők hol mikor ki miért".split()),
+}
+_CHAR_HINTS = {
+    "Turkish": set("ğış"),
+    "German": set("ß"),
+    "Spanish": set("ñ¿¡"),
+    "Portuguese": set("ãõ"),
+    "Polish": set("ąćęłńśźż"),
+    "Vietnamese": set("ơưđạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"),
+    "Czech": set("řěů"),
+    "Romanian": set("ăâîșț"),
+    "Hungarian": set("őű"),
+}
+
+
+def detect_language_name(text: str) -> str | None:
+    """Best-effort deterministic language name for the user's message.
+
+    Script-based detection covers non-Latin languages; Latin-script languages
+    are scored with compact function-word sets plus distinctive characters.
+    Returns None when the signal is absent or tied, in which case callers use
+    the generic language reminder rather than guessing a language name.
+    """
+    if not text or not text.strip():
+        return None
+    s = text.lower().replace("\u0307", "")
+    if any("\uac00" <= ch <= "\ud7a3" or "\u1100" <= ch <= "\u11ff" or "\u3130" <= ch <= "\u318f" for ch in s):
+        return "Korean"
+    if any("\u3040" <= ch <= "\u30ff" for ch in s):
+        return "Japanese"
+    if any("\u4e00" <= ch <= "\u9fff" or "\u3400" <= ch <= "\u4dbf" for ch in s):
+        return "Chinese"
+    if any("\u0600" <= ch <= "\u06ff" or "\u0750" <= ch <= "\u077f" for ch in s):
+        if any(ch in s for ch in "پچژگ"):
+            return "Persian"
+        if any(ch in s for ch in "ٹڈڑںے"):
+            return "Urdu"
+        return "Arabic"
+    if any("\u0900" <= ch <= "\u097f" for ch in s):
+        return "Hindi"
+    if any("\u0400" <= ch <= "\u04ff" for ch in s):
+        if any(ch in s for ch in "їієґ"):
+            return "Ukrainian"
+        if "ў" in s:
+            return "Belarusian"
+        if any(ch in s for ch in "ђљњћџ"):
+            return "Serbian"
+        if any(ch in s for ch in "ѓќѕ"):
+            return "Macedonian"
+        return "Russian"
+    if any("\u0370" <= ch <= "\u03ff" for ch in s):
+        return "Greek"
+    if any("\u0590" <= ch <= "\u05ff" for ch in s):
+        return "Hebrew"
+    if any("\u0e00" <= ch <= "\u0e7f" for ch in s):
+        return "Thai"
+    tokens = re.findall(r"[^\W\d_]+", s)
+    scores = {
+        lang: sum(1 for tok in tokens if tok in words)
+        for lang, words in _LATIN_LANGS.items()
+    }
+    for lang, hints in _CHAR_HINTS.items():
+        if any(ch in hints for ch in s):
+            scores[lang] = scores.get(lang, 0) + 2
+    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+    if not ranked or ranked[0][1] == 0:
+        return None
+    if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+        return None
+    return ranked[0][0]
+
 
 def append_continuation_reminder(msgs: list, user_text: str) -> None:
     req = (user_text or "").strip().replace("\n", " ")[:300]
+    lang = detect_language_name(req)
+    if lang:
+        tail = ("Reply only in the language of the user's request above ("
+                + lang + ").")
+    else:
+        tail = ("Reply only in the language of the user's request above; "
+                "tool results may use another language.")
     note = (_CONT_MARK + " for the user's request below. Do not greet again, "
-            "do not restart, do not repeat the plan.\nUser's request: " + req + "]")
+            "do not restart, do not repeat the plan.\nUser's request: " + req
+            + "]\n" + tail)
     for i in range(len(msgs) - 1, -1, -1):
         c = msgs[i].get("content") if isinstance(msgs[i], dict) else None
         if isinstance(c, str) and c.startswith(_CONT_MARK):
