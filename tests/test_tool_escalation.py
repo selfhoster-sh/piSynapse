@@ -536,3 +536,13 @@ def test_escalation_tools_no_group_falls_back_to_combined(monkeypatch):
     tools, scope = llm_stream._escalation_tools("TOOL_NEEDED", "anlamsız rastgele cümle")
     assert scope == "combined"
     assert len(tools) > 7
+
+
+def test_tool_ask_hint_lists_every_tool_group():
+    # web_search was missing from the pure-chat TOOL_NEEDED hint even though
+    # it is a first-class tool group (2026-12-28).
+    import llm.utils as utils
+    from prompt import _GROUP_TOOLS
+
+    for group in _GROUP_TOOLS:
+        assert group in utils._TOOL_ASK_HINT

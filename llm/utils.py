@@ -524,7 +524,7 @@ def strip_prefix(text: str) -> str:
 _TOOL_ASK_HINT = (
     "[system note] You currently have NO tools available in this conversation turn. "
     "If fulfilling the user's request requires a tool (notes, tasks, email, calendar, "
-    "weather, memory), begin your reply with the exact token TOOL_NEEDED as the very "
+    "weather, memory, web), begin your reply with the exact token TOOL_NEEDED as the very "
     "first thing, before any other text."
 )
 
