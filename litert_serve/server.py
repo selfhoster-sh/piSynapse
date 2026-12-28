@@ -50,6 +50,7 @@ DEFAULT_CONFIG = {
     "model_path": "~/.litert-lm/models/gemma4-e2b/model.litertlm",
     "max_num_tokens": 8192,
     "speculative_decoding": True,
+    "speculative_lenience": 0.35,
     "use_ringbuffers_local_attention": True,
     "enable_ynnpack": False,
     "thread_count": 4,
@@ -242,7 +243,8 @@ def _create_engine(cfg: dict) -> Engine:
     spec_config = None
     if cfg.get("speculative_decoding", True):
         spec_config = interfaces.SpeculativeDecodingConfig(
-            mode=interfaces.SpeculativeDecodingMode.ON
+            mode=interfaces.SpeculativeDecodingMode.ON,
+            lenience=float(cfg.get("speculative_lenience", 0.0)),
         )
     return Engine(
         model_path=cfg["model_path"],
@@ -280,7 +282,7 @@ def reload_engine() -> dict:
         # Engine-affecting keys need a recreate; everything else (cache size,
         # host, port, ...) is applied in place. thread_count/cache_dir were
         # missing here, so editing them never took effect until a restart.
-        engine_keys = ("model_path", "max_num_tokens", "speculative_decoding",
+        engine_keys = ("model_path", "max_num_tokens", "speculative_decoding", "speculative_lenience",
                         "use_ringbuffers_local_attention", "enable_ynnpack",
                         "thread_count", "cache_dir")
         engine_changed = {k: (_cfg.get(k), new_cfg[k]) for k in engine_keys
@@ -745,7 +747,16 @@ class Handler(BaseHTTPRequestHandler):
         )
         cache_key = f"{session_id}|{fingerprint}" if session_id else None
 
-        can_reuse = cache_key is not None and self._cache_max() > 0
+        # A post-tool user message (e.g. piSynapse append_continuation_reminder)
+        # sits AFTER the tool result: cache reuse only sends messages[-1], so
+        # reusing a conversation here would silently drop the tool result and
+        # the model would hallucinate placeholder weather/data (2026-12-28).
+        # Rebuild from the full message list instead.
+        last_role = messages[-1].get("role") if isinstance(messages[-1], dict) else ""
+        prev_role = (messages[-2].get("role")
+                     if len(messages) > 1 and isinstance(messages[-2], dict) else "")
+        post_tool_user = last_role == "user" and prev_role == "tool"
+        can_reuse = cache_key is not None and self._cache_max() > 0 and not post_tool_user
         reused = None
         if can_reuse:
             reused = self._cached_conversation(cache_key)
