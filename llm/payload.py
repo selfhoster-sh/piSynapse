@@ -203,6 +203,15 @@ async def _build_full_messages(
     )
     if tool_group:
         system = get_tool_system_prompt(tool_group, user_city=user_city) + ctx
+        if tool_group == "web":
+            # The appended context (current date) sits AFTER the group prompt;
+            # with the web group selected for an external factual lookup the
+            # small model then asked a clarifying question instead of calling
+            # web_search (2026-12-28). Re-assert the action after the context.
+            system += (
+                "\n\nFor this request, call web_search first before answering; "
+                "do not ask the user to clarify a named title or entity."
+            )
     else:
         system = get_system_prompt(user_city=user_city) + ctx
 

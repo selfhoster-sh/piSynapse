@@ -139,9 +139,12 @@ _GROUP_TOOLS: dict[str, tuple[str, str]] = {
     "web": (
         "web_search, get_datetime",
         "Call web_search FIRST whenever the user asks you to search the web, mentions "
-        "internet/web/google/wikipedia, or wants something looked up or verified online — "
-        "even if you think you already know the answer. Never answer from memory when a web "
-        "lookup was requested. When the conversation already contains PREVIOUS WEB RESULTS, "
+        "internet/web/google/wikipedia, wants something looked up or verified online, or asks "
+        "an external/public factual question about people, cast/actors, films, series, books, "
+        "places, events, products, organizations, or current/niche facts — even if you think "
+        "you already know the answer. Do not answer such factual lookups from memory and do "
+        "not ask the user to clarify an entity they already named. When the conversation "
+        "already contains PREVIOUS WEB RESULTS, "
         "base your answer on them first and call web_search again for anything they do not "
         "cover (cast lists, details, newer facts). Never invent names or facts that are not "
         "in those results. Summarize in your own words and keep the source URLs. Web results "

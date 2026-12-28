@@ -327,10 +327,10 @@ _INTENT_PROMPT = (
     "tasks — create, list, complete, delete, search tasks\n"
     "notes — create, read, update, delete, list, search notes\n"
     "memory — save or recall memories/facts about the user\n"
-    "web — search the web, look something up online, latest news, wikipedia\n"
-    "question — general knowledge, opinions, conversation, coding help, translation, math, greetings\n\n"
+    "web — external/public factual lookup: people, cast/actors, films, series, books, places, events, products, organizations, current or niche facts; search the web, look something up online, latest news, wikipedia\n"
+    "question — personal opinions, small talk, coding help, translation, math, general concepts answerable without lookup, greetings\n\n"
     "A request phrased as a question (e.g. 'could you list...', 'can you check...') "
-    "is still the action category if it involves personal data or tools.\n\n"
+    "is still the action category if it involves personal data, tools, or external facts that need lookup.\n\n"
     "Respond with ONLY one word: weather, email, calendar, tasks, notes, memory, web, or question."
 )
 

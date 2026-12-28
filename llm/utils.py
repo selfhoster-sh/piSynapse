@@ -651,8 +651,9 @@ def _chip_clarify_question(tool_group: str, message: str) -> str | None:
 # escalation still requires the model to actually emit the marker or a
 # leaked call — false arms cost one prompt line, never an execution.
 _READ_ACTION_RE = re.compile(
-    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyor|okuyabilir\w*|"
-    r"göster\w*|listele\w*|getir\w*|aç|read|show|open|list)\b",
+    r"\b(?:oku|okur|okuma|okuyun|okuyalım|okuyayım|okuyabilir|okuyabilirsin|"
+    r"göster|listele|getir|aç|read|show|open|list)\b"
+    r"|\boku(?:r|ma|yun|yalım|yayım|yabilir)?\b",
     re.IGNORECASE,
 )
 

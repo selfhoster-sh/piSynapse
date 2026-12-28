@@ -75,3 +75,13 @@ def test_web_search_description_states_untrusted():
     d = _desc("web_search")
     assert "UNTRUSTED" in d
     assert "search" in d.lower()
+
+
+def test_web_prompt_requires_lookup_for_external_factual_questions():
+    # 2026-12-28: intent routed to web, but the group prompt only triggered on
+    # explicit web/lookup wording, so the model asked for clarification instead
+    # of searching for the cast list.
+    text = pm.get_tool_system_prompt("web")
+    assert "external/public factual question" in text
+    assert "cast/actors" in text
+    assert "Do not answer such factual lookups from memory" in text

@@ -202,6 +202,15 @@ def test_relaxed_resume_falls_back_to_history_markers(monkeypatch):
         "hakkında daha fazla bilgi", history, session_id="s", user_id="u", relaxed=True)) == "web"
 
 
+def test_intent_prompt_routes_external_factual_lookup_to_web():
+    # 2026-12-28: "list the actors of Person of Interest" was classified
+    # `question` (general knowledge) even with INTENT_LLM_FALLBACK=on; the
+    # web category must own external/public factual lookups instead.
+    assert "external/public factual lookup" in li._INTENT_PROMPT
+    assert "cast/actors" in li._INTENT_PROMPT
+    assert "answerable without lookup" in li._INTENT_PROMPT
+
+
 def test_llm_fallback_groq_branch(monkeypatch):
     import config
 

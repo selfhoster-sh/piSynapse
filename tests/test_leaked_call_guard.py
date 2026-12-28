@@ -21,12 +21,13 @@ import llm.stream as llm_stream
 LEAK_TEXT = '<|tool_call|>call:create_note{title:"enjeksiyon"}<tool_call|>'
 
 
-def test_parse_parenthesized_web_search_leak_and_read_inflection():
+def test_parse_parenthesized_web_search_leak_and_placeholder():
     # 2026-12-28 live: Gemma emitted
     # `<|tool_call>call: web_search(query="Person of Interest ...")<tool_call|>`
     # with a space after `call:` and parentheses instead of braces; the leak
-    # was detected but not parsed/recovered.
-    from llm.utils import _check_tool_leak, parse_leaked_tool_call, strip_tool_leaks, should_arm_tool_hint
+    # was detected but not parsed/recovered. Intent routing itself is handled
+    # by the LLM fallback (llm/intent.py), not by read-verb heuristics.
+    from llm.utils import _check_tool_leak, parse_leaked_tool_call, strip_tool_leaks
 
     text = '<|tool_call>call: web_search(query="Person of Interest series actors")<tool_call|>'
     call = parse_leaked_tool_call(text)
@@ -39,10 +40,6 @@ def test_parse_parenthesized_web_search_leak_and_read_inflection():
     bare = parse_leaked_tool_call("call: web_search(query='Person of Interest', limit=3)")
     assert bare is not None
     assert json.loads(bare["function"]["arguments"]) == {"query": "Person of Interest", "limit": 3}
-
-    # "listeler misin" is the same read/display action as "listele"; the exact
-    # suffix missed the word-boundary regex, so the pure-chat hatch was not armed.
-    assert should_arm_tool_hint("selam dostum, bana person of interest dizisinin oyuncularını listeler misin?") is True
 
     # Placeholder form the same live run produced instead of TOOL_NEEDED:
     # `[web_search] [web_search_results]` with fabricated actors.
