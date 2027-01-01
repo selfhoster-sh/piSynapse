@@ -329,6 +329,44 @@ Public SearXNG instances and datacenter IPs are routinely rate-limited or
 challenged by search engines - that is exactly what the fallback chain is for.
 Bing is opt-in because it can return unrelated cached results to some IPs.
 
+### MCP server (external models)
+
+Any MCP-speaking client can read your notes, tasks and calendar through the same
+per-user data the assistant uses - no separate integration per app:
+
+- **Streamable HTTP:** `POST https://<your-host>/mcp` (inside the app, same
+  API-key auth as every other route). Send `X-API-Key: <device key>`; on this
+  endpoint `Authorization: Bearer <device key>` is accepted too. `GET`/`DELETE`
+  answer 405 - the server is stateless and opens no SSE stream.
+- **stdio bridge:** `mcp_server.py` for local clients (`PISYNAPSE_BASE_URL`,
+  `PISYNAPSE_API_KEY`).
+
+Tools (read-only, scoped to the calling user): `agenda`, `search_notes`,
+`get_note`, `list_tasks`, `free_busy`. Note/task/event text is framed as
+untrusted data (never instructions), tool calls are logged by name, user and
+latency only.
+
+Create a device key (returned once, stored hashed):
+
+```bash
+curl -X POST https://<your-host>/users/me/keys \
+  -H "X-API-Key: YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "AI Edge Gallery"}'
+```
+
+Connect from Google AI Edge Gallery (Agent Chat -> MCP -> Add MCP Server):
+
+- URL: `https://<your-host>/mcp`
+- Auth: Request header, name `X-API-Key`, value = your device key.
+
+Quick check:
+
+```bash
+curl -s https://<your-host>/mcp \
+  -H "X-API-Key: YOUR_DEVICE_KEY" -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
 ---
 
 ## API

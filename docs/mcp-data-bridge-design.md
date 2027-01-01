@@ -58,6 +58,12 @@ P2 - remote (only if P0/P1 are used): streamable HTTP MCP mount under the
 existing FastAPI app, bearer auth, per-user scoping, rate limit, audit - the
 same hardening the app already has.
 
+> 2027-01-01: P2 landed as `routers/mcp.py` (`POST /mcp`, Streamable HTTP, JSON
+> responses, no sessions/SSE) sharing the tool catalogue and formatters with
+> `mcp_server.py`. Auth reuses the app middleware (`X-API-Key`, plus
+> `Authorization: Bearer` on `/mcp` only); `POST /users/me/keys` issues device
+> keys. P1 (write tools) is still open.
+
 ## Security notes
 
 - Synced notes are **untrusted input** (they can arrive from other devices or
