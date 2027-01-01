@@ -55,6 +55,7 @@ const PS_KEY_MAP = {
   LLM_MTP: ['assistant','Model'],
   MODEL_URL: ['assistant','Model'],
   LLM_HISTORY_LIMIT: ['assistant','Generation'],
+  LLM_CONV_CACHE: ['assistant','Model'],
   LLM_TEMPERATURE: ['assistant','Generation'],
   LLM_NUM_CTX: ['assistant','Generation'],
   LLM_MAX_OUTPUT_TOKENS: ['assistant','Generation'],
@@ -177,6 +178,9 @@ const PS_LOCAL = [
 
   { page:'connection', section:'Server', id:'serversync', control:'serversync', labelKey:'serverSyncTitle',
     nativeOnly:true, keywords:'senkron sync sunucu server yedek' },
+
+  { page:'assistant', section:'Model', id:'modelbox', control:'modelbox', labelKey:'modelBoxTitle',
+    nativeOnly:true, keywords:'model indir download litertlm gemma yerel model hızlandırıcı gpu' },
 
   { page:'appearance', section:'Appearance', id:'accent', control:'swatches', labelKey:'accentLabel',
     keywords:'renk color accent vurgu tema theme',
@@ -394,6 +398,21 @@ function psLocalRowHtml(d){
       </div>
     </div>`;
   }
+  if (d.control === 'modelbox') {
+    return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('modelBoxTitle') + ' ' + t('modelBoxDesc') + ' model gemma indir download')}">
+      <div class="ps-block">
+        <div class="ps-block-title">${esc(t('modelBoxTitle'))}</div>
+        <div class="ps-desc">${esc(t('modelBoxDesc'))}</div>
+        <div id="model-box-status" class="ps-muted">${esc(t('loading'))}</div>
+        <div class="progress" id="model-box-progress" style="display:none;margin-top:8px"><div class="progress-bar" id="model-box-bar" style="width:0%"></div></div>
+        <div class="ps-muted" id="model-box-pct" style="display:none;margin-top:4px"></div>
+        <div class="cred-actions" style="margin-top:8px;display:flex;gap:8px">
+          <button type="button" class="ps-btn small" id="model-box-dl" onclick="downloadModelFromSettings()">${esc(t('modelBoxDownload'))}</button>
+          <button type="button" class="ps-btn ghost small" id="model-box-cancel" onclick="cancelModelFromSettings()" style="display:none">${esc(t('modelBoxCancel'))}</button>
+        </div>
+      </div>
+    </div>`;
+  }
   if (d.control === 'serversync') {
     return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('serverSyncTitle') + ' ' + t('serverSyncDesc') + ' senkron sync sunucu server')}">
       <div class="ps-block">
@@ -525,6 +544,7 @@ function psRenderAll(){
   if (document.getElementById('creds-box')) loadCredsBox();
   if (document.getElementById('apps-keys')) loadAppsBox();
   if (document.getElementById('server-sync-status')) loadServerSyncBox();
+  if (document.getElementById('model-box-status')) loadModelBox();
 }
 
 function psBuildNav(){
@@ -884,6 +904,18 @@ async function saveSettings(){
     }
   }
 
+  // Native model/engine knobs need a model release + warm-up to take effect.
+  if (_NATIVE) {
+    const _reloadKeys = ['LLM_MODEL', 'LLM_BACKEND_TYPE', 'LLM_MTP', 'LLM_NUM_CTX',
+      'LLM_MAX_OUTPUT_TOKENS', 'LLM_CONV_CACHE', 'LLM_CPU_THREADS'];
+    if (Object.keys(values).some(k => _reloadKeys.includes(k))) {
+      try { await _NATIVE.llmRelease(); } catch (e) {}
+      _modelBoxWarmFile = '';
+      try { _NATIVE.llmWarm({ system: _nativeSystem() }).catch(()=>{}); } catch (e) {}  // eslint-disable-line no-undef
+      if (values.LLM_MODEL) setTimeout(() => { try { loadModelBox(); } catch (e) {} }, 300);
+    }
+  }
+
   // Refresh runtime config so TTS/STT/model changes take effect immediately.
   try {
     config = await api('GET', '/config');                               // eslint-disable-line no-undef
@@ -1044,6 +1076,106 @@ async function loadCredsBox(){
     </div>`;
   if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
 }
+let _modelBoxDl = false;
+let _modelBoxLh = null;
+let _modelBoxWarmFile = '';
+
+async function loadModelBox(){
+  const el = document.getElementById('model-box-status'); if (!el || !_NATIVE) return;
+  try {
+    const st = await _NATIVE.modelStatus();
+    const cur = (typeof _settingsData !== 'undefined' && _settingsData.LLM_MODEL && _settingsData.LLM_MODEL.value)
+      ? _settingsData.LLM_MODEL.value : ((st && (st.configured || st.model_file)) || '-');
+    const parts = [t('modelBoxSelected').replace('%s', String(cur))];
+    if (st && st.available) parts.push(t('modelBoxFileOk'));
+    else parts.push(t('modelBoxFileMissing'));
+    if (st && st.loaded) {
+      parts.push(t('modelBoxLoaded') + (st.backend ? ' · ' + t('modelBoxBackend').replace('%s', String(st.backend)) : ''));
+    } else if (st && st.available) {
+      parts.push(t('modelBoxLoading'));
+      const file = String(st.model_file || '');
+      if (file && file !== _modelBoxWarmFile) {
+        _modelBoxWarmFile = file;
+        try { _NATIVE.llmWarm({ system: _nativeSystem() }).catch(()=>{}); } catch (e) {}  // eslint-disable-line no-undef
+      }
+    }
+    if (st && st.last_error) parts.push(t('modelBoxError').replace('%s', st.last_error));
+    el.textContent = parts.join(' · ');
+    const dlBtn = document.getElementById('model-box-dl');
+    if (dlBtn) dlBtn.disabled = _modelBoxDl;
+  } catch (e) { el.textContent = t('connErr'); }
+}
+
+function finishModelDownload(ok){
+  _modelBoxDl = false;
+  const dlBtn = document.getElementById('model-box-dl');
+  const cancelBtn = document.getElementById('model-box-cancel');
+  if (dlBtn) dlBtn.disabled = false;
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  if (_modelBoxLh && _modelBoxLh.remove) { try { _modelBoxLh.remove(); } catch (e) {} _modelBoxLh = null; }
+  if (ok) {
+    _modelBoxWarmFile = '';
+    (async () => {
+      try {
+        _settingsData = await api('GET', '/config/settings');  // eslint-disable-line no-undef
+        psRenderAll();
+      } catch (e) {}
+      try { await _NATIVE.llmWarm({ system: _nativeSystem() }); } catch (e) {}  // eslint-disable-line no-undef
+      loadModelBox();
+      try { toast(t('obModelDownDone')); } catch (e) {}  // eslint-disable-line no-undef
+    })();
+  } else {
+    loadModelBox();
+  }
+}
+
+async function downloadModelFromSettings(){
+  if (_modelBoxDl) return;
+  try {
+    const info = await _NATIVE.modelDownloadStatus();
+    const targets = (info && info.targets) || [];
+    const cur = (typeof _settingsData !== 'undefined' && _settingsData.LLM_MODEL && _settingsData.LLM_MODEL.value) || '';
+    let target = targets.find(x => x.model && x.model === cur)
+      || targets.find(x => String(x.id || '').startsWith('hf-')) || targets[0];
+    if (!target) { toast(t('modelBoxError').replace('%s', 'target yok'), true); return; }  // eslint-disable-line no-undef
+    _modelBoxDl = true;
+    _modelBoxWarmFile = '';
+    const prog = document.getElementById('model-box-progress');
+    const pct = document.getElementById('model-box-pct');
+    const dlBtn = document.getElementById('model-box-dl');
+    const cancelBtn = document.getElementById('model-box-cancel');
+    if (prog) prog.style.display = 'block';
+    if (pct) { pct.style.display = 'block'; pct.textContent = t('obModelDownStart'); }
+    if (dlBtn) dlBtn.disabled = true;
+    if (cancelBtn) cancelBtn.style.display = '';
+    if (_modelBoxLh && _modelBoxLh.remove) { try { await _modelBoxLh.remove(); } catch (e) {} }
+    _modelBoxLh = await _NATIVE.addListener('modelProgress', (d) => {
+      if (!d || d.kind === 'embedding') return;
+      if (d.state === 'done') {
+        const bar = document.getElementById('model-box-bar');
+        if (bar) bar.style.width = '100%';
+        if (pct) pct.textContent = t('obModelDownDone');
+        finishModelDownload(true);
+      } else if (d.state === 'failed' || d.state === 'cancelled') {
+        if (pct) pct.textContent = d.state === 'cancelled' ? t('obModelCancel') : t('obModelDownFail');
+        finishModelDownload(false);
+      } else {
+        const p = Math.max(0, Math.min(100, Math.round(d.percentage || 0)));
+        const bar = document.getElementById('model-box-bar');
+        if (bar) bar.style.width = p + '%';
+        if (pct) pct.textContent = t('obModelPct').replace('%s', d.total > 0 ? formatBytes(d.bytes) + ' / ' + formatBytes(d.total) : formatBytes(d.bytes));  // eslint-disable-line no-undef
+      }
+    });
+    await _NATIVE.startModelDownload({ target: target.id });
+  } catch (e) {
+    finishModelDownload(false);
+  }
+}
+
+async function cancelModelFromSettings(){
+  try { await _NATIVE.cancelModelDownload(); } catch (e) {}
+}
+
 async function loadServerSyncBox(){
   const el = document.getElementById('server-sync-status'); if (!el || !_NATIVE) return;
   try {

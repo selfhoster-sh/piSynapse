@@ -207,7 +207,7 @@
   #settings-modal{padding:0;align-items:stretch;justify-content:stretch}
   .ps-set-box{width:100%;height:100dvh;max-height:100dvh;border-radius:0;flex-direction:column;display:block;position:relative}
   /* Index: the rail becomes a full-screen category list. */
-  .ps-rail{width:100%;height:100%;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));
+  .ps-rail{width:100%;height:100%;padding:calc(14px + env(safe-area-inset-top,0px)) 12px calc(14px + env(safe-area-inset-bottom,0px));
     border-right:none;display:flex;flex-direction:column}
   .ps-rail-head{padding:6px 8px 10px;font-size:var(--md-typescale-title-l-size)}
   .ps-index-close{margin-left:auto;width:36px;height:36px;display:flex;align-items:center;justify-content:center;
@@ -223,7 +223,7 @@
   .ps-main{display:none;height:100%;flex-direction:column}
   body.ps-drill .ps-rail{display:none}
   body.ps-drill .ps-main{display:flex}
-  .ps-head{padding:10px 12px 8px;flex-wrap:nowrap}
+  .ps-head{padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px;flex-wrap:nowrap}
   .ps-back{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex-shrink:0;padding:0;
     background:none;border:none;border-radius:var(--md-shape-full);color:var(--md-sys-color-on-surface-variant)}
   .ps-back svg{width:18px;height:18px}

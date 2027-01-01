@@ -1830,7 +1830,7 @@ body.glass-mode .settings-appearance{
   .ob-acc[open] summary::after{transform:rotate(180deg)}
   .ob-acc-body{display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
   .ob-acc-body .ob-hint{margin:0}
-  .ob-btn{background:var(--md-sys-color-primary);border:none;border-radius:var(--md-shape-full);
+  .ob-btn{background:var(--md-sys-color-primary);border:none;border-radius:var(--md-shape-full);white-space:nowrap;
     color:var(--md-sys-color-on-primary);font-size:var(--md-typescale-label-l-size);font-weight:var(--md-typescale-weight-medium);padding:11px 22px;cursor:pointer;font-family:inherit;
     transition:background var(--md-motion-fast) var(--md-motion-easing-standard),border-radius var(--md-motion-fast) var(--md-motion-easing-spatial),transform var(--md-motion-fast) var(--md-motion-easing-standard)}
   .ob-btn:hover{background:color-mix(in srgb,var(--md-sys-color-primary) 88%,var(--md-sys-color-surface))}
@@ -1861,3 +1861,12 @@ html.native-app body.generating #topbar::before,
 html.native-app body.generating #input-container,
 html.native-app body.generating .msg-group.assistant .bubble,
 html.native-app body.generating #sidebar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* Native: welcome prompt chips are a static wrapped grid (horizontal marquee
+   clipping made chips unreachable and forced continuous WebView redraws). */
+html.native-app .w-marquee{overflow:visible;max-width:470px;padding:0 8px;
+  -webkit-mask-image:none;mask-image:none;gap:8px;align-items:stretch}
+html.native-app .w-marquee .chip-track{transform:none!important;animation:none!important;
+  will-change:auto;width:100%;flex-wrap:wrap;justify-content:center;cursor:default}
+html.native-app .w-marquee .chip-track .chip-set:nth-child(2){display:none}
+html.native-app .w-marquee .chip-set{display:flex;flex-wrap:wrap;justify-content:center;padding-right:0;width:100%}

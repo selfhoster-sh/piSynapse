@@ -79,7 +79,7 @@ const STRINGS = {
     scrollBottom:'En son mesaja in', modelUrlPh:'https://sunucu.adresi/model.litertlm', obS1T:'Hoş geldin 👋', obS1S:'piSynapse tamamen telefonda çalışır — sohbetlerin ve hafızan cihazda kalır.', obS1B:'Başla',
     obS2T:'İzinler', obS2S:'Deneyimi zenginleştirmek için birkaç izin isteyeceğiz (dilersen atla).', obPermCal:'Takvim', obPermCalS:'Etkinlik oluştur/güncelle', obPermMic:'Mikrofon', obPermMicS:'Sesli komut ve dikte', obPermLoc:'Konum', obPermLocS:'Hava durumu için şehir tespiti', obGrant:'İzin ver', obGranted:'Verildi', obSkipPerm:'İzinleri atla',
     obS3T:'Tanışalım', obS3S:'Asistan sana isminle hitap eder, şehrini hava durumu gibi işlerde kullanır. İkisi de sonradan Ayarlardan değişir.', obName:'Adın', obNamePh:'örn. Ada', obCity:'Şehir', obCityPh:'örn. Şehir', obAsync:'Asistan adı', obAsyncPh:'örn. Asistan', optional:'opsiyonel', obCityDetecting:'Konumdan şehir algılanıyor…',
-    obS4T:'Model durumu', obS4S:'Yanıtlan üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. Ayarlar → Zeka üzerinden bir .litertlm dosyası seç veya ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model çok yıllık bir dosyadır (2.5GB+); ilk yükleme birkaç dakika sürebilir.',
+    obNext:'Devam', back:'Geri', obS4T:'Model durumu', obS4S:'Yanıtları üreten yerel model kontrol ediliyor…', obModelOk:'Model yüklü ve hazır ✓', obModelNone:'Yerel model bulunamadı. İndir ya da Ayarlar → Asistan’dan ekle.', obModelLoading:'Model yükleniyor…', obModelHint:'Model büyüktür (~2.5 GB); ilk indirme ve yükleme internet hızına göre sürebilir.', obModelSelect:'Model seçimi', obModelStop:'Durdur', modelBoxTitle:'Yerel model', modelBoxDesc:'Telefonda çalışan model dosyası. Eksikse veya değiştirmek istersen indir; indirdikten sonra model otomatik yüklenir.', modelBoxSelected:'Seçili model: %s', modelBoxFileOk:'Dosya mevcut', modelBoxFileMissing:'Model dosyası yok — indirmen gerekiyor', modelBoxLoading:'Model yükleniyor…', modelBoxLoaded:'Model bellekte ✓', modelBoxBackend:'Hızlandırıcı: %s', modelBoxDownload:'Modeli indir / güncelle', modelBoxCancel:'İndirmeyi iptal et', modelBoxError:'Model hatası: %s',
     obModelDown:'Modeli indir', obModelDownCustom:'Kendi adresinden indir', obModelDownUrl:'Bu adresten indir', obModelDownStart:'İndirme başlatılıyor…', obModelPct:'İndiriliyor… %s', obModelDownDone:'İndirme tamamlandı, model hazırlanıyor…', obModelDownFail:'İndirme başarısız oldu', obModelCancel:'İptal',
     obEmbedding:'Hafıza modeli (embedding) indiriliyor… %s', obEmbeddingOk:'Hafıza modeli hazır ✓', obEmbeddingPending:'Hafıza modeli indiriliyor…', obEmbeddingFail:'Hafıza modeli indirilemedi — Ayarlar → Zeka\'dan tekrar deneyin.',
     obS6T:'Hesabın', obS6S:'Bu sayfanın adresi zaten sunucunun adresi — bir şey yazmana gerek yok. Yeni bir hesap aç ya da mevcut anahtarınla giriş yap.', obS6Url:'Sunucu adresi', obS6UrlPh:'örn. https://pisynapse.local', obS6Key:'API anahtarı', obS6KeyPh:'Sana verilen anahtar', obS6User:'Sunucu kullanıcı', obS6UserPh:'Sunucudaki kullanıcı kimliği', obS6Hint:'Anahtarını mı unuttun? Sunucu sahibi .env dosyasındaki API_KEY ile girebilir; yeni kullanıcılar yukarıdan kaydolur.', obConnectedServer:'Bağlı sunucu: %s', loginNeedKey:'Devam etmek için kaydol veya anahtarınla giriş yap.',
@@ -209,7 +209,7 @@ const STRINGS = {
     scrollBottom:'Jump to latest', modelUrlPh:'https://server.address/model.litertlm', obS1T:'Welcome 👋', obS1S:'piSynapse runs entirely on your phone — chats and memory stay on-device.', obS1B:'Get started',
     obS2T:'Permissions', obS2S:'We will ask for a few permissions to enrich the experience (you can skip).', obPermCal:'Calendar', obPermCalS:'Create/update events', obPermMic:'Microphone', obPermMicS:'Voice commands & dictation', obPermLoc:'Location', obPermLocS:'City detection for weather', obGrant:'Grant', obGranted:'Granted', obSkipPerm:'Skip permissions',
     obS3T:'Introduce yourself', obS3S:'The assistant addresses you by name and uses your city for things like weather. Both can change later in Settings.', obName:'Your name', obNamePh:'e.g. Ada', obCity:'City', obCityPh:'e.g. City', obAsync:'Assistant name', obAsyncPh:'e.g. Assistant', optional:'optional', obCityDetecting:'Detecting city from location…',
-    obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Pick or add a .litertlm file under Settings → Intelligence.', obModelLoading:'Model is loading…', obModelHint:'The model is a large file (2.5GB+); first load may take a couple minutes.',
+    obNext:'Continue', back:'Back', obS4T:'Model status', obS4S:'Checking the local model that powers replies…', obModelOk:'Model is loaded and ready ✓', obModelNone:'No local model found. Download it or add one from Settings → Assistant.', obModelLoading:'Model is loading…', obModelHint:'The model is large (~2.5 GB); the first download and load may take a while depending on your connection.', obModelSelect:'Model selection', obModelStop:'Stop', modelBoxTitle:'Local model', modelBoxDesc:'The model file that runs on the phone. Download it if missing or to switch models; it loads automatically after downloading.', modelBoxSelected:'Selected model: %s', modelBoxFileOk:'File present', modelBoxFileMissing:'Model file missing — download needed', modelBoxLoading:'Model is loading…', modelBoxLoaded:'Model loaded ✓', modelBoxBackend:'Accelerator: %s', modelBoxDownload:'Download / update model', modelBoxCancel:'Cancel download', modelBoxError:'Model error: %s',
     obModelDown:'Download model', obModelDownCustom:'Download from custom URL', obModelDownUrl:'Download from this URL', obModelDownStart:'Starting download…', obModelPct:'Downloading… %s', obModelDownDone:'Download complete, preparing model…', obModelDownFail:'Download failed', obModelCancel:'Cancel',
     obEmbedding:'Downloading the memory (embedding) model… %s', obEmbeddingOk:'Memory model ready ✓', obEmbeddingPending:'Downloading the memory model…', obEmbeddingFail:'Memory model failed to download — retry from Settings → Intelligence.',
     obS6T:'Your account', obS6S:'This page address already is the server address — nothing to type. Create a new account or sign in with your existing key.', obS6Url:'Server URL', obS6UrlPh:'e.g. https://pisynapse.local', obS6Key:'API key', obS6KeyPh:'The key given to you', obS6User:'Server user', obS6UserPh:'Your user ID on the server', obS6Hint:'Lost your key? The server owner can use the API_KEY from .env; new users register above.', obConnectedServer:'Connected server: %s', loginNeedKey:'Register or sign in with your key to continue.',
@@ -302,6 +302,7 @@ function enhanceSelect(sel){
   });
   // keep the pretty control in sync when code sets sel.value directly
   sel.addEventListener('change', buildMenu);
+  sel._setValueSilent = (v)=>{ sel.value=v; buildMenu(); };
 }
 function enhanceAllSelects(root){
   // Every dropdown uses the internal menu — never the browser-native popup.
@@ -1810,6 +1811,8 @@ if(_NATIVE){
   STRINGS.en.obS6T = 'Server connection (optional)';
   STRINGS.en.obS6S = 'To connect a piSynapse server enter its URL and API key; notes, tasks, calendar and memory sync both ways. Leave empty to stay fully local.';
   STRINGS.en.obS6Hint = 'Server URL and key can also be set later under Settings → Connection → Server.';
+  STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullanabilirsin.';
+  STRINGS.en.obTip4 = 'Use 👍/👎 on wrong answers.';
 }
 if(!_NATIVE){
   STRINGS.tr.obS1S = 'piSynapse kendi sunucunda çalışır — sohbetlerin, hafızan ve takvimin Pi\'nde kalır.';
@@ -2305,19 +2308,6 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   if(_NATIVE && !_syncing) setTimeout(_autoSync, 4000);
   // Prefill the static system+tools conversation template off the hot path.
   if(_NATIVE && _NATIVE.llmWarm) setTimeout(()=>{ try{ _NATIVE.llmWarm({ system: _nativeSystem() }).catch(()=>{}); }catch(e){} }, 1200);
-  // Native: once-per-install runtime permission pass (calendar/mic/location).
-  // Android shows its own dialog; this only triggers it ONCE via localStorage.
-  // On a clean first run the onboarding wizard (step 2) handles permissions instead.
-  if(_NATIVE && localStorage.getItem('ps_onboarded')){
-    try{
-      const st = await _NATIVE.permissionStatus();
-      const want = ['microphone','location'].filter(k=>!(st&&st[k]));
-      if(want.length && !localStorage.getItem('ps_perm_asked')){
-        localStorage.setItem('ps_perm_asked','1');
-        for(const k of want){ try{ await _NATIVE.requestPermission({kind:k}); }catch(e){} }
-      }
-    }catch(e){}
-  }
   startOnboarding();
   // Returning user without a key (e.g. after logout): offer login instead
   // of landing keyless into per-call auth prompts. Native excluded.
@@ -3716,7 +3706,7 @@ function showWelcome(){
   const row1 = mk(a) + mk(a);
   const row2 = mk(b) + mk(b);
   document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">  <g class="outer-wrap"><rect x="12.2" y="2.6" width="9.2" height="9.2" rx="2.7"></rect></g>  <path d="M11.6 12.4 L7.2 16.8" stroke-dasharray="1.7 2.8"></path>  <g class="inner-wrap"><circle cx="5.8" cy="18.2" r="3.1"></circle></g>  <circle cx="3.6" cy="6.8" r=".9" fill="currentColor" stroke="none"></circle>  <circle cx="18.6" cy="19.6" r=".9" fill="currentColor" stroke="none"></circle></svg></div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
-  initWelcomeMarquee();
+  if(!_NATIVE) initWelcomeMarquee();
   const welcomeEl = document.querySelector('.welcome');
   if(welcomeEl) welcomeEl.classList.add('welcome-anim');
 }
@@ -4713,44 +4703,99 @@ function obGoBack(){
   renderOnboarding();
 }
 
+let _obModelPoll = 0;
+let _obModelWarmFile = '';
+let _obAutoDlFor = '';
+
 async function preloadModelCheck(){
   const statusEl = document.getElementById('ob-model-status');
   if(!statusEl) return;
+  if(_obModelPoll){ clearTimeout(_obModelPoll); _obModelPoll = 0; }
   if(_NATIVE){
-    const s = await _NATIVE.configGet();
-    const c = (k)=>{ const o=s[k]; return o?o.value:''; };
-    _ob.modelUrl = c('MODEL_URL') || '';
+    try{
+      const s = await _NATIVE.configGet();
+      const c = (k)=>{ const o=s[k]; return o?o.value:''; };
+      _ob.modelUrl = c('MODEL_URL') || '';
+      const sel = document.getElementById('ob-model-select');
+      const pick = document.getElementById('ob-model-pick');
+      if(sel && s.LLM_MODEL){
+        const cur = String(s.LLM_MODEL.value || 'gemma-4-E2B-it');
+        if (![...sel.options].some(o => o.value === cur)) {
+          const opt = document.createElement('option');
+          opt.value = cur; opt.textContent = cur;
+          sel.appendChild(opt);
+        }
+        if (sel._setValueSilent) sel._setValueSilent(cur); else sel.value = cur;
+        sel.disabled = _obDlActive;
+        if(pick) pick.style.display = '';
+      }
+    }catch(e){}
   }
   if(!_NATIVE) return;
   try{
     const st = await _NATIVE.modelStatus();
-    if(st && typeof st === 'object' && (st.loaded === true || st.available === true)){
+    if(st && typeof st === 'object' && st.loaded === true){
       statusEl.innerHTML = `<div class="ob-status ok"><span class="ob-status-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5L20 7"></path></svg></span><span class="ob-status-msg">${esc(t('obModelOk'))}</span></div>`;
-      // LLM ready → make sure the memory (embedding) model is on board too.
       obEmbeddingCheck();
-    } else {
-      statusEl.innerHTML = `
-        <div class="ob-status warn"><span class="ob-status-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg></span><span class="ob-status-msg">${esc(t('obModelNone'))}</span></div>
-        <div class="ob-hint">${esc(t('obModelHint'))}</div>
-        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
-          <button class="ob-btn" id="ob-dl-hf" style="width:100%" onclick="obStartModelDl('hf')">${esc(t('obModelDown'))}</button>
-          <button class="ob-btn ghost" id="ob-dl-custom" style="width:100%" onclick="obCustomUrlToggle()">${esc(t('obModelDownCustom'))}</button>
-          <div id="ob-custom-url-wrap" style="display:none;flex-direction:column;gap:8px">
-            <input class="ob-input" id="ob-custom-url" maxlength="500" placeholder="${esc(t('modelUrlPh'))}" value="${esc(_ob.modelUrl || '')}">
-            <button class="ob-btn" style="width:100%" onclick="obStartModelDl('custom')">${esc(t('obModelDownUrl'))}</button>
-          </div>
+      return;
+    }
+    if(st && typeof st === 'object' && st.available === true){
+      // File exists but the engine has not finished loading it yet: start/ensure
+      // warm-up once and poll until loaded (first GPU load can take a while).
+      statusEl.innerHTML = `<div class="ob-status"><span class="spinner"></span><span class="ob-status-msg">${esc(t('obModelLoading'))}</span></div>`;
+      const file = String(st.model_file || '');
+      if(file && file !== _obModelWarmFile){
+        _obModelWarmFile = file;
+        try{ _NATIVE.llmWarm({ system: _nativeSystem() }).catch(()=>{}); }catch(e){}
+      }
+      _ob.modelPollCount = (_ob.modelPollCount || 0) + 1;
+      if(st.last_error && _ob.modelPollCount > 40){
+        statusEl.innerHTML = `<div class="ob-status warn"><span class="ob-status-msg">${esc(t('modelBoxError').replace('%s', st.last_error))}</span></div>`;
+        return;
+      }
+      _obModelPoll = setTimeout(()=>preloadModelCheck(), 1500);
+      return;
+    }
+    _ob.modelPollCount = 0;
+    _obModelWarmFile = '';
+    statusEl.innerHTML = `
+      <div class="ob-status warn"><span class="ob-status-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg></span><span class="ob-status-msg">${esc(t('obModelNone'))}</span></div>
+      <div class="ob-hint">${esc(t('obModelHint'))}</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+        <button class="ob-btn" id="ob-dl-hf" style="width:100%" onclick="obStartModelDl('hf')">${esc(t('obModelDown'))}</button>
+        <button class="ob-btn ghost" id="ob-dl-custom" style="width:100%" onclick="obCustomUrlToggle()">${esc(t('obModelDownCustom'))}</button>
+        <div id="ob-custom-url-wrap" style="display:none;flex-direction:column;gap:8px">
+          <input class="ob-input" id="ob-custom-url" maxlength="500" placeholder="${esc(t('modelUrlPh'))}" value="${esc(_ob.modelUrl || '')}">
+          <button class="ob-btn" style="width:100%" onclick="obStartModelDl('custom')">${esc(t('obModelDownUrl'))}</button>
         </div>
-        <div id="ob-dl-progress" style="display:none;flex-direction:column;gap:8px;margin-top:12px">
-          <div class="progress"><div class="progress-bar" id="ob-dl-bar" style="width:0%"></div></div>
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="ob-status-msg" id="ob-dl-pct" style="font-size:13px">${esc(t('obModelDownStart'))}</span>
-            <button class="ob-btn ghost" style="font-size:12px;padding:7px 12px" onclick="obCancelModelDl()">${esc(t('obModelCancel'))}</button>
-          </div>
-        </div>`;
-      // Fresh device: install everything automatically, no taps required.
-      if(!_obDlActive) setTimeout(()=>obStartModelDl('hf'), 400);
+      </div>
+      <div id="ob-dl-progress" style="display:none;flex-direction:column;gap:8px;margin-top:12px">
+        <div class="progress"><div class="progress-bar" id="ob-dl-bar" style="width:0%"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="ob-status-msg" id="ob-dl-pct" style="font-size:13px">${esc(t('obModelDownStart'))}</span>
+          <button class="ob-btn ghost" style="font-size:12px;padding:7px 12px" onclick="obCancelModelDl()">${esc(t('obModelStop'))}</button>
+        </div>
+      </div>`;
+    // Fresh device: start the default download once per selected model. The
+    // user can still cancel or pick another model above.
+    let curModel = 'gemma-4-E2B-it';
+    try{ const s2 = await _NATIVE.configGet(); curModel = String((s2 && s2.LLM_MODEL && s2.LLM_MODEL.value) || curModel); }catch(e){}
+    if(!_obDlActive && _obAutoDlFor !== curModel){
+      _obAutoDlFor = curModel;
+      setTimeout(()=>{ if(document.getElementById('ob-dl-progress') && !_obDlActive) obStartModelDl('hf'); }, 400);
     }
   } catch(e){ statusEl.innerHTML = `<div class="ob-status warn"><span class="ob-status-msg">${esc(t('obModelNone'))}</span></div>`; }
+}
+
+async function obModelPicked(v){
+  if(_obDlActive) return;
+  try{ await api('PATCH','/config/settings',{values:{LLM_MODEL:v}}); }catch(e){}
+  _obAutoDlFor = '';
+  _obModelWarmFile = '';
+  _ob.modelPollCount = 0;
+  const statusEl = document.getElementById('ob-model-status');
+  if(statusEl) statusEl.innerHTML = `<div class="ob-status"><span class="spinner"></span><span class="ob-status-msg">${esc(t('obModelLoading'))}</span></div>`;
+  preloadModelCheck();
 }
 
 let _obEmbeddingDownloading = false;
@@ -4826,11 +4871,11 @@ async function obStartModelDl(kind){
   if(_obDlActive) return;
   const wrap = document.getElementById('ob-dl-hf');
   const prev = document.getElementById('ob-dl-custom');
+  if(!wrap || !prev) return;
   if(kind === 'custom'){
     const url = document.getElementById('ob-custom-url')?.value.trim();
-    if(url){
-      try{ await api('PATCH','/config/settings',{values:{MODEL_URL:url}}); }catch(e){}
-    }
+    if(!url) return;
+    try{ await api('PATCH','/config/settings',{values:{MODEL_URL:url}}); }catch(e){}
   }
   try{
     const st = await _NATIVE.modelDownloadStatus();
@@ -4849,16 +4894,20 @@ async function obStartModelDl(kind){
     const pctEl = document.getElementById('ob-dl-pct');
     bar.style.width='0%';
     pctEl.textContent = t('obModelDownStart');
+    const sel = document.getElementById('ob-model-select');
+    if(sel) sel.disabled = true;
     const off = await _NATIVE.addListener('modelProgress', (d)=>{
-      if(d && d.state === 'done'){
+      if(!d || d.kind === 'embedding') return;
+      if(d.state === 'done'){
         pctEl.textContent = t('obModelDownDone');
         bar.style.width='100%';
         obModelDlDone();
-      } else if(d && (d.state === 'failed' || d.state === 'cancelled')){
-        pctEl.textContent = t('obModelDownFail');
+      } else if(d.state === 'failed' || d.state === 'cancelled'){
+        pctEl.textContent = d.state === 'cancelled' ? t('obModelCancel') : t('obModelDownFail');
         _obDlActive = false;
+        if(sel) sel.disabled = false;
         rendDlButtons();
-      } else if(d){
+      } else {
         const p = Math.max(0, Math.min(100, Math.round(d.percentage || 0)));
         bar.style.width = p + '%';
         pctEl.textContent = t('obModelPct').replace('%s', d.total>0 ? formatBytes(d.bytes) + ' / ' + formatBytes(d.total) : formatBytes(d.bytes));
@@ -4876,6 +4925,8 @@ async function obStartModelDl(kind){
 function rendDlButtons(){
   const wrap = document.getElementById('ob-dl-hf');
   const prev = document.getElementById('ob-dl-custom');
+  const sel = document.getElementById('ob-model-select');
+  if(sel) sel.disabled = false;
   if(wrap) wrap.style.display = '';
   if(prev) prev.style.display = '';
   const urlWrap = document.getElementById('ob-custom-url-wrap');
@@ -4892,6 +4943,11 @@ async function obCancelModelDl(){
 
 function obModelDlDone(){
   _obDlActive = false;
+  _obAutoDlFor = '';
+  _obModelWarmFile = '';
+  _ob.modelPollCount = 0;
+  const sel = document.getElementById('ob-model-select');
+  if(sel) sel.disabled = false;
   preloadModelCheck();
 }
 
@@ -4908,7 +4964,7 @@ function renderOnboarding(){
   const back = document.getElementById('ob-back');
   const next = document.getElementById('ob-next');
   if(back) back.style.visibility = _ob.step === 0 ? 'hidden' : 'visible';
-  if(back) back.textContent = t('cancel');
+  if(back) back.textContent = t('back');
   _ob.step = Math.max(0, Math.min(_ob.step, OB_STEPS.length-1));
   obRenderDots();
   // The gate/login/ceremony steps hide Next; every other branch re-shows it
@@ -4997,7 +5053,7 @@ function renderOnboarding(){
         </div>`).join('')}
       <div class="ob-hint">${esc(t('obSkipPerm'))}</div>`;
     next.dataset.action = '';
-    next.textContent = t('obS1B');
+    next.textContent = t('obNext');
   } else if(step === 's3'){
     const curCity = window.config?.default_city || '';
     body.innerHTML = `
@@ -5011,7 +5067,7 @@ function renderOnboarding(){
       setTimeout(()=>autoDetectCity(), 150);
     }
     next.dataset.action = 'save';
-    next.textContent = t('obS1B');
+    next.textContent = t('obNext');
   } else if(step === 's6'){
     if(_NATIVE){
       body.innerHTML = `
@@ -5024,7 +5080,7 @@ function renderOnboarding(){
         <div class="ob-hint">${esc(t('obS6Hint'))}</div>`;
     }
     next.dataset.action = 'server';
-    next.textContent = t('obS1B');
+    next.textContent = t('obNext');
   } else if(step === 'gate'){
     body.innerHTML = `
       <div class="ob-icon">${obIcon('user')}</div>
@@ -5129,10 +5185,18 @@ function renderOnboarding(){
       <div class="ob-icon">${obIcon('chip')}</div>
       <div class="ob-title">${esc(t('obS4T'))}</div>
       <div class="ob-sub">${esc(t('obS4S'))}</div>
+      <div class="ob-field" id="ob-model-pick" style="display:none">
+        <label for="ob-model-select">${esc(t('obModelSelect'))}</label>
+        <select class="ob-input" id="ob-model-select" onchange="obModelPicked(this.value)">
+          <option value="gemma-4-E2B-it">Gemma 4 E2B (önerilen, ~2.5 GB)</option>
+          <option value="gemma-3-1b-it">Gemma 3 1B</option>
+          <option value="gemma-3-270m">Gemma 3 270M</option>
+        </select>
+      </div>
       <div id="ob-model-status"><div class="ob-status"><span class="spinner"></span><span class="ob-status-msg">${esc(t('obModelLoading'))}</span></div></div>
       <div id="ob-embed-status" style="margin-top:10px"></div>`;
     next.dataset.action = '';
-    next.textContent = t('obS1B');
+    next.textContent = t('obNext');
   } else if(step === 's5'){
     body.innerHTML = `
       <div class="ob-icon">${obIcon('tour')}</div>

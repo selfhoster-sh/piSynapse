@@ -112,9 +112,71 @@ def test_native_onboarding_copy_is_local_first():
     assert "STRINGS.en.obTip1 = 'Everything stays on your phone" in UI_JS
     # Local calendar no longer needs the system calendar permission.
     assert "{k:'calendar', label: t('obPermCal')" not in UI_JS
-    assert "const want = ['microphone','location']" in UI_JS
+    assert "ps_perm_asked" not in UI_JS
 
 
 def test_native_suppresses_bridge_console_payloads():
     assert "Capacitor's JS bridge logs every plugin result" in UI_JS
     assert "['log','debug','info','dir','table','group','groupCollapsed','groupEnd']" in UI_JS
+
+
+def test_onboarding_model_select_and_loading_poll():
+    assert "id=\"ob-model-select\" onchange=\"obModelPicked(this.value)\"" in UI_JS
+    assert "async function obModelPicked(v)" in UI_JS
+    assert "function preloadModelCheck()" in UI_JS
+    assert "_NATIVE.llmWarm({ system: _nativeSystem() })" in UI_JS
+    assert "_obModelPoll = setTimeout(()=>preloadModelCheck(), 1500)" in UI_JS
+    assert "d.kind === 'embedding'" in UI_JS
+    assert "obModelSelect:'Model seçimi'" in UI_JS
+    assert "obModelSelect:'Model selection'" in UI_JS
+    # Turkish copy typos fixed.
+    assert "Yanıtlan üreten" not in UI_JS
+    assert "çok yıllık bir dosyadır" not in UI_JS
+
+
+def test_native_settings_model_manager():
+    for fn in ("loadModelBox", "downloadModelFromSettings", "cancelModelFromSettings", "finishModelDownload"):
+        assert f"function {fn}(" in SETTINGS_JS or f"async function {fn}(" in SETTINGS_JS, fn
+    assert "id:'modelbox', control:'modelbox', labelKey:'modelBoxTitle'" in SETTINGS_JS
+    assert "id=\"model-box-status\"" in SETTINGS_JS
+    assert "id=\"model-box-dl\"" in SETTINGS_JS
+    assert "id=\"model-box-cancel\"" in SETTINGS_JS
+    assert "_NATIVE.startModelDownload({ target: target.id })" in SETTINGS_JS
+    assert "const _reloadKeys = ['LLM_MODEL', 'LLM_BACKEND_TYPE', 'LLM_MTP', 'LLM_NUM_CTX'," in SETTINGS_JS
+    assert "await _NATIVE.llmRelease()" in SETTINGS_JS
+    assert "LLM_CONV_CACHE: ['assistant','Model']" in SETTINGS_JS
+    for key in ("modelBoxTitle:", "modelBoxDesc:", "modelBoxSelected:", "modelBoxFileOk:",
+                "modelBoxFileMissing:", "modelBoxLoading:", "modelBoxLoaded:",
+                "modelBoxBackend:", "modelBoxDownload:", "modelBoxCancel:", "modelBoxError:"):
+        assert UI_JS.count(key) >= 2, key
+
+
+def test_onboarding_visual_fixes():
+    css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
+    assert ".ob-btn{background:var(--md-sys-color-primary);border:none;border-radius:var(--md-shape-full);white-space:nowrap;" in css
+    # Model select options are present before enhanceAllSelects wraps it.
+    assert '<option value="gemma-4-E2B-it">Gemma 4 E2B (önerilen, ~2.5 GB)</option>' in UI_JS
+    assert "sel._setValueSilent = (v)=>{ sel.value=v; buildMenu(); };" in UI_JS
+    assert "if (sel._setValueSilent) sel._setValueSilent(cur); else sel.value = cur;" in UI_JS
+    assert "if(back) back.textContent = t('back');" in UI_JS
+    assert "obNext:'Devam'" in UI_JS and "obNext:'Continue'" in UI_JS
+    assert "obModelStop:'Durdur'" in UI_JS and "obModelStop:'Stop'" in UI_JS
+
+
+def test_native_welcome_chips_wrap_statically():
+    css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
+    assert "if(!_NATIVE) initWelcomeMarquee();" in UI_JS
+    assert "html.native-app .w-marquee .chip-track{transform:none!important;animation:none!important;" in css
+    assert "html.native-app .w-marquee .chip-track .chip-set:nth-child(2){display:none}" in css
+    assert "STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullanabilirsin.';" in UI_JS
+
+
+def test_native_no_auto_permission_ambush_after_onboarding():
+    assert "ps_perm_asked" not in UI_JS
+    assert "requestPermission({kind:k})" not in UI_JS
+
+
+def test_native_settings_respects_status_bar_safe_area():
+    css = (ROOT / "static" / "settings.css").read_text(encoding="utf-8")
+    assert ".ps-rail{width:100%;height:100%;padding:calc(14px + env(safe-area-inset-top,0px)) 12px" in css
+    assert ".ps-head{padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px;flex-wrap:nowrap}" in css
