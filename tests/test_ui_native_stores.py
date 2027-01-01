@@ -38,11 +38,36 @@ def test_widget_calendar_falls_back_to_local_events():
 def test_native_system_prompt_describes_local_stores():
     start = UI_JS.index("function _nativeSystem(){")
     block = UI_JS[start:start + 1800]
-    assert "notes (notlar: list/read/create/update/delete/search)" in block
-    assert "tasks (görevler: list/create/complete/delete/search)" in block
-    assert "calendar (takvim: list/create)" in block
+    # Compact prompt: tool schemas carry the per-tool descriptions now; the
+    # static system prompt only needs language rule, local-first framing,
+    # hatch marker and untrusted-data warning (smaller preface = faster TTFT).
+    assert "LANGUAGE RULE" in block
+    assert "yerel çalışır" in block
+    # TOOL_NEEDED is injected per-turn only when the intent gate arms the
+    # hatch hint; the static prompt must not invite pure chat to emit it.
+    assert "TOOL_NEEDED" not in block
+    assert "<untrusted-data>" in block
+    assert "actions" not in block or "tool çağrılarında action" in block
     assert "(Nextcloud)" not in block
-    assert "save_memory" in block
+
+
+def test_native_local_safety_ui_contracts():
+    # Local confirm gate keeps the stream open and resolves via toolConfirm;
+    # cancel aborts the pending confirm; audit/feedback updates persist into
+    # local history metadata; group picker normalizes keys and centers on phones.
+    assert "if(data.confirm.local)" in UI_JS
+    assert "toolConfirm({audit_id: localId, confirm:true, params: params})" in UI_JS
+    assert "toolConfirm({audit_id: act.audit_id, confirm:false})" in UI_JS
+    assert "postHatch" not in UI_JS  # Kotlin-side marker name must not leak into JS
+    assert "function _nativeUpdateAudit(auditId, patch)" in UI_JS
+    assert "function _nativeUpdateMsgFeedback(mid, value, note)" in UI_JS
+    assert "_nativeUpdateAudit(a.audit,{confirmed_at:" in UI_JS
+    assert "_nativeUpdateAudit(auditId,{corrected_at:" in UI_JS
+    assert "panel.scrollIntoView({block:'center', behavior:'smooth'})" in UI_JS
+    assert "if(g && typeof g==='object') return String(g.key" in UI_JS
+    # Local abort/leak retries rely on aborted/gen_retry resetting native history.
+    assert "if(d.gen_retry){ _acc=''; }" in UI_JS
+    assert "d.confirm && !d.confirm.local" in UI_JS
 
 
 def test_stores_changed_listener_is_wired():

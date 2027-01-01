@@ -150,3 +150,97 @@ Sonuç: çözümleme hızı Gallery seviyesine yakın (4-6 tok/s); Gallery kısa
 not/görev/takvim + sunucu senkronu. Sonraki iyileştirme adayları: embedding modelini ilk
 kullanımda tembel yükleme, şablon preface boyutunu küçültme / soğuk açılışta şablonu erteleme,
 soğuk açılış durumunu arayüzde gösterme.
+
+
+## v1.2.0 — Sunucu güvenlik/kurtarma döngülerinin APK'ya taşınması + Gallery hız analizi (2027-01-01)
+
+### Yerel modda sunucu paritesi (only-phone)
+
+Sunucudaki sohbet döngüsünün güvenlik, onay, denetim ve kurtarma adımları
+APK'nın yerel Kotlin motoruna (`LocalSafetyLogic`, `LocalIntent`,
+`LocalAuditStore`, `PiTools`, `LlmEngine`, `PiSynapseBridge`) taşındı:
+
+- **Araç grubu yönlendirme + hatch**: `LocalIntent` sunucudaki anahtar kelime /
+  hatırlatıcı kurallarını ve `should_arm_tool_hint` kapısını birebir uygular.
+  Saf sohbette araç şeması hiç gönderilmez (hızlı yol); araç alanına dokunan
+  okuma isteklerinde `TOOL_NEEDED` ipucu eklenir, model işaretçiyi veya
+  sızmış çağrıyı üretirse tur kesilip en küçük yeterli araç grubuyla
+  (`tools_escalated`) yeniden denenir. `reschedule/postpone/ertele` gibi
+  takvim fiilleri de takvim grubuna eşlenir.
+- **Onay kapısı (`CONFIRM_TOOLS`)**: `send_email`, `delete_note`,
+  `complete_task`, `delete_task`, `delete_calendar_event`,
+  `update_calendar_event` yürütmeden önce sunucu formatındaki onay modalını
+  açar (`validate_confirm_params` zorunlu alan kontrolü + başlık/uid önizleme).
+  Model başlığı uid sanarsa uid-veya-tekil-başlık çözümlemesi gerçek uid'yi
+  bulur; kullanıcı iptal ederse hiçbir şey yazılmaz ve yanıt "İşlem iptal
+  edildi." olur. Onay modalı yerel `toolConfirm` kilidini çözer; `chatAbort`
+  bekleyen onayı da iptal eder.
+- **Denetim + doğrulama**: her araç çağrısı `assistant.db` içindeki
+  `tool_audit_log` tablosuna yazılır (parametrelerde hassas anahtarlar
+  redakte). `VERIFY_SCOPE` araçlarında create/update/delete sonrası yerel
+  SQLite deposu yeniden okunur: `verified`, `verified_by_fallback`,
+  `unverified`, `verification_failed`, `verification_error`. Aynı çağrı
+  imzası için sunucu sınırı uygulanır (create/send_email 1, diğerleri 2).
+- **Düzeltme / geri bildirim**: 👍/👎 (`message-feedback`),
+  `tool-confirm` ve `tool-correction` (grup seçici, aynı-grup `noop`)
+  yerel `assistant.db` tablolarına yazılır; onay/geri bildirim durumu
+  yerel sohbet geçmişi metadata'sına işlenir ve uygulama yeniden açıldığında
+  geri yüklenir. Grup seçici etiketleri düzeltildi ve mobilde kompozörün
+  altında kalmaması için `scrollIntoView({block:'center'})` yapıldı.
+- **Kurtarma döngüleri**: saf sohbet hatch'i, araç turunda sızan çağrı için
+  düşünme moduyla bir kez yeniden deneme (`tool_leak`), bağlam taşmasında
+  geçmişi kırpıp yeniden deneme (`overflow`), kesilen yanıtta devam notuyla
+  tamamlama, araç sonrası boş yanıtta `FINALIZE_NUDGE` ile bir kez özetleme
+  ve boş yanıt için kullanıcı dostu yedek metin. Durdurma düğmesi yerel
+  üretimi iptal eder (`aborted` SSE olayı, bekleyen onaylar dahil).
+- **Güvenilmeyen veri çerçevesi**: not/görev/takvim/hava/web araç çıktıları
+  `<untrusted-data> … </untrusted-data>` bloğuna sarılır, kapatma etiketi
+  nötralize edilir; sistem isteminde bu blokların veri olduğu ve içindeki
+  komutların izlenmemesi gerektiği söylenir.
+- **Yerel web araması**: `web_search` aracı eklendi (sabit https DuckDuckGo
+  HTML → Wikipedia API, yalnız URL-encoded sorgu, dakikalık sınır, çıktı
+  kırpma + untrusted sarmalama).
+- **Takvim**: yerel takvim aracına `update` ve `delete` eklendi (sunucu onay
+  alanları `new_summary`, `new_start_time`, `new_duration_minutes` ile uyumlu);
+  "tomorrow 15:00" / "yarın 15:00" / "16:00" gibi göreli ifadeler yerel
+  tarihe çevrilir; kullanıcı turuna güncel tarih/saat eklenir (şablon öneki
+  sabit kalır).
+
+### Gallery neden hızlı görünüyordu? (APK v1.0.23 + LiteRT-LM 0.18.1 incelemesi)
+
+- Gallery'nin normal **AI Chat** yolu: `EngineConfig.maxNumTokens=4000`
+  (bizim eski varsayılan 6656), sistem istemi boş, araç listesi boş,
+  `maxOutputToken=null` (bizde 512), her mesajda
+  `extraContext={"enable_thinking": false}`, şablon/klon yok, tek konuşma.
+  Sampler: topK 64, topP 0.95, sıcaklık 1.0, seed 0 (hız için etkisiz).
+  MTP/speculative decoding kodu var ama Gallery varsayılanı kapalı; bizde açık.
+- Gallery'nin "Agent Skills" görevi araç kullanır ve ayrı büyük sistem istemi
+  taşır; normal sohbet kıyası araçsız/boş önek yoludur. Bizim eski yavaşlık
+  hissi 7 aracın şemasını + uzun sistem istemini her yeni sohbette prefill
+  etmekten ve gereksiz büyük KV-cache'ten geliyordu.
+
+### v1.2.0'da uygulanan hız/uyum değişiklikleri
+
+- Varsayılan bağlam **3584 + 512 = 4096** (Gallery 4000'e yakın; eski 6656);
+  eski varsayılan 6144 olan mevcut kurulumlar `_schema_v=2` ile bir kez
+  3584'e taşınır, özel değerler korunur. `maxTokens` alt sınırı 2048'e indi.
+- Saf sohbet artık **araçsız ve kısa sistem istemli** (655 karakter) çalışır;
+  araç şemaları yalnız ilgili grupta eklenir, grup şablonları lazily kurulur
+  ve LRU'da tutulur; `LLM_CONV_CACHE` varsayılanı 1'e indi.
+- Her mesajda `enable_thinking` açıkça kullanıcı isteğine bağlanır.
+- APK yalnız `arm64-v8a` yerel kütüphanelerini paketler (x86/x86_64/
+  armeabi-v7a ONNX+LiteRT kopyaları çıkarıldı): APK ~148 MB → ~54 MB.
+
+### Testler
+
+- Android JVM: `StoreLogicTest` + `LocalParityLogicTest` + örnek test
+  (21 test) geçti; `assembleDebug` başarılı (v1.2.0, versionCode 4).
+- Sunucu: tam pytest paketi (1546 test) geçti; `test_ui_native_stores.py`
+  yeni yerel onay/geri bildirim/scroll sözleşmeleriyle genişletildi.
+- Cihaz (TECNO CM5): doğal dille görev oluşturma → tamamlama (iptal ve onay
+  yolları), görev silme, not oluşturma → uid ile silme, takvim oluşturma →
+  güncelleme → silme, e-posta onayı iptali (harici uygulama açılmadı), web
+  araması, yerel audit/verification (`create_note`, `create_task`,
+  `complete_task`, `delete_task`, `create_calendar_event`,
+  `update_calendar_event`, `delete_calendar_event` → `verified`),
+  düzeltme/onay geri bildirimi ve geçmişten geri yükleme doğrulandı.
