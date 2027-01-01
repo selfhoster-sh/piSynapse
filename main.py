@@ -864,7 +864,15 @@ async def security_middleware(request: Request, call_next):
         # tooling), ambient session cookie second. Header wins when both are
         # present — a deliberate credential beats an ambient one. Either
         # yields the same request.state identity downstream.
-        user = await resolve_user_by_key(request.headers.get("x-api-key", ""))
+        api_key_value = request.headers.get("x-api-key", "")
+        if not api_key_value and path == "/mcp":
+            # MCP clients conventionally send Authorization: Bearer; accept it
+            # on the MCP endpoint only, the rest of the API stays X-API-Key /
+            # session cookie.
+            auth = request.headers.get("authorization", "")
+            if auth[:7].lower() == "bearer ":
+                api_key_value = auth[7:].strip()
+        user = await resolve_user_by_key(api_key_value)
         if user is None:
             session_raw = request.cookies.get(SESSION_COOKIE_NAME, "")
             if session_raw:
@@ -948,6 +956,7 @@ from routers.admin import router as admin_router
 from routers.chat import router as chat_router
 from routers.config import router as config_router
 from routers.local_stores import router as local_stores_router
+from routers.mcp import router as mcp_router
 from routers.media import router as media_router
 from routers.tools import router as tools_router
 from routers.users import router as users_router
@@ -959,6 +968,7 @@ app.include_router(users_router)
 app.include_router(config_router)
 app.include_router(tools_router)
 app.include_router(local_stores_router)
+app.include_router(mcp_router)
 app.include_router(widgets_router)
 app.include_router(media_router)
 
