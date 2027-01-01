@@ -51,6 +51,10 @@ const PS_PAGES = [
 const PS_KEY_MAP = {
   LLM_BACKEND: ['assistant','Model'],
   LLM_MODEL: ['assistant','Model'],
+  LLM_BACKEND_TYPE: ['assistant','Model'],
+  LLM_MTP: ['assistant','Model'],
+  MODEL_URL: ['assistant','Model'],
+  LLM_HISTORY_LIMIT: ['assistant','Generation'],
   LLM_TEMPERATURE: ['assistant','Generation'],
   LLM_NUM_CTX: ['assistant','Generation'],
   LLM_MAX_OUTPUT_TOKENS: ['assistant','Generation'],
@@ -70,6 +74,11 @@ const PS_KEY_MAP = {
   AUTO_TTS_ON_VOICE: ['voice','Voice'],
 
   REGISTRATION_OPEN: ['connection','Server'],
+  SYNC_MODE: ['connection','Server'],
+  SYNC_ALWAYS: ['connection','Server'],
+  SERVER_URL: ['connection','Server'],
+  SERVER_USER: ['connection','Server'],
+  SERVER_API_KEY: ['connection','Server'],
 
   LLM_TOP_P: ['advanced','Generation'],
   LLM_TOP_K: ['advanced','Generation'],
@@ -166,6 +175,9 @@ const PS_LOCAL = [
   { page:'connection', section:'Connection', id:'apps', control:'apps', labelKey:'appsTitle',
     keywords:'mcp gallery uygulama app anahtar key token api bağlantı connected' },
 
+  { page:'connection', section:'Server', id:'serversync', control:'serversync', labelKey:'serverSyncTitle',
+    nativeOnly:true, keywords:'senkron sync sunucu server yedek' },
+
   { page:'appearance', section:'Appearance', id:'accent', control:'swatches', labelKey:'accentLabel',
     keywords:'renk color accent vurgu tema theme',
     get:()=>theme, set:v=>applyTheme(v) },                     // eslint-disable-line no-undef
@@ -252,7 +264,14 @@ function psGroupOf(entry){
   return String(g).replace(/^(Telefon|Sunucu)\s*·\s*/, '').trim();
 }
 function psDescriptors(){
-  const local = PS_LOCAL.filter(d => !d.adminOnly || (window._isAdmin !== false));
+  const local = PS_LOCAL.filter(d => {
+    if (d.adminOnly && window._isAdmin === false) return false;
+    if (d.nativeOnly && !_NATIVE) return false;
+    // Server-side credential / MCP-key panels talk to the server REST API;
+    // the native app has its own local stores + direct sync instead.
+    if (_NATIVE && (d.id === 'creds' || d.id === 'apps')) return false;
+    return true;
+  });
   return local.concat(psServerDescriptors());
 }
 
@@ -375,6 +394,18 @@ function psLocalRowHtml(d){
       </div>
     </div>`;
   }
+  if (d.control === 'serversync') {
+    return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('serverSyncTitle') + ' ' + t('serverSyncDesc') + ' senkron sync sunucu server')}">
+      <div class="ps-block">
+        <div class="ps-block-title">${esc(t('serverSyncTitle'))}</div>
+        <div class="ps-desc">${esc(t('serverSyncDesc'))}</div>
+        <div id="server-sync-status" class="ps-muted">${esc(t('loading'))}</div>
+        <div class="cred-actions" style="margin-top:8px">
+          <button type="button" class="ps-btn small" id="server-sync-btn" onclick="nativeSyncNow()">${esc(t('syncNow'))}</button>
+        </div>
+      </div>
+    </div>`;
+  }
   if (d.control === 'creds') {
     return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('credsTitle') + ' ' + t('credsDesc') + ' mail nextcloud')}">
       <div class="ps-block">
@@ -491,6 +522,7 @@ function psRenderAll(){
   psWire();
   if (document.getElementById('creds-box')) loadCredsBox();
   if (document.getElementById('apps-keys')) loadAppsBox();
+  if (document.getElementById('server-sync-status')) loadServerSyncBox();
 }
 
 function psBuildNav(){
@@ -1010,6 +1042,44 @@ async function loadCredsBox(){
     </div>`;
   if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
 }
+async function loadServerSyncBox(){
+  const el = document.getElementById('server-sync-status'); if (!el || !_NATIVE) return;
+  try {
+    const st = await _NATIVE.serverStatus();
+    if (!st || !st.configured) {
+      el.textContent = t('serverSyncNotConfigured');
+      return;
+    }
+    let ds = null;
+    try { ds = await _NATIVE.storesStatus(); } catch (e) {}
+    const parts = [];
+    if (ds) {
+      const dirty = ds.dirty | 0;
+      parts.push(dirty ? t('serverSyncPending').replace('{n}', String(dirty)) : t('serverSyncIdle'));
+      if (ds.last_sync_ms) parts.push(t('serverSyncLast').replace('{t}', new Date(ds.last_sync_ms).toLocaleString()));
+      parts.push(t('serverSyncCounts')
+        .replace('{n}', String(ds.notes | 0))
+        .replace('{t}', String(ds.tasks | 0))
+        .replace('{e}', String(ds.events | 0)));
+    }
+    el.textContent = parts.join(' · ');
+  } catch (e) { el.textContent = t('connErr'); }  // eslint-disable-line no-undef
+}
+
+async function nativeSyncNow(){
+  const btn = document.getElementById('server-sync-btn'); if (btn) btn.disabled = true;
+  try {
+    const r = await _NATIVE.syncNow();
+    if (r && r.ok === false) throw new Error(r.error || 'sync');
+    toast(t('syncDone'));  // eslint-disable-line no-undef
+    await loadServerSyncBox();
+    if (typeof storeView !== 'undefined' && storeView) loadStoreView();
+  } catch (e) {
+    toast(t('syncError').replace('{e}', (e && e.message) || ''), true);  // eslint-disable-line no-undef
+  }
+  if (btn) btn.disabled = false;
+}
+
 async function loadAppsBox(){
   const box = document.getElementById('apps-keys'); if (!box) return;
   let keys = [];

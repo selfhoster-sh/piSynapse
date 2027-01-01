@@ -54,7 +54,7 @@ const STRINGS = {
     psFontSystem:'Sistem yazı tipi', psOn:'Açık', psOff:'Kapalı', psMoreInfo:'Ayrıntı',
     psNothingHere:'Bu sayfada ayar yok.', psResultCount:'%s sonuç',
     psUnsavedN:'%s kaydedilmemiş değişiklik', psLoadFailed:'Sunucu ayarları yüklenemedi.',
-    psRetry:'Tekrar dene', psRateLimited:'Çok fazla istek gönderildi, birkaç saniye sonra tekrar dene.', psAdvanced:'Gelişmiş ayarlar', appsTitle:'Bağlı uygulamalar (MCP)', appsDesc:'AI Edge Gallery gibi MCP istemcileri kendi anahtarlarıyla not, görev ve takvimine erişebilir (okuyabilir ve yeni kayıt ekleyebilir). Anahtarlar bir kez gösterilir; istediğin zaman iptal edebilirsin.', appsMcpUrl:'MCP sunucu adresi', appsMcpHint:'AI Edge Gallery: Agent Chat → MCP → MCP sunucusu ekle. Yetkilendirme: İstek başlığı; ad X-API-Key, değer aşağıdaki anahtar.', appsKeys:'Uygulama anahtarları', appsNoKeys:'Henüz anahtar yok', appsKeyNamePh:'Anahtar adı (ör. AI Edge Gallery)', appsCreateKey:'Anahtar oluştur', appsNewKeyTitle:'Yeni anahtar — yalnızca şimdi görünür, kopyala:', appsRevoke:'İptal et', appsKeyCreated:'Anahtar oluşturuldu', credsTitle:'Bağlı hesaplar', credsDesc:'Kendi e-posta ve Nextcloud hesabını buradan bağla. Bilgiler şifreli saklanır; takvim, not ve görevlerin zaten yalnızca sana görünür.', credMail:'E-posta', credNc:'Nextcloud', credNone:'Bağlı değil', syncTitle:'CalDAV senkronu', syncNow:'Şimdi senkronize et', syncNever:'Henüz senkronize edilmedi', syncOk:'Son senkron: {t}', syncError:'Hata: {e}', syncDone:'Senkron tamamlandı', syncConflicts:'{n} çakışma çözüldü', caldavTitle:'Telefon senkronu (CalDAV)', caldavHowTo:'Telefonunuzda bu adresi CalDAV hesabı olarak ekleyin (Android: DAVx5, iOS: Takvim → Hesap Ekle → CalDAV) ve piSynapse kullanıcı adınızla şifrenizi girin.', caldavRunning:'Çalışıyor', caldavOff:'Kapalı', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
+    psRetry:'Tekrar dene', psRateLimited:'Çok fazla istek gönderildi, birkaç saniye sonra tekrar dene.', psAdvanced:'Gelişmiş ayarlar', appsTitle:'Bağlı uygulamalar (MCP)', appsDesc:'AI Edge Gallery gibi MCP istemcileri kendi anahtarlarıyla not, görev ve takvimine erişebilir (okuyabilir ve yeni kayıt ekleyebilir). Anahtarlar bir kez gösterilir; istediğin zaman iptal edebilirsin.', appsMcpUrl:'MCP sunucu adresi', appsMcpHint:'AI Edge Gallery: Agent Chat → MCP → MCP sunucusu ekle. Yetkilendirme: İstek başlığı; ad X-API-Key, değer aşağıdaki anahtar.', appsKeys:'Uygulama anahtarları', appsNoKeys:'Henüz anahtar yok', appsKeyNamePh:'Anahtar adı (ör. AI Edge Gallery)', appsCreateKey:'Anahtar oluştur', appsNewKeyTitle:'Yeni anahtar — yalnızca şimdi görünür, kopyala:', appsRevoke:'İptal et', appsKeyCreated:'Anahtar oluşturuldu', credsTitle:'Bağlı hesaplar', credsDesc:'Kendi e-posta ve Nextcloud hesabını buradan bağla. Bilgiler şifreli saklanır; takvim, not ve görevlerin zaten yalnızca sana görünür.', credMail:'E-posta', credNc:'Nextcloud', credNone:'Bağlı değil', serverSyncTitle:'Sunucu senkronu', serverSyncDesc:'Notlar, görevler, takvim ve hafıza bağlı sunucuyla iki yönlü senkronlanır. Sunucu adresi ve API anahtarı Bağlantı → Sunucu alanlarında.', serverSyncNotConfigured:'Sunucu bağlı değil (Bağlantı → Sunucu).', serverSyncPending:'{n} bekleyen değişiklik', serverSyncIdle:'Her şey senkron', serverSyncLast:'Son senkron: {t}', serverSyncCounts:'{n} not · {t} görev · {e} etkinlik', syncTitle:'CalDAV senkronu', syncNow:'Şimdi senkronize et', syncNever:'Henüz senkronize edilmedi', syncOk:'Son senkron: {t}', syncError:'Hata: {e}', syncDone:'Senkron tamamlandı', syncConflicts:'{n} çakışma çözüldü', caldavTitle:'Telefon senkronu (CalDAV)', caldavHowTo:'Telefonunuzda bu adresi CalDAV hesabı olarak ekleyin (Android: DAVx5, iOS: Takvim → Hesap Ekle → CalDAV) ve piSynapse kullanıcı adınızla şifrenizi girin.', caldavRunning:'Çalışıyor', caldavOff:'Kapalı', psClose:'Kapat', psLeaveDirty:'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?',
     psUploadImage:'Görsel yükle', psVoiceInput:'Sesli giriş', psToggleMenu:'Menüyü aç/kapat', psServerStatus:'Sunucu bağlantısı',
     readonlyNote:'Bu ekrandaki sunucu ayarları salt görüntülenir — değişiklikleri yalnızca yöneticiler yapabilir.', startBackendQ:'%s servisi başlatılsın mı?',
     accentLabel:'Vurgu rengi',
@@ -184,7 +184,7 @@ const STRINGS = {
     psFontSystem:'System font', psOn:'On', psOff:'Off', psMoreInfo:'Details',
     psNothingHere:'Nothing to configure on this page.', psResultCount:'%s results',
     psUnsavedN:'%s unsaved change(s)', psLoadFailed:'Could not load server settings.',
-    psRetry:'Retry', psRateLimited:'Too many requests, try again in a few seconds.', psAdvanced:'Advanced settings', appsTitle:'Connected apps (MCP)', appsDesc:'MCP clients such as AI Edge Gallery can read and add notes, tasks and calendar events with their own key. Keys are shown once and can be revoked at any time.', appsMcpUrl:'MCP server URL', appsMcpHint:'AI Edge Gallery: Agent Chat → MCP → Add MCP server. Authorization: Request header; name X-API-Key, value = the key below.', appsKeys:'App keys', appsNoKeys:'No keys yet', appsKeyNamePh:'Key name (e.g. AI Edge Gallery)', appsCreateKey:'Create key', appsNewKeyTitle:'New key — shown only now, copy it:', appsRevoke:'Revoke', appsKeyCreated:'Key created', credsTitle:'Connected accounts', credsDesc:'Connect your own email and Nextcloud here. Secrets are stored encrypted; your calendar, notes and tasks are already private to you.', credMail:'Email', credNc:'Nextcloud', credNone:'Not connected', syncTitle:'CalDAV sync', syncNow:'Sync now', syncNever:'Not synced yet', syncOk:'Last sync: {t}', syncError:'Error: {e}', syncDone:'Sync complete', syncConflicts:'{n} conflicts resolved', caldavTitle:'Phone sync (CalDAV)', caldavHowTo:'Add this address as a CalDAV account on your phone (DAVx5 on Android, Calendar → Add Account on iOS) and sign in with your piSynapse name and password.', caldavRunning:'Running', caldavOff:'Off', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
+    psRetry:'Retry', psRateLimited:'Too many requests, try again in a few seconds.', psAdvanced:'Advanced settings', appsTitle:'Connected apps (MCP)', appsDesc:'MCP clients such as AI Edge Gallery can read and add notes, tasks and calendar events with their own key. Keys are shown once and can be revoked at any time.', appsMcpUrl:'MCP server URL', appsMcpHint:'AI Edge Gallery: Agent Chat → MCP → Add MCP server. Authorization: Request header; name X-API-Key, value = the key below.', appsKeys:'App keys', appsNoKeys:'No keys yet', appsKeyNamePh:'Key name (e.g. AI Edge Gallery)', appsCreateKey:'Create key', appsNewKeyTitle:'New key — shown only now, copy it:', appsRevoke:'Revoke', appsKeyCreated:'Key created', credsTitle:'Connected accounts', credsDesc:'Connect your own email and Nextcloud here. Secrets are stored encrypted; your calendar, notes and tasks are already private to you.', credMail:'Email', credNc:'Nextcloud', credNone:'Not connected', serverSyncTitle:'Server sync', serverSyncDesc:'Notes, tasks, calendar and memory sync both ways with the connected server. Server URL and API key live under Connection → Server.', serverSyncNotConfigured:'No server connected (Connection → Server).', serverSyncPending:'{n} pending changes', serverSyncIdle:'Everything synced', serverSyncLast:'Last sync: {t}', serverSyncCounts:'{n} notes · {t} tasks · {e} events', syncTitle:'CalDAV sync', syncNow:'Sync now', syncNever:'Not synced yet', syncOk:'Last sync: {t}', syncError:'Error: {e}', syncDone:'Sync complete', syncConflicts:'{n} conflicts resolved', caldavTitle:'Phone sync (CalDAV)', caldavHowTo:'Add this address as a CalDAV account on your phone (DAVx5 on Android, Calendar → Add Account on iOS) and sign in with your piSynapse name and password.', caldavRunning:'Running', caldavOff:'Off', psClose:'Close', psLeaveDirty:'You have unsaved changes. Close anyway?',
     psUploadImage:'Upload image', psVoiceInput:'Voice input', psToggleMenu:'Toggle menu', psServerStatus:'Server connection',
     readonlyNote:'Server settings here are read-only — only admins can change them.', startBackendQ:'Start %s?',
     accentLabel:'Accent color',
@@ -1921,7 +1921,13 @@ async function _nativeApiRoute(method, path, body){
         if(r && r.ok !== false) return { events: r.events || [] };
       }catch(e){}
     }
-    return { events: [] };
+    try{
+      const r = await P().eventsList({
+        start: new Date().toISOString(),
+        end: new Date(Date.now() + 7 * 86400000).toISOString(),
+      });
+      return { events: (r && r.events) || [] };
+    }catch(e){ return { events: [] }; }
   }
   if(method === 'POST' && path === '/chat/execute' && body && body.tool){
     const res = await P().invokeTool({ group: body.tool, name: body.tool, params: body.params || {} });
@@ -1947,6 +1953,57 @@ async function _nativeApiRoute(method, path, body){
     });
     if(!r || r.ok === false) throw new Error((r && r.error) || 'correction-failed');
     return r;
+  }
+  // ── Local stores (native SQLite via the PiSynapse bridge) ────────────────
+  const _sp = path.split('?')[0];
+  if(_sp === '/stores/notes' && method === 'GET'){
+    const r = await P().notesList();
+    return (r && r.notes) || [];
+  }
+  if(_sp === '/stores/notes' && method === 'POST'){
+    return await P().noteCreate({ data: body || {} });
+  }
+  if(_sp.startsWith('/stores/notes/') && (method === 'PATCH' || method === 'DELETE')){
+    const id = decodeURIComponent(_sp.slice('/stores/notes/'.length));
+    if(method === 'PATCH') return await P().noteUpdate({ data: Object.assign({}, body || {}, { uid: id }) });
+    await P().noteDelete({ uid: id });
+    return { deleted: true, id: id };
+  }
+  if(_sp === '/stores/tasks' && method === 'GET'){
+    const q = new URLSearchParams(path.split('?')[1] || '');
+    const r = await P().tasksList({ show_completed: q.get('show_completed') === 'true' });
+    return (r && r.tasks) || [];
+  }
+  if(_sp === '/stores/tasks' && method === 'POST'){
+    return await P().taskCreate({ data: body || {} });
+  }
+  if(_sp.startsWith('/stores/tasks/') && (method === 'PATCH' || method === 'DELETE')){
+    const id = decodeURIComponent(_sp.slice('/stores/tasks/'.length));
+    if(method === 'PATCH') return await P().taskUpdate({ data: Object.assign({}, body || {}, { uid: id }) });
+    await P().taskDelete({ uid: id });
+    return { deleted: true, uid: id };
+  }
+  if(_sp === '/stores/events' && method === 'GET'){
+    const q = new URLSearchParams(path.split('?')[1] || '');
+    const r = await P().eventsList({ start: q.get('start') || '', end: q.get('end') || '' });
+    return (r && r.events) || [];
+  }
+  if(_sp === '/stores/events' && method === 'POST'){
+    return await P().eventCreate({ data: body || {} });
+  }
+  if(_sp.startsWith('/stores/events/') && (method === 'PATCH' || method === 'DELETE')){
+    const id = decodeURIComponent(_sp.slice('/stores/events/'.length));
+    if(method === 'PATCH') return await P().eventUpdate({ data: Object.assign({}, body || {}, { uid: id }) });
+    await P().eventDelete({ uid: id });
+    return { deleted: true, uid: id };
+  }
+  if(_sp === '/stores/status' && method === 'GET'){
+    try{ return await P().storesStatus(); }catch(e){ return {}; }
+  }
+  if(_sp === '/stores/sync' && method === 'POST'){
+    const r = await P().syncNow();
+    if(r && r.ok === false) throw new Error(r.error || 'sync-failed');
+    return { ok: true, results: [] };
   }
   return undefined;
 }
@@ -2086,8 +2143,9 @@ function _nativeSystem(){
   return 'LANGUAGE RULE (highest priority): Reply in the same language the user\'s message is written in. Detect it from their words alone and mirror it exactly — never answer in any other language.\n\n'+
     'Sen PiSynapse asistanısın; kısa ve doğrudan konuş, markdown kullanabilirsin. '+
     'Bu telefon uygulaması tamamen yerel çalışır. Araçlar: get_datetime (saat/tarih), get_weather (Ayarlardaki şehir), '+
-    'list_notes/read_note/create_note/update_note/delete_note (Nextcloud), save_memory, create_task/list_tasks/complete_task, '+
-    'send_email (e-posta uygulamasını açar), create_calendar_event (takvim uygulamasını açar). '+
+    'list_notes/read_note/create_note/update_note/delete_note/search_notes (telefondaki yerel notlar), save_memory, '+
+    'list_tasks/create_task/complete_task/delete_task/search_tasks (telefondaki yerel görevler), '+
+    'list_events/create_calendar_event (telefondaki yerel takvim), send_email (e-posta uygulamasını açar). '+
     'Bu uygulama yerel çalışır: internete veya sunucuya erişimin yok, ancak elindeki bağlama güvenebilirsin. '+
     'Sana sunulan sohbet geçmişi, özetler ve hafıza notları gerçektir; kullanıcı bunlarda yazan bilgileri sorduğunda hatırla ve dürüstçe aktar. '+
     'Erişiminin sınırlı olması, elindeki bilgileri kullanmana engel değildir.';
@@ -2187,6 +2245,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   if(window._beacon) window._beacon({t:'init', step:'start'});
   applyTheme(theme); applyMode(); applyGlass(glass); applyMinimal(minimal); applyFont(fontMode); applyLang(lang); enhanceAllSelects(); setupInput(); setupMobileKeyboard(); setupHoldToRecord();
   _initStoreStream();
+  _initNativeStoresListener();
   if(window._beacon) window._beacon({t:'init', step:'prep-done'});
   // Check if API key is needed
   try {
@@ -4524,15 +4583,26 @@ async function obNextAction(){
       const url = document.getElementById('ob-surl')?.value.trim();
       const key = document.getElementById('ob-skey')?.value.trim() || '';
       if(_NATIVE){
+        if((url && !key) || (!url && key)){
+          _obErr(t('connErr'));
+          return;
+        }
         const values = {};
         if(url) values.SERVER_URL = url;
         const user = document.getElementById('ob-suser')?.value.trim();
         if(user) values.SERVER_USER = user;
         if(key) values.SERVER_API_KEY = key;
+        if(url && key) values.SYNC_ALWAYS = 'on';
         try{ await api('PATCH','/config/settings',{values}); }catch(e){}
+        if(url && key){
+          let chk = null;
+          try{ chk = await _NATIVE.serverCheck(); }catch(e){}
+          if(!chk || !chk.ok){ _obErr((chk && chk.error) || t('connErr')); return; }
+        }
         if(key) setApiKey(key);
         // User just logged in to a server: pull its portable settings to the phone.
         if(url || key){ try{ await _serverSettingsPull(); }catch(e){} }
+        if(url && key){ try{ await _NATIVE.syncNow(); }catch(e){} }
       }
       // (Web no longer uses the s6 server step — gateway + key ceremony own it.)
     }
@@ -5416,6 +5486,21 @@ function railOpen(kind){
 // The backend pushes one event when this user's notes/tasks/events change
 // (phone CalDAV sync or another tab), so open views refresh themselves.
 let _storeES = null;
+function _initNativeStoresListener(){
+  if(!_NATIVE || !_NATIVE.addListener || window._nativeStoresHooked) return;
+  window._nativeStoresHooked = true;
+  try{
+    _NATIVE.addListener('storesChanged', () => {
+      try{
+        if(typeof storeView !== 'undefined' && storeView) loadStoreView();
+        if(typeof refreshTicker === 'function') refreshTicker();
+        const ss = document.getElementById('server-sync-status');
+        if(ss && typeof loadServerSyncBox === 'function') loadServerSyncBox();
+      }catch(e){}
+    }).catch(()=>{});
+  }catch(e){}
+}
+
 function _initStoreStream(){
   if(_storeES || _NATIVE || !window.EventSource) return;
   try{
