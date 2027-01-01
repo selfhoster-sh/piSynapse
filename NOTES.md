@@ -22,6 +22,12 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2027-01-01 — Groq rolling-summary endpoint fix (branch main)
+
+- **Found while comparing Gallery's compaction with piSynapse's**: `llm/chat.py:summarize_conversation` branched only on `litert` vs `else`; the `else` built an Ollama `/api/chat` request with `options.num_predict`. With `LLM_BACKEND=groq` the summary therefore went to the Ollama URL with an OpenAI-shaped payload (missing model/404 or connection error, caught and logged as "Summarization failed") and the rolling summary silently never advanced - compaction was effectively dead on Groq (latent: the 131k window meant the 75% pressure trigger had not fired in normal chats).
+- **Fix**: `litert` and `groq` share the OpenAI `/chat/completions` branch (auth via `llm_auth_headers(backend)`); Groq gets `max_tokens=900` because gpt-oss always reasons at low effort (`include_reasoning` stays off, so the summary cap needs headroom), while litert keeps 500/`max_completion_tokens`. Ollama keeps `options.num_predict`. The whole request stays inside the try/except that falls back to the previous summary.
+- **Tests**: `tests/test_groq_backend.py` - Groq summary URL + bearer header + payload shape (max_tokens 900, include_reasoning false, no `options`), and a failure keeps the previous summary. Full suite 1508 passed, ruff clean.
+
 ## 2027-01-01 — Remote MCP endpoint (Streamable HTTP) + own device keys (branch feat/mcp-http)
 
 - **Why**: phone-side MCP clients (e.g. AI Edge Gallery's Agent Chat) cannot spawn the stdio bridge. A remote endpoint lets an on-device model read the user's piSynapse notes/tasks/calendar with the same API key and per-user scoping - the data layer stays on the server while the model can live anywhere.

@@ -189,21 +189,30 @@ async def summarize_conversation(messages: list[dict], previous_summary: str = "
         think=False,
         backend=backend,
     )
-    if backend == "litert":
-        payload["max_tokens"] = 500
-        payload["max_completion_tokens"] = 500
-        url = f"{LITERT_BASE_URL}/v1/chat/completions"
-    else:
-        payload["options"] = {**payload.get("options", {}), "num_predict": 500}
-        url = f"{OLLAMA_BASE_URL}/api/chat"
     try:
-        resp = await client.post(url, json=payload)
-        resp.raise_for_status()
-        rj = resp.json()
-        raw = (
-            rj["choices"][0]["message"]["content"]
-            if backend == "litert" else rj["message"]["content"]
-        )
+        if backend in ("litert", "groq"):
+            if backend == "litert":
+                payload["max_tokens"] = 500
+                payload["max_completion_tokens"] = 500
+                url = f"{LITERT_BASE_URL}/v1/chat/completions"
+            else:
+                # Groq is OpenAI-compatible (bearer auth, OpenAI body). gpt-oss
+                # always reasons at "low" effort even with include_reasoning
+                # off, so leave headroom above the 500-token summary cap.
+                payload["max_tokens"] = 900
+                url = f"{GROQ_BASE_URL.rstrip('/')}/chat/completions"
+            from llm.utils import llm_auth_headers
+            resp = await client.post(url, json=payload, headers=llm_auth_headers(backend))
+            resp.raise_for_status()
+            rj = resp.json()
+            raw = rj["choices"][0]["message"]["content"]
+        else:
+            payload["options"] = {**payload.get("options", {}), "num_predict": 500}
+            url = f"{OLLAMA_BASE_URL}/api/chat"
+            resp = await client.post(url, json=payload)
+            resp.raise_for_status()
+            rj = resp.json()
+            raw = rj["message"]["content"]
         # Output guard: the summarizer may echo artifacts it was told to ignore.
         return strip_tool_leaks(raw.strip())
     except Exception as e:

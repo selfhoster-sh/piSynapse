@@ -13,6 +13,9 @@ uses [Semantic Versioning](https://semver.org/).
 - **Context budget per backend.** On Groq the trimmer, the summary trigger and the gauge use the model's real context window from `/models` (131k for gpt-oss) instead of the local `LLM_NUM_CTX` serving cap, which is hidden while Groq is selected; the Groq model list shows each model's capacity.
 - **Web search tool.** `web_search(query, max_results=5)` gives the assistant a real web lookup with no search account: a keyless provider chain (DuckDuckGo → Wikipedia, plus opt-in Bing) with automatic fallback and per-attempt logging, optional Brave / self-hosted SearXNG upgrades, a 5-minute in-memory cache, a per-user rate limit and a bounded token budget. Results are HTML-stripped, invisible characters removed, instruction-like patterns neutralized and framed as UNTRUSTED data (never executed); page enrichment only opens backend-produced URLs and every request/redirect hop is SSRF-checked (http/https, public addresses only). Queries that look like they carry a secret are refused, and audit/log rows scrub credential-shaped text.
 
+### Fixed
+- **Rolling summary on Groq.** `summarize_conversation` still sent the Groq/OpenAI-shaped payload to the Ollama `/api/chat` URL; it now calls Groq's OpenAI-compatible endpoint with bearer auth and a 900-token cap (hidden low-effort reasoning headroom). Summary failures keep the previous summary.
+
 ## [2.2.0] - 2026-12-19
 
 ### Added

@@ -534,3 +534,54 @@ def test_groq_tool_choice_error_nudges_without_hint(monkeypatch):
     assert calls["n"] == 2
     assert any((ev.get("gen_retry") or {}).get("reason") == "no_tools_nudge" for ev in events)
     assert not any(ev.get("error") for ev in events)
+
+
+def test_groq_summarize_uses_groq_endpoint(monkeypatch):
+    """The rolling-summary call must use Groq's OpenAI-compatible endpoint
+    (bearer auth), not the Ollama URL the pre-Groq else-branch pointed at.
+    """
+    import llm.chat as lchat
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_test")
+    monkeypatch.setattr(config, "GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    seen = {}
+
+    class _R:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Kısa özet."}}]}
+
+    class _C:
+        async def post(self, url, json=None, headers=None):
+            seen.update(url=url, json=json, headers=headers)
+            return _R()
+
+    monkeypatch.setattr(lchat, "_get_client", lambda: _C())
+    out = asyncio.run(lchat.summarize_conversation(
+        [{"role": "user", "content": "merhaba"}], previous_summary=""))
+    assert out == "Kısa özet."
+    assert seen["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert seen["headers"] == {"Authorization": "Bearer gsk_test"}
+    body = seen["json"]
+    assert body["max_tokens"] == 900
+    assert body["include_reasoning"] is False
+    assert "options" not in body
+
+
+def test_groq_summarize_failure_keeps_previous_summary(monkeypatch):
+    import llm.chat as lchat
+
+    monkeypatch.setattr(config, "LLM_BACKEND", "groq")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_test")
+
+    class _C:
+        async def post(self, url, json=None, headers=None):
+            raise RuntimeError("network down")
+
+    monkeypatch.setattr(lchat, "_get_client", lambda: _C())
+    out = asyncio.run(lchat.summarize_conversation(
+        [{"role": "user", "content": "merhaba"}], previous_summary="eski özet"))
+    assert out == "eski özet"
