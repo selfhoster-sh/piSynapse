@@ -54,6 +54,12 @@ P1 - writes (target: one day): `create_note`, `create_task`, `complete_task`,
 `create_event`. Each returns the created object with its id; destructive tools
 (`delete_*`, `update_*`) stay out until P0 survives a week.
 
+> 2027-01-01: P1 landed on both transports (read + write: 5 read tools +
+> `create_note`, `create_task`, `complete_task`, `create_event`); `list_tasks`
+> now prints each task's uid so `complete_task` can target it. Delete/update
+> tools remain out. Settings -> Connection -> Connected apps (MCP) manages
+> device keys from the web UI.
+
 P2 - remote (only if P0/P1 are used): streamable HTTP MCP mount under the
 existing FastAPI app, bearer auth, per-user scoping, rate limit, audit - the
 same hardening the app already has.

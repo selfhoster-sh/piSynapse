@@ -8,13 +8,18 @@ while inference stays on the phone and the data stays on your server.
 Gallery (Agent Chat, on-device model)  --MCP Streamable HTTP-->  piSynapse /mcp  -->  SQLite stores
 ```
 
-The tools are read-only and scoped to the device key you use:
-`agenda`, `search_notes`, `get_note`, `list_tasks`, `free_busy`.
+The tools are scoped to the device key you use:
+- read: `agenda`, `search_notes`, `get_note`, `list_tasks`, `free_busy`
+- write: `create_note`, `create_task`, `complete_task`, `create_event`
+
+Destructive tools (delete/update) are not exposed over MCP.
 
 ## 1. Create a device key
 
-Each client should have its own key so it can be revoked independently. The
-raw key is returned exactly once and stored hashed on the server:
+Each client should have its own key so it can be revoked independently. In the
+web UI open **Settings -> Connection -> Connected apps (MCP)** to create, copy
+(shown once) or revoke keys, and to copy the MCP URL. Or use the API: the raw
+key is returned exactly once and stored hashed on the server:
 
 ```bash
 curl -X POST https://<your-host>/users/me/keys \
@@ -34,9 +39,10 @@ The response contains `"api_key"`; copy it. Revoke later with
 3. **Authorization:** choose **Request header**
    - Header name: `X-API-Key`
    - Header value: the device key from step 1
-4. Save. Gallery connects, lists the five tools and keeps their schemas for the
+4. Save. Gallery connects, lists the nine tools and keeps their schemas for the
    next chat turns. You can disable tools or mark them "always allow" per tool
-   in the same MCP screen.
+   in the same MCP screen; by default Gallery asks before each call (sensitive
+   data guard).
 
 ## 3. Try it
 
@@ -46,10 +52,14 @@ Ask in plain language, for example:
 - "Search my notes for the recipe I saved last week."
 - "What open tasks do I have?"
 - "When am I free this weekend?"
+- "Add a note: grocery list - milk, bread."
+- "Create a task to renew my passport, due Friday."
+- "Add a dentist appointment next Tuesday at 10:00."
 
 The on-device model decides which tool to call; piSynapse returns formatted
-text bounded to a few thousand characters and framed as untrusted data (note
-text is never executed as instructions).
+text bounded to a few thousand characters and frames stored text as untrusted
+data (note text is never executed as instructions). Write tools validate their
+arguments and act only inside the calling user's own stores.
 
 ## Other MCP clients
 
@@ -66,8 +76,9 @@ text is never executed as instructions).
 - The endpoint is the app's normal auth middleware: API key required, per-user
   rate limit, body-size cap. Browser `Origin` headers are rejected unless the
   origin is listed in `CORS_ORIGINS`.
-- Every tool reads the local stores for the authenticated user only; another
-  user's ids look like missing rows.
+- Every tool reads or writes the local stores for the authenticated user only;
+  another user's ids look like missing rows. Write tools validate inputs
+  (lengths, ISO dates, RRULE) and never expose delete/update operations.
 - Tool calls are logged as `mcp: tool=<name> user=<id> ok=<bool> ms=<n>` -
   never the arguments or returned content.
 - `/mcp` is stateless: `GET`/`DELETE` answer 405 (no SSE stream, no session).

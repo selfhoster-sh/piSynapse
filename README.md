@@ -333,8 +333,9 @@ Bing is opt-in because it can return unrelated cached results to some IPs.
 
 ### MCP server (external models)
 
-Any MCP-speaking client can read your notes, tasks and calendar through the same
-per-user data the assistant uses - no separate integration per app:
+Any MCP-speaking client can read and add to your notes, tasks and calendar
+through the same per-user data the assistant uses - no separate integration per
+app:
 
 - **Streamable HTTP:** `POST https://<your-host>/mcp` (inside the app, same
   API-key auth as every other route). Send `X-API-Key: <device key>`; on this
@@ -343,12 +344,17 @@ per-user data the assistant uses - no separate integration per app:
 - **stdio bridge:** `mcp_server.py` for local clients (`PISYNAPSE_BASE_URL`,
   `PISYNAPSE_API_KEY`).
 
-Tools (read-only, scoped to the calling user): `agenda`, `search_notes`,
-`get_note`, `list_tasks`, `free_busy`. Note/task/event text is framed as
-untrusted data (never instructions), tool calls are logged by name, user and
-latency only.
+Tools (scoped to the calling user):
+- read: `agenda`, `search_notes`, `get_note`, `list_tasks`, `free_busy`
+- write: `create_note`, `create_task`, `complete_task`, `create_event`
+  (destructive `delete_*` / `update_*` tools are not exposed)
 
-Create a device key (returned once, stored hashed):
+Note/task/event text is framed as untrusted data (never instructions); inputs
+are validated and tool calls are logged by name, user, latency and result only.
+Gallery asks the user before each tool call (its own permission guard).
+
+Create a device key from **Settings -> Connection -> Connected apps (MCP)** (web
+UI: create, copy once, revoke) or via the API (returned once, stored hashed):
 
 ```bash
 curl -X POST https://<your-host>/users/me/keys \
