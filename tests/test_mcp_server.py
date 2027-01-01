@@ -37,7 +37,8 @@ def test_ping():
 def test_tools_list_shape():
     tools = mcp_server._handle(_rpc("tools/list"))["result"]["tools"]
     names = {t["name"] for t in tools}
-    assert names == {"agenda", "search_notes", "get_note", "list_tasks", "free_busy"}
+    assert names == {"agenda", "search_notes", "get_note", "list_tasks", "free_busy",
+                     "create_note", "create_task", "complete_task", "create_event"}
     for tool in tools:
         assert tool["description"]
         assert tool["inputSchema"]["type"] == "object"
@@ -150,3 +151,49 @@ def test_main_loop_answers_jsonrpc_lines(monkeypatch, capsys):
     assert mcp_server.main() == 0
     out = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert [m["id"] for m in out] == [1, 2]
+
+
+def test_stdio_write_tools_call_rest(monkeypatch):
+    calls = []
+
+    def fake_send(method, path, body):
+        calls.append((method, path, body))
+        if path == "/stores/notes":
+            return {"id": 12, "title": body["title"]}
+        if path == "/stores/tasks":
+            return {"uid": "abc123", "summary": body["summary"], "due": body.get("due", "")}
+        if path.startswith("/stores/tasks/"):
+            return {"uid": "abc123", "summary": "Süt al", "completed": True}
+        if path == "/stores/events":
+            return {"uid": "evt1", **body}
+        raise AssertionError((method, path))
+
+    monkeypatch.setattr(mcp_server, "_api_send", fake_send)
+    text = mcp_server._call_tool("create_note", {"title": "Not", "content": "içerik"})["content"][0]["text"]
+    assert "Created note id=12" in text
+    text = mcp_server._call_tool("create_task", {"summary": "Süt al", "due": "2027-01-05"})["content"][0]["text"]
+    assert "Created task uid=abc123" in text and "2027-01-05" in text
+    text = mcp_server._call_tool("complete_task", {"uid": "abc123"})["content"][0]["text"]
+    assert "Task completed" in text and "Süt al" in text
+    text = mcp_server._call_tool("create_event", {"summary": "Dişçi", "start_time": "2027-01-06 10:00"})["content"][0]["text"]
+    assert "Created event uid=evt1" in text
+    assert calls[0] == ("POST", "/stores/notes", {"title": "Not", "content": "içerik", "category": ""})
+    assert calls[2] == ("PATCH", "/stores/tasks/abc123", {"completed": True})
+    # Event payload is normalised: default end is +1h, times use the stores format.
+    ev = calls[3][2]
+    assert ev["start_time"] == "2027-01-06T10:00" and ev["end_time"] == "2027-01-06T11:00"
+
+
+def test_event_payload_validation_and_all_day():
+    ev = mcp_server.event_payload({"summary": "Tatil", "start_time": "2027-01-10", "all_day": True})
+    assert ev["all_day"] is True and ev["start_time"] == "2027-01-10" and ev["end_time"] == "2027-01-11"
+    import pytest
+
+    with pytest.raises(ValueError):
+        mcp_server.event_payload({"summary": "x", "start_time": "2027-01-10",
+                                  "end_time": "2027-01-09"})
+    with pytest.raises(ValueError):
+        mcp_server.event_payload({"summary": "x", "start_time": "2027-01-10",
+                                  "rrule": "FREQ=DAILY;\\nEVIL"})
+    with pytest.raises(ValueError):
+        mcp_server.event_payload({"summary": "x"})

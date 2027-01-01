@@ -146,6 +146,94 @@ def free_busy_window(args: dict) -> tuple[datetime, datetime]:
     return start, end
 
 
+_RRULE_RE = re.compile(
+    r"^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)"
+    r"(;(COUNT|UNTIL|INTERVAL|BYDAY|BYMONTH|BYMONTHDAY|BYSETPOS)=\w[\w,+-]*)*$"
+)
+
+
+def _text_arg(args: dict, name: str, *, required: bool = False, max_len: int = 200) -> str:
+    """Read a string tool argument with trimming, type and length checks."""
+    value = args.get(name)
+    if value is None:
+        if required:
+            raise ValueError(f"{name} is required")
+        return ""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError(f"{name} must be a string")
+    text = str(value).strip()
+    if not text:
+        if required:
+            raise ValueError(f"{name} is required")
+        return ""
+    if len(text) > max_len:
+        raise ValueError(f"{name} too long (max {max_len} characters)")
+    return text
+
+
+def _int_arg(args: dict, name: str, default: int, lo: int, hi: int) -> int:
+    value = args.get(name)
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be an integer")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be an integer")
+    return max(lo, min(hi, number))
+
+
+def note_payload(args: dict) -> dict:
+    """Validated create_note fields."""
+    title = _text_arg(args, "title", required=True, max_len=200)
+    content = str(args.get("content") or "")
+    if len(content) > 20000:
+        raise ValueError("content too long (max 20000 characters)")
+    category = _text_arg(args, "category", max_len=100)
+    return {"title": title, "content": content, "category": category}
+
+
+def task_payload(args: dict) -> dict:
+    """Validated create_task fields."""
+    return {
+        "summary": _text_arg(args, "summary", required=True, max_len=200),
+        "due": _text_arg(args, "due", max_len=100),
+        "priority": _int_arg(args, "priority", 0, 0, 9),
+        "notes": _text_arg(args, "notes", max_len=5000),
+    }
+
+
+def uid_arg(args: dict) -> str:
+    return _text_arg(args, "uid", required=True, max_len=64)
+
+
+def event_payload(args: dict) -> dict:
+    """Validated create_event fields, normalised like the stores REST API."""
+    summary = _text_arg(args, "summary", required=True, max_len=200)
+    start = parse_iso(_text_arg(args, "start_time", required=True, max_len=40))
+    raw_end = _text_arg(args, "end_time", max_len=40)
+    all_day = parse_bool(args.get("all_day"), False)
+    end = parse_iso(raw_end) if raw_end else (
+        start + (timedelta(days=1) if all_day else timedelta(hours=1))
+    )
+    if end <= start:
+        raise ValueError("end_time must be after start_time")
+    location = _text_arg(args, "location", max_len=300)
+    description = _text_arg(args, "description", max_len=5000)
+    rrule = _text_arg(args, "rrule", max_len=300)
+    if rrule:
+        if "\n" in rrule or "\r" in rrule or not _RRULE_RE.match(rrule):
+            raise ValueError("invalid rrule (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional fields)")
+    if all_day:
+        start_store, end_store = start.date().isoformat(), end.date().isoformat()
+    else:
+        start_store = start.isoformat(sep="T", timespec="minutes")
+        end_store = end.isoformat(sep="T", timespec="minutes")
+    return {"summary": summary, "start_time": start_store, "end_time": end_store,
+            "all_day": all_day, "location": location, "description": description, "rrule": rrule}
+
+
 # ── Pure formatters (shared by the stdio and HTTP transports) ───────────────
 
 def format_agenda(events: list[dict], tasks: list[dict], days: int = 1) -> str:
@@ -208,7 +296,8 @@ def format_tasks(tasks: list[dict]) -> str:
         mark = "x" if t.get("completed") else " "
         due = f" (due {t['due']})" if t.get("due") else ""
         prio = f" p{t['priority']}" if t.get("priority") else ""
-        lines.append(f"- [{mark}] {t.get('summary')}{due}{prio}")
+        uid = t.get("uid") or ""
+        lines.append(f"- [{mark}] uid={uid}  {t.get('summary')}{due}{prio}")
     return _untrusted(_clip("\n".join(lines), MAX_CHARS))
 
 
@@ -221,6 +310,25 @@ def format_free_busy(events: list[dict], start: datetime, end: datetime) -> str:
         lines.append(f"- {ev.get('start_time')} → {ev.get('end_time') or '?'}  "
                      f"{ev.get('summary') or '(untitled)'}")
     return _untrusted(_clip("\n".join(lines), MAX_CHARS))
+
+
+def format_created_note(note: dict) -> str:
+    return f"Created note id={note.get('id')}: {note.get('title') or '(untitled)'}"
+
+
+def format_created_task(task: dict) -> str:
+    due = f" (due {task['due']})" if task.get("due") else ""
+    return f"Created task uid={task.get('uid')}: {task.get('summary')}{due}"
+
+
+def format_completed_task(task: dict) -> str:
+    return f"Task completed: {task.get('summary') or '(untitled)'} (uid={task.get('uid')})"
+
+
+def format_created_event(ev: dict) -> str:
+    when = (f"{ev.get('start_time')} → {ev.get('end_time') or '?'}")
+    loc = f" @ {ev['location']}" if ev.get("location") else ""
+    return f"Created event uid={ev.get('uid')}: {ev.get('summary')}{loc} ({when})"
 
 
 # ── Tools (stdio: REST-backed) ──────────────────────────────────────────────
@@ -254,6 +362,34 @@ def _tool_free_busy(args: dict) -> str:
     start, end = free_busy_window(args)
     events = _api("/stores/events", {"start": start.isoformat(), "end": end.isoformat()})
     return format_free_busy(events, start, end)
+
+
+def _api_send(method: str, path: str, body: dict) -> dict:
+    """POST/PATCH a piSynapse REST endpoint with the device key."""
+    req = urllib.request.Request(
+        BASE_URL + path, data=json.dumps(body).encode("utf-8"), method=method,
+        headers={"X-API-Key": API_KEY, "Content-Type": "application/json",
+                 "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _tool_create_note(args: dict) -> str:
+    return format_created_note(_api_send("POST", "/stores/notes", note_payload(args)))
+
+
+def _tool_create_task(args: dict) -> str:
+    return format_created_task(_api_send("POST", "/stores/tasks", task_payload(args)))
+
+
+def _tool_complete_task(args: dict) -> str:
+    uid = uid_arg(args)
+    path = "/stores/tasks/" + urllib.parse.quote(uid, safe="")
+    return format_completed_task(_api_send("PATCH", path, {"completed": True}))
+
+
+def _tool_create_event(args: dict) -> str:
+    return format_created_event(_api_send("POST", "/stores/events", event_payload(args)))
 
 
 TOOLS = [
@@ -295,6 +431,46 @@ TOOLS = [
             "end": {"type": "string", "description": "ISO date or datetime."}},
             "required": ["start", "end"]},
     },
+    {
+        "name": "create_note",
+        "description": "Create a new note for the user.",
+        "inputSchema": {"type": "object", "properties": {
+            "title": {"type": "string", "maxLength": 200, "description": "Note title."},
+            "content": {"type": "string", "description": "Note body (markdown/plain text)."},
+            "category": {"type": "string", "maxLength": 100, "description": "Optional category."}},
+            "required": ["title"]},
+    },
+    {
+        "name": "create_task",
+        "description": "Create a new task for the user.",
+        "inputSchema": {"type": "object", "properties": {
+            "summary": {"type": "string", "maxLength": 200, "description": "Task text."},
+            "due": {"type": "string", "description": "Optional due date string (e.g. 2027-01-05)."},
+            "priority": {"type": "integer", "minimum": 0, "maximum": 9, "default": 0},
+            "notes": {"type": "string", "description": "Optional notes."}},
+            "required": ["summary"]},
+    },
+    {
+        "name": "complete_task",
+        "description": "Mark one of the user's tasks as completed (uid comes from list_tasks).",
+        "inputSchema": {"type": "object", "properties": {
+            "uid": {"type": "string", "description": "Task uid from list_tasks."}},
+            "required": ["uid"]},
+    },
+    {
+        "name": "create_event",
+        "description": "Create a calendar event. Times are local ISO dates/datetimes; the default end is +1 hour (+1 day for all-day).",
+        "inputSchema": {"type": "object", "properties": {
+            "summary": {"type": "string", "maxLength": 200, "description": "Event title."},
+            "start_time": {"type": "string", "description": "ISO date or datetime (local)."},
+            "end_time": {"type": "string", "description": "Optional ISO end date/datetime."},
+            "all_day": {"type": "boolean", "default": False},
+            "location": {"type": "string", "maxLength": 300},
+            "description": {"type": "string"},
+            "rrule": {"type": "string", "maxLength": 300,
+                      "description": "Optional RRULE, e.g. FREQ=WEEKLY;COUNT=5."}},
+            "required": ["summary", "start_time"]},
+    },
 ]
 
 _HANDLERS = {
@@ -303,6 +479,10 @@ _HANDLERS = {
     "get_note": _tool_get_note,
     "list_tasks": _tool_list_tasks,
     "free_busy": _tool_free_busy,
+    "create_note": _tool_create_note,
+    "create_task": _tool_create_task,
+    "complete_task": _tool_complete_task,
+    "create_event": _tool_create_event,
 }
 
 

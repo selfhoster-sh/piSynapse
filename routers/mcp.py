@@ -31,7 +31,17 @@ from fastapi.responses import JSONResponse, Response
 
 import mcp_server as core
 from auth import current_user
-from db import get_local_note, list_local_events, list_local_notes, list_local_tasks
+from db import (
+    complete_local_task,
+    create_local_event,
+    create_local_note,
+    create_local_task,
+    get_local_note,
+    get_local_task,
+    list_local_events,
+    list_local_notes,
+    list_local_tasks,
+)
 
 logger = logging.getLogger("piSynapse")
 router = APIRouter(tags=["mcp"])
@@ -87,12 +97,50 @@ async def _tool_free_busy(args: dict, user_id: str) -> str:
     return core.format_free_busy(events, start, end)
 
 
+async def _tool_create_note(args: dict, user_id: str) -> str:
+    payload = core.note_payload(args)
+    note_id = await create_local_note(user_id, payload["title"], payload["content"],
+                                      payload["category"])
+    return core.format_created_note({"id": note_id, "title": payload["title"]})
+
+
+async def _tool_create_task(args: dict, user_id: str) -> str:
+    payload = core.task_payload(args)
+    uid = await create_local_task(user_id, payload["summary"], payload["due"],
+                                  payload["priority"], payload["notes"])
+    return core.format_created_task({"uid": uid, "summary": payload["summary"],
+                                     "due": payload["due"]})
+
+
+async def _tool_complete_task(args: dict, user_id: str) -> str:
+    uid = core.uid_arg(args)
+    if not await complete_local_task(uid, user_id):
+        raise ValueError(f"task {uid} not found")
+    task = await get_local_task(uid, user_id)
+    if task is None:
+        task = {"uid": uid, "summary": ""}
+    return core.format_completed_task(task)
+
+
+async def _tool_create_event(args: dict, user_id: str) -> str:
+    payload = core.event_payload(args)
+    uid = await create_local_event(
+        user_id, payload["summary"], payload["start_time"], payload["end_time"],
+        all_day=payload["all_day"], location=payload["location"],
+        description=payload["description"], rrule=payload["rrule"])
+    return core.format_created_event({**payload, "uid": uid})
+
+
 _ASYNC_HANDLERS = {
     "agenda": _tool_agenda,
     "search_notes": _tool_search_notes,
     "get_note": _tool_get_note,
     "list_tasks": _tool_list_tasks,
     "free_busy": _tool_free_busy,
+    "create_note": _tool_create_note,
+    "create_task": _tool_create_task,
+    "complete_task": _tool_complete_task,
+    "create_event": _tool_create_event,
 }
 
 

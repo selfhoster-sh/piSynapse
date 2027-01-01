@@ -114,7 +114,9 @@ def test_tools_list(api):
     client, ctx = api
     out = _post(client, _h(ctx, "alice"), _rpc("tools/list")).json()
     tools = out["result"]["tools"]
-    assert {t["name"] for t in tools} == {"agenda", "search_notes", "get_note", "list_tasks", "free_busy"}
+    assert {t["name"] for t in tools} == {
+        "agenda", "search_notes", "get_note", "list_tasks", "free_busy",
+        "create_note", "create_task", "complete_task", "create_event"}
     for tool in tools:
         assert tool["description"]
         assert tool["inputSchema"]["type"] == "object"
@@ -409,3 +411,72 @@ def test_mcp_route_is_mounted_on_the_real_app():
     # way to assert the route really reaches the app.
     paths = mainmod.app.openapi()["paths"]
     assert "/mcp" in paths and "post" in paths["/mcp"]
+
+
+# ── Write tools ─────────────────────────────────────────────────────────────
+
+def test_write_tools_flow_scoped_per_user(api):
+    import re
+    client, ctx = api
+    h = _h(ctx, "alice")
+    hb = _h(ctx, "bob")
+
+    text, err = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "create_note", "arguments": {"title": "Yeni not", "content": "içerik", "category": "iş"}})))
+    assert err is False and "Created note id=" in text and "Yeni not" in text
+    found, _ = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "search_notes", "arguments": {"query": "Yeni not"}})))
+    assert "Yeni not" in found
+    bob_found, _ = _tool_text(_post(client, hb, _rpc("tools/call", {
+        "name": "search_notes", "arguments": {"query": "Yeni not"}})))
+    assert "No notes matched" in bob_found
+
+    text, err = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "create_task", "arguments": {"summary": "Süt al", "due": "2027-01-05", "priority": 2}})))
+    assert err is False and "Created task uid=" in text
+    listed, _ = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "list_tasks", "arguments": {}})))
+    match = re.search(r"uid=([0-9a-f]+)\s+Süt al", listed)
+    assert match, listed
+    uid = match.group(1)
+
+    # Bob cannot complete alice's task (missing row, not a permission leak).
+    text, err = _tool_text(_post(client, hb, _rpc("tools/call", {
+        "name": "complete_task", "arguments": {"uid": uid}})))
+    assert err is True and "not found" in text
+
+    text, err = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "complete_task", "arguments": {"uid": uid}})))
+    assert err is False and "Task completed" in text and "Süt al" in text
+    open_now, _ = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "list_tasks", "arguments": {}})))
+    assert "Süt al" not in open_now
+    with_done, _ = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "list_tasks", "arguments": {"show_completed": True}})))
+    assert "Süt al" in with_done
+
+    tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    text, err = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "create_event", "arguments": {"summary": "Dişçi", "start_time": f"{tomorrow} 10:00",
+                                              "location": "Klinik"}})))
+    assert err is False and "Created event uid=" in text and "Dişçi" in text
+    agenda, _ = _tool_text(_post(client, h, _rpc("tools/call", {
+        "name": "agenda", "arguments": {"days": 2}})))
+    assert "Dişçi" in agenda and "Klinik" in agenda
+
+
+def test_write_tools_validate_arguments(api):
+    client, ctx = api
+    h = _h(ctx, "alice")
+    cases = [
+        ("create_note", {}),
+        ("create_task", {"summary": "   "}),
+        ("complete_task", {"uid": "does-not-exist"}),
+        ("create_event", {"summary": "x", "start_time": "2027-01-10", "end_time": "2027-01-09"}),
+        ("create_event", {"summary": "x", "start_time": "2027-01-10", "rrule": "BAD"}),
+        ("create_event", {"summary": "x", "start_time": "nonsense"}),
+        ("create_event", {"summary": "x"}),
+    ]
+    for name, args in cases:
+        text, err = _tool_text(_post(client, h, _rpc("tools/call", {"name": name, "arguments": args})))
+        assert err is True and text.startswith("Tool error"), (name, args, text)
