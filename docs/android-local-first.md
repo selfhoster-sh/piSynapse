@@ -78,15 +78,55 @@ senkronlanır; yerel model Gallery seviyesine yakın ilk-tur gecikmesine indi.
   kez kaldırılıp verileri yedekten geri yüklendi; sonrası `adb install -r` ile
   güncellenebilir (v1.1.0, versionCode 2).
 
-## Açık noktalar / sonraki adımlar
+## Ek düzeltmeler (v1.1.1)
 
-- Eski oturumları yeniden açmak ilk seferde geçmiş prefill'i nedeniyle yavaş
-  olabilir (konuşma başına LRU önbellek eklenebilir).
-- Template prefill'i (~14 s) uygulama açılışında arka planda; kullanıcı çok
-  erken yazarsa ilk tur eski (yavaş) yola düşer.
-- Yerel takvimde RRULE alt kümesi desteklenir (DAILY/WEEKLY/MONTHLY/YEARLY +
-  COUNT/UNTIL/INTERVAL/BYDAY/BYMONTH/BYMONTHDAY); BYSETPOS sunucuda olduğu
-  gibi kabul edilir ama genişletmede uygulanmaz.
-- MCP yazma araçları + Ayarlar'daki Bağlı uygulamalar (MCP) web'de canlı;
-  telefonda MCP sunucu ayarları web arayüzünde yönetilir (native'de ilgili
-  paneller gizli).
+- **Çoklu oturum önbelleği**: `LlmEngine` artık son `LLM_CONV_CACHE` (varsayılan 2)
+  konuşmayı LRU ile bellekte tutar; sekmeler/sohbetler arasında geri dönmek
+  yeniden prefill yapmaz.
+- **RRULE BYSETPOS**: yerel takvim genişletmesi artık BYSETPOS'u da uygular
+  (örn. ayın son iş günü: `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1`);
+  JVM testi eklendi.
+- **Model seçimi + indirme yönetimi**:
+  - Onboarding model adımında model seçici (Gemma 4 E2B / 3 1B / 3 270M), HF
+    preset veya özel URL ile indirme, ilerleme çubuğu/iptal, ardından
+    "Model yükleniyor…" durumu ve otomatik `llmWarm` + yükleme poll'u.
+  - Ayarlar → Asistan → **Yerel model** kutusu: seçili model, dosya var/yok,
+    bellekte yüklü/hızlandırıcı, hata; "Modeli indir / güncelle" + ilerleme +
+    iptal. Model/backend/bağlam ayarı kaydedilince model otomatik bırakılıp
+    yeniden ısıtılır (`llmRelease` + `llmWarm`).
+  - `ModelDownloader` hedefleri artık kendi dosya adını taşır; HF preset
+    indirmek eski `MODEL_URL`'i temizler, özel URL dosyası doğru ada yazılır.
+  - `LlmEngine.findModel` seçili preset dosyası yoksa başka modeli yüklemez
+    (özel URL varsa en yeni dosyaya düşer); varsayılan `LLM_MODEL` artık
+    `gemma-4-E2B-it`.
+- **Sıfırdan kurulum / kurulum ekranları (v1.1.1, TECNO CM5)**: uygulama
+  kaldırılıp yeniden kuruldu (`pm clear` ile otomatik yedek geri yüklemesi de
+  temizlenerek) ve 6 adımlı sihirbaz ekran görüntüleriyle kontrol edildi:
+  karşılama, izinler, tanışma, sunucu bağlantısı (opsiyonel, doğrulamalı),
+  model seçimi/indirme/yükleme, kısa tanıtım ve ana ekran. Bulunan ve düzeltilen
+  görsel/UX sorunları:
+  - İzin adımındaki "İzin ver" butonu iki satıra kırılıyordu → `.ob-btn`
+    `white-space:nowrap`.
+  - Model seçici, `enhanceAllSelects` boş `<select>`'i sardıktan sonra
+    doldurulduğu için boş görünüyordu → seçenekler HTML'e statik kondu,
+    sonradan değer `_setValueSilent` ile senkronlanıyor.
+  - Alt buton her adımda "İptal"/"Başla" diyordu → ara adımlar "Geri"/"Devam",
+    indirme iptali "Durdur" (karışıklık yok); model metinleri kısaltıldı.
+  - Model yükleme durumu artık `llmWarm` + 1.5 sn poll ile "Model yükleniyor…"
+    → "Model yüklü ve hazır ✓"; hata olursa kısa sürede hata gösteriliyor.
+  - Ayarlar mobil tam ekran başlığı durum çubuğunun altına taşıyordu →
+    `env(safe-area-inset-top)` eklendi.
+  - Native ana ekran öneri çipleri (marquee) animasyonu kapatılınca sağdan
+    kesiliyordu → native'de statik sarılan (wrap) çip düzeni.
+  - Onboarding'de izin adımı atlandıysa uygulama bir sonraki açılışta yine
+    mikrofon izni soruyordu → otomatik izin isteme kaldırıldı (yalnızca
+    kullanıcı ilgili butona basınca istenir).
+  - Tur metnindeki "herkes için iyileştirir" yerel mod için yanıltıcıydı →
+    nötr ifade.
+  - İlk soğuk GPU yüklemesi ~86 s (GPU/XNNPACK/MLDrift cache üretimi; sonraki
+    açılış ~10 s), şablon prefill ~14-23 s; model indirme çok yavaş bağlantıda
+    iptal edilebilir ve geri dönüp yerel model dosyasıyla devam edilebilir.
+- **Açık kalanlar**: template prefill'i (~14 s) uygulama açılışında arka
+  planda; kullanıcı çok erken yazarsa ilk tur eski (yavaş) yola düşebilir.
+  MCP sunucu ayarları web arayüzünde yönetilir (native'de ilgili paneller
+  gizli).
