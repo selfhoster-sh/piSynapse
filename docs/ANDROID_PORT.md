@@ -1,5 +1,7 @@
 # piSynapse Android Port — Durum Dokümanı
 
+> **2027-01-01 güncellemesi:** Android yeniden aktif; yerel-öncelikli depolar, iki yönlü senkron ve LiteRT 0.21/GPU model optimizasyonları için bkz. `docs/android-local-first.md` (bu dosya arşivdir).
+>
 > **Taşınma notu (2026-09-09):** Android uygulama ağacı bu repodan çıkarıldı; artık kardeş klasörde ayrı duruyor: `../pisynapse-android` (kendi git repo'su, dondurulmuş haliyle). Aşağıdaki içerik taşınma anındaki durumu yansıtır, güncellenmeyecektir.
 >
 > *Relocation note (2026-09-09): the Android app tree moved out of this repo to the sibling folder `../pisynapse-android` (own git repo, frozen as-is). Content below is archival.*
