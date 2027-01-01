@@ -130,3 +130,23 @@ senkronlanır; yerel model Gallery seviyesine yakın ilk-tur gecikmesine indi.
   planda; kullanıcı çok erken yazarsa ilk tur eski (yavaş) yola düşebilir.
   MCP sunucu ayarları web arayüzünde yönetilir (native'de ilgili paneller
   gizli).
+
+
+## Canlı karşılaştırma — RAM temizliği sonrası TECNO CM5 (2027-01-01 21:32)
+
+RAM temizliği (`am kill-all`): MemAvailable 6,86 GB → 7,28 GB, SwapFree 8,13 GB → 8,85 GB.
+
+| | Google AI Edge Gallery (AI Chat, Gemma-4-E2B-it, GPU) | piSynapse Android v1.1.1 (Gemma 4 E2B, GPU+MTP, 7 araç) |
+|---|---|---|
+| Soğuk model açılışı | 14,6 sn ("Başlatma: 14,6 sn.") | GPU motor 10,6 sn + şablon preface 14,5 sn (arka planda; toplam ~25 sn) |
+| Yeni sohbet ilk yanıt | "Merhaba": ~6,6 sn içinde yanıt (uiautomator üst sınırı); özet 4,4 jeton/sn çözümleme, 9,6 jeton/sn ön-doldurma | "Merhaba": TTFT 3,3 sn, toplam 9,8 sn (şablon klonu 9 ms); ikinci tur TTFT 1,6 sn |
+| Uzun yanıt ("Kısa bir şiir yaz") | 5,9 jeton/sn çözümleme, 10,3 jeton/sn ön-doldurma | 2. tur: TTFT 1,6 sn, toplam 5,6 sn (~3,2 est. tok/s toplam; ~4,5 tok/s çözümleme) |
+| Bellek (model yüklü, iki uygulama birlikte) | ~2,80 GB PSS | ~3,70 GB PSS (WebView + ONNX embedding + şablon/konuşma + ek native kütüphaneler) |
+| Araçlar | AI Chat araçsız; MCP/Agent Chat ayrı | 7 kompakt yerel araç (not/görev/takvim/hafıza/hava/saat/e-posta), çevrimdışı, sunucu senkronlu |
+| İlk açılış hissi | Daha hızlı: 14,6 sn sonra doğrudan sohbet | 10,6 sn'de model hazır; şablon 14,5 sn arka planda sürerken gönderilen ilk mesaj şablonu bekler (~25 sn) |
+
+Sonuç: çözümleme hızı Gallery seviyesine yakın (4-6 tok/s); Gallery kısa sohbette soğuk açılışta
+~10 sn daha hızlı ve ~0,9 GB daha az RAM kullanıyor. Bizim farkımız yerel araçlar + çevrimdışı
+not/görev/takvim + sunucu senkronu. Sonraki iyileştirme adayları: embedding modelini ilk
+kullanımda tembel yükleme, şablon preface boyutunu küçültme / soğuk açılışta şablonu erteleme,
+soğuk açılış durumunu arayüzde gösterme.
