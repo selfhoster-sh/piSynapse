@@ -71,3 +71,24 @@ faz başına ayrı commit serisi + tam suite + canlı smoke.
 
 Durum: yön onaylandı (2026-12-15, revize hâliyle), uygulama yarınki
 oturumda Faz 1 ile başlayacak.
+
+
+## 2027-01-01 — Telefon için doğrudan senkron (`POST /stores/sync/device`)
+
+CalDAV'a bağımlı olmadan Android uygulaması kendi SQLite depolarında
+(notlar/görevler/takvim) çevrimdışı çalışır ve bağlı sunucuyla bu uç
+üzerinden iki yönlü senkronlanır:
+
+- İstek: `{"changes": {"notes": [...], "tasks": [...], "events": [...]}}`;
+  her kayıt `uid`, `updated_at` (ISO UTC), `deleted` ve canlı alanları taşır.
+- Sunucu LWW uygular (kesinlikle daha yeni `updated_at` kazanır), silmeleri
+  `store_tombstones` tablosunda saklar; yanıt tüm canlı kayıtları ve
+  tombstone'ları (`{"uid", "updated_at", "deleted": true}`) döner.
+- Silme uçları (`/stores/*` DELETE, araçlar, CalDAV motoru) tombstone yazar;
+  bir uid'e canlı yazma tombstone'u temizler. Böylece web/MCP'de silinen
+  kayıt telefonda da silinir, telefonda offline silinen kayıt sunucuda da
+  silinir.
+- `updated_at` yerel depolar için kanonik UTC (`...%fZ`) yazılır; cihaz
+  saat kayması yanıttaki `server_time` ile dengelenir.
+- `POST /stores/events` artık `duration_minutes` alanını da kabul eder
+  (ay takvimi formu 30/60/120 dk seçimini gönderiyordu).

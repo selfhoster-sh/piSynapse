@@ -22,6 +22,14 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2027-01-01 — Local stores device sync API + duration fix (branch main)
+
+- **`POST /stores/sync/device`**: phone/desktop clients push changed notes/tasks/events and receive the full snapshot (live rows + tombstones). Validation per item (uid charset/length, canonical ISO UTC timestamp, RRULE, event start/end normalisation, priority 0-9, title/summary required for live rows); invalid items come back in `rejected` without blocking valid ones. LWW is strictly-newer-wins and owner-scoped; equal/older pushes are dropped.
+- **Tombstones**: new `store_tombstones` table (user_id, kind, uid, deleted_at). `delete_local_note/task/event` and the CalDAV sync delete paths record a tombstone; live updates/upserts clear it; `snapshot_local_stores` returns tombstones as `{uid, updated_at, deleted:true}` and lets a newer live row beat an older tombstone. Core tables stay hard-deleted so existing list/search/UI queries are untouched.
+- **Canonical store timestamps**: local store create/update paths (notes/tasks/events + CalDAV upserts) now write `YYYY-MM-DDTHH:MM:SS.ffffffZ` so phone/server LWW comparisons are chronological string compares. `apply_store_sync` marks CalDAV dirty state for applied changes so a configured CalDAV account still gets pushed.
+- **`duration_minutes`**: `/stores/events` POST/PATCH now honour `duration_minutes` (the month calendar form always sent it but the model ignored the extra field, so the 30/120 min selector had no effect).
+- **Tests**: new `tests/test_store_device_sync.py` (roundtrip, LWW equal/older dropped, REST delete tombstone + no resurrection + newer live resurrect, device delete imagined per-user, validation rejections, all-day normalisation, auth); `test_local_stores_api.py` + duration test. Full suite: 1527 passed before the duration fix; targeted 15 passed after; ruff clean.
+
 ## 2027-01-01 — MCP write tools + Connected apps settings panel (branch main)
 
 - **Gallery E2E (phone, TECNO CM5, Android, Gallery 1.0.23)**: `adb` platform-tools installed on Windows; Gallery's Agent Chat got the MCP server through the real Add-MCP dialog (URL `https://piai.sudosalih.com/mcp`, Request header `X-API-Key`). Gallery listed `piSynapse-data v0.2.0` with Tools (5/5) and an on-device Gemma-4-E2B-it prompt ("What is on my agenda today") produced `mcp: tool=agenda ... ok=True` in the server log. Device key for the phone was created server-side as `ai-edge-gallery` (kept in `/root/.config/pisynapse-gallery-mcp.env`, mode 600, never written to the repo).
