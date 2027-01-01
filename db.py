@@ -370,6 +370,21 @@ async def init_db():
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id, start_time)")
 
+    # Device-sync tombstones for the local stores (notes/tasks/events). Delete
+    # paths keep the row gone (existing queries stay unchanged) and record a
+    # stable uid here so another device learns about the removal on next sync.
+    await db.execute("""
+        CREATE TABLE IF NOT EXISTS store_tombstones (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    TEXT NOT NULL DEFAULT 'default',
+            kind       TEXT NOT NULL,
+            uid        TEXT NOT NULL,
+            deleted_at TEXT NOT NULL,
+            UNIQUE(user_id, kind, uid)
+        )
+    """)
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_store_tombstones_user ON store_tombstones(user_id, kind)")
+
     # Two-way CalDAV sync (docs/calendar-sync-design.md): one row per remote
     # account the owner connected, one row per local item tracked against it,
     # and every conflict that was auto-resolved so no version is ever lost.
@@ -4122,6 +4137,42 @@ async def get_all_memories(user_id: str | None = None) -> list[dict]:
 # interface the Nextcloud client had. A later phase syncs them to an
 # optional remote CalDAV/WebDAV endpoint.
 
+def _sync_now() -> str:
+    """Canonical UTC timestamp for device sync (fixed-width, string-sortable)."""
+    import datetime as _dt
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
+
+
+def _norm_store_ts(raw) -> str:
+    """Normalize a stored/legacy timestamp; empty/None for unusable values."""
+    norm = _normalize_sync_ts(raw)
+    return norm or ""
+
+
+async def _record_store_tombstone(db, user_id: str, kind: str, uid: str,
+                                  deleted_at: str | None = None) -> None:
+    """Remember a deletion so other devices receive it on sync."""
+    if not uid:
+        return
+    ts = _normalize_sync_ts(deleted_at) or _sync_now()
+    await db.execute(
+        "INSERT INTO store_tombstones (user_id, kind, uid, deleted_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(user_id, kind, uid) DO UPDATE SET deleted_at = excluded.deleted_at "
+        "WHERE excluded.deleted_at > store_tombstones.deleted_at",
+        (user_id or "default", kind, str(uid), ts),
+    )
+
+
+async def _clear_store_tombstone(db, user_id: str, kind: str, uid: str) -> None:
+    """A live write to a uid cancels an older tombstone."""
+    if not uid:
+        return
+    await db.execute(
+        "DELETE FROM store_tombstones WHERE user_id = ? AND kind = ? AND uid = ?",
+        (user_id or "default", kind, str(uid)),
+    )
+
+
 _NOTE_COLS = "id, uid, user_id, title, content, category, created_at, updated_at"
 
 
@@ -4136,8 +4187,10 @@ async def create_local_note(user_id: str, title: str, content: str = "", categor
     import uuid
     async with _write_lock():
         cur = await db.execute(
-            "INSERT INTO notes (uid, user_id, title, content, category) VALUES (?, ?, ?, ?, ?)",
-            (uuid.uuid4().hex, user_id, (title or "")[:200], content or "", (category or "")[:100]),
+            "INSERT INTO notes (uid, user_id, title, content, category, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (uuid.uuid4().hex, user_id, (title or "")[:200], content or "",
+             (category or "")[:100], _sync_now()),
         )
         await _commit_with_retry(db)
         return int(cur.lastrowid)
@@ -4179,11 +4232,16 @@ async def update_local_note(note_id: int, user_id: str, title: str | None = None
         vals.append((category or "")[:100])
     if not sets:
         return await get_local_note(note_id, user_id) is not None
-    sets.append("updated_at = CURRENT_TIMESTAMP")
+    sets.append("updated_at = ?")
+    vals.append(_sync_now())
     vals += [int(note_id), user_id]
     db = await get_db()
     async with _write_lock():
+        cur = await db.execute("SELECT uid FROM notes WHERE id = ? AND user_id = ?", (int(note_id), user_id))
+        row = await cur.fetchone()
         cur = await db.execute(f"UPDATE notes SET {', '.join(sets)} WHERE id = ? AND user_id = ?", vals)
+        if cur.rowcount > 0 and row:
+            await _clear_store_tombstone(db, user_id, "note", row[0])
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4192,7 +4250,13 @@ async def delete_local_note(note_id: int, user_id: str) -> bool:
     user_id = user_id or "default"
     db = await get_db()
     async with _write_lock():
+        cur = await db.execute("SELECT uid FROM notes WHERE id = ? AND user_id = ?", (int(note_id), user_id))
+        row = await cur.fetchone()
+        if not row:
+            return False
         cur = await db.execute("DELETE FROM notes WHERE id = ? AND user_id = ?", (int(note_id), user_id))
+        if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "note", row[0])
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4233,8 +4297,10 @@ async def create_local_task(user_id: str, summary: str, due: str = "",
     db = await get_db()
     async with _write_lock():
         await db.execute(
-            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes) VALUES (?, ?, ?, ?, ?, ?)",
-            (uid, user_id, (summary or "")[:200], due or "", int(priority or 0), notes or ""),
+            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (uid, user_id, (summary or "")[:200], due or "", int(priority or 0),
+             notes or "", _sync_now()),
         )
         await _commit_with_retry(db)
     return uid
@@ -4298,13 +4364,19 @@ async def update_local_task(uid_prefix: str, user_id: str, summary: str | None =
         if completed is not None:
             sets.append("completed = ?")
             vals.append(1 if completed else 0)
-            sets.append("completed_at = CURRENT_TIMESTAMP" if completed else "completed_at = NULL")
+            if completed:
+                sets.append("completed_at = ?")
+                vals.append(_sync_now())
+            else:
+                sets.append("completed_at = NULL")
         if not sets:
             return True
-        sets.append("updated_at = CURRENT_TIMESTAMP")
+        sets.append("updated_at = ?")
+        vals.append(_sync_now())
         vals += [uid, user_id]
         cur = await db.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
         if cur.rowcount > 0:
+            await _clear_store_tombstone(db, user_id, "task", uid)
             await _mark_sync_dirty(db, user_id, "task", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
@@ -4317,12 +4389,14 @@ async def complete_local_task(uid_prefix: str, user_id: str) -> bool:
         row = await _find_local_task(db, uid_prefix, user_id)
         if not row:
             return False
+        now_ts = _sync_now()
         cur = await db.execute(
-            "UPDATE tasks SET completed = 1, completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
+            "UPDATE tasks SET completed = 1, completed_at = ?, updated_at = ? "
             "WHERE uid = ? AND user_id = ?",
-            (row[0], user_id),
+            (now_ts, now_ts, row[0], user_id),
         )
         if cur.rowcount > 0:
+            await _clear_store_tombstone(db, user_id, "task", row[0])
             await _mark_sync_dirty(db, user_id, "task", row[0])
         await _commit_with_retry(db)
         return cur.rowcount > 0
@@ -4337,6 +4411,7 @@ async def delete_local_task(uid_prefix: str, user_id: str) -> bool:
             return False
         cur = await db.execute("DELETE FROM tasks WHERE uid = ? AND user_id = ?", (row[0], user_id))
         if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "task", row[0])
             await _mark_sync_dirty(db, user_id, "task", row[0], deleted=True)
         await _commit_with_retry(db)
         return cur.rowcount > 0
@@ -4448,9 +4523,9 @@ async def create_local_event(user_id: str, summary: str, start_time: str, end_ti
     async with _write_lock():
         await db.execute(
             "INSERT INTO events (uid, user_id, summary, start_time, end_time, all_day, "
-            "location, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "location, description, rrule, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (uid, user_id, (summary or "")[:200], start_time or "", end_time or "",
-             1 if all_day else 0, location or "", description or "", rrule or ""),
+             1 if all_day else 0, location or "", description or "", rrule or "", _sync_now()),
         )
         await _commit_with_retry(db)
     return uid
@@ -4526,10 +4601,12 @@ async def update_local_event(uid_prefix: str, user_id: str, summary: str | None 
             vals.append(rrule or "")
         if not sets:
             return True
-        sets.append("updated_at = CURRENT_TIMESTAMP")
+        sets.append("updated_at = ?")
+        vals.append(_sync_now())
         vals += [uid, user_id]
         cur = await db.execute(f"UPDATE events SET {', '.join(sets)} WHERE uid = ? AND user_id = ?", vals)
         if cur.rowcount > 0:
+            await _clear_store_tombstone(db, user_id, "event", uid)
             await _mark_sync_dirty(db, user_id, "event", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
@@ -4544,6 +4621,7 @@ async def delete_local_event(uid_prefix: str, user_id: str) -> bool:
             return False
         cur = await db.execute("DELETE FROM events WHERE uid = ? AND user_id = ?", (row[0], user_id))
         if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "event", row[0])
             await _mark_sync_dirty(db, user_id, "event", row[0], deleted=True)
         await _commit_with_retry(db)
         return cur.rowcount > 0
@@ -4561,6 +4639,186 @@ async def search_local_events(user_id: str, query: str, limit: int = 10) -> list
         (user_id, f"%{q}%", f"%{q}%", int(limit)),
     ) as cur:
         return [_event_row(r) for r in await cur.fetchall()]
+
+
+# ── Device sync for local stores (phone <-> server) ────────────────────────
+
+def _strip_store_meta(kind: str, row: dict) -> dict:
+    """Normalize one store row into the device-sync wire shape."""
+    out = {}
+    if kind == "note":
+        out = {"uid": row.get("uid"), "title": row.get("title") or "",
+               "content": row.get("content") or "", "category": row.get("category") or "",
+               "created_at": row.get("created_at") or ""}
+    elif kind == "task":
+        out = {"uid": row.get("uid"), "summary": row.get("summary") or "",
+               "due": row.get("due") or "", "priority": int(row.get("priority") or 0),
+               "notes": row.get("notes") or "", "completed": bool(row.get("completed")),
+               "completed_at": row.get("completed_at"),
+               "created_at": row.get("created_at") or ""}
+    else:
+        out = {"uid": row.get("uid"), "summary": row.get("summary") or "",
+               "start_time": row.get("start_time") or "", "end_time": row.get("end_time") or "",
+               "all_day": bool(row.get("all_day")), "location": row.get("location") or "",
+               "description": row.get("description") or "", "rrule": row.get("rrule") or "",
+               "created_at": row.get("created_at") or ""}
+    out["updated_at"] = _norm_store_ts(row.get("updated_at"))
+    out["deleted"] = False
+    return out
+
+
+async def snapshot_local_stores(user_id: str) -> dict:
+    """Full phone-sync snapshot of notes/tasks/events + tombstones.
+
+    Every live row carries its canonical UTC updated_at; deletions appear as
+    minimal tombstones ({uid, updated_at, deleted: true}). A live row always
+    wins over an older tombstone for the same uid.
+    """
+    user_id = user_id or "default"
+    db = await get_db()
+    snap = {"notes": [], "tasks": [], "events": []}
+    live = {
+        "note": {r["uid"]: _strip_store_meta("note", r) for r in await list_sync_local_notes(user_id)},
+        "task": {r["uid"]: _strip_store_meta("task", r) for r in await list_sync_local_tasks(user_id)},
+        "event": {r["uid"]: _strip_store_meta("event", r) for r in await list_sync_local_events(user_id)},
+    }
+    tombstones = {}
+    async with db.execute(
+        "SELECT kind, uid, deleted_at FROM store_tombstones WHERE user_id = ? ORDER BY id", (user_id,)
+    ) as cur:
+        for kind, uid, deleted_at in await cur.fetchall():
+            tombstones[(kind, uid)] = _norm_store_ts(deleted_at)
+    key_map = {"note": "notes", "task": "tasks", "event": "events"}
+    for kind, rows in live.items():
+        bucket = snap[key_map[kind]]
+        for uid, row in rows.items():
+            tomb = tombstones.get((kind, uid))
+            if tomb and tomb > (row["updated_at"] or ""):
+                bucket.append({"uid": uid, "updated_at": tomb, "deleted": True})
+            else:
+                bucket.append(row)
+    for (kind, uid), tomb in tombstones.items():
+        if uid in live.get(kind, {}):
+            continue
+        snap[key_map[kind]].append({"uid": uid, "updated_at": tomb, "deleted": True})
+    for bucket in snap.values():
+        bucket.sort(key=lambda r: (r.get("updated_at") or "", r.get("uid") or ""))
+    return snap
+
+
+async def apply_store_sync(user_id: str, changes: dict) -> dict:
+    """Apply LWW device changes to the local stores under one write lock.
+
+    `changes` holds already-validated normalized items:
+      {"notes": [...], "tasks": [...], "events": [...]}
+    Each item has uid, updated_at (canonical UTC), deleted, plus live fields.
+    Strictly-newer timestamps win; tombstones prevent older live writes from
+    resurrecting a deleted row. Returns {"applied": n, "kinds": [...]} where
+    kinds are store bucket names ("notes", "tasks", "events").
+    """
+    user_id = user_id or "default"
+    db = await get_db()
+    applied = 0
+    touched = set()
+    spec = {
+        "notes": ("note", "notes", _NOTE_COLS),
+        "tasks": ("task", "tasks", _TASK_COLS),
+        "events": ("event", "events", _EVENT_COLS),
+    }
+    async with _write_lock():
+        for bucket, (kind, table, _cols) in spec.items():
+            for it in changes.get(bucket, []):
+                uid = str(it.get("uid") or "")
+                ts = _normalize_sync_ts(it.get("updated_at"))
+                if not uid or ts is None:
+                    continue
+                deleted = bool(it.get("deleted"))
+                if table == "notes":
+                    async with db.execute(
+                        "SELECT updated_at FROM notes WHERE user_id = ? AND uid = ? ORDER BY id LIMIT 1",
+                        (user_id, uid),
+                    ) as cur:
+                        row = await cur.fetchone()
+                else:
+                    async with db.execute(
+                        f"SELECT updated_at FROM {table} WHERE user_id = ? AND uid = ?",
+                        (user_id, uid),
+                    ) as cur:
+                        row = await cur.fetchone()
+                existing_ts = _norm_store_ts(row[0]) if row else ""
+                async with db.execute(
+                    "SELECT deleted_at FROM store_tombstones WHERE user_id = ? AND kind = ? AND uid = ?",
+                    (user_id, kind, uid),
+                ) as cur:
+                    trow = await cur.fetchone()
+                tomb_ts = _norm_store_ts(trow[0]) if trow else ""
+                if deleted:
+                    if ts <= existing_ts or ts <= tomb_ts:
+                        continue
+                    if table == "notes":
+                        await db.execute("DELETE FROM notes WHERE user_id = ? AND uid = ?", (user_id, uid))
+                    else:
+                        await db.execute(f"DELETE FROM {table} WHERE user_id = ? AND uid = ?", (user_id, uid))
+                    await _record_store_tombstone(db, user_id, kind, uid, ts)
+                    await _mark_sync_dirty(db, user_id, kind, uid, deleted=True)
+                    applied += 1
+                    touched.add(bucket)
+                    continue
+                if ts <= existing_ts or ts <= tomb_ts:
+                    continue
+                if kind == "note":
+                    vals = ((it.get("title") or "")[:200], it.get("content") or "",
+                            (it.get("category") or "")[:100], ts)
+                    if row:
+                        await db.execute(
+                            "UPDATE notes SET title = ?, content = ?, category = ?, updated_at = ? "
+                            "WHERE user_id = ? AND uid = ?",
+                            vals + (user_id, uid),
+                        )
+                    else:
+                        await db.execute(
+                            "INSERT INTO notes (uid, user_id, title, content, category, updated_at) "
+                            "VALUES (?, ?, ?, ?, ?, ?)",
+                            (uid, user_id) + vals,
+                        )
+                elif kind == "task":
+                    completed = bool(it.get("completed"))
+                    completed_at = it.get("completed_at") if completed else None
+                    if completed and not completed_at:
+                        completed_at = ts
+                    await db.execute(
+                        "INSERT INTO tasks (uid, user_id, summary, due, priority, notes, "
+                        "completed, completed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
+                        "due = excluded.due, priority = excluded.priority, notes = excluded.notes, "
+                        "completed = excluded.completed, completed_at = excluded.completed_at, "
+                        "updated_at = excluded.updated_at",
+                        (uid, user_id, (it.get("summary") or "")[:200], it.get("due") or "",
+                         int(it.get("priority") or 0), it.get("notes") or "",
+                         1 if completed else 0, completed_at, ts),
+                    )
+                else:
+                    await db.execute(
+                        "INSERT INTO events (uid, user_id, summary, start_time, end_time, "
+                        "all_day, location, description, rrule, updated_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
+                        "start_time = excluded.start_time, end_time = excluded.end_time, "
+                        "all_day = excluded.all_day, location = excluded.location, "
+                        "description = excluded.description, rrule = excluded.rrule, "
+                        "updated_at = excluded.updated_at",
+                        (uid, user_id, (it.get("summary") or "")[:200],
+                         it.get("start_time") or "", it.get("end_time") or "",
+                         1 if it.get("all_day") else 0, it.get("location") or "",
+                         it.get("description") or "", it.get("rrule") or "", ts),
+                    )
+                await _clear_store_tombstone(db, user_id, kind, uid)
+                await _mark_sync_dirty(db, user_id, kind, uid)
+                applied += 1
+                touched.add(bucket)
+        if applied:
+            await _commit_with_retry(db)
+    return {"applied": applied, "kinds": sorted(touched)}
 
 
 # ── CalDAV sync state ───────────────────────────────────────────────────────
@@ -4895,17 +5153,18 @@ async def sync_upsert_event(user_id: str, data: dict) -> str:
     async with _write_lock():
         await db.execute(
             "INSERT INTO events (uid, user_id, summary, start_time, end_time, all_day, "
-            "location, description, rrule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "location, description, rrule, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
             "start_time = excluded.start_time, end_time = excluded.end_time, "
             "all_day = excluded.all_day, location = excluded.location, "
             "description = excluded.description, rrule = excluded.rrule, "
-            "updated_at = CURRENT_TIMESTAMP",
+            "updated_at = excluded.updated_at",
             (uid, user_id, (data.get("summary") or "")[:200], data.get("start_time") or "",
              data.get("end_time") or "", 1 if data.get("all_day") else 0,
              data.get("location") or "", data.get("description") or "",
-             data.get("rrule") or ""),
+             data.get("rrule") or "", _sync_now()),
         )
+        await _clear_store_tombstone(db, user_id, "event", uid)
         await _commit_with_retry(db)
     return uid
 
@@ -4920,15 +5179,17 @@ async def sync_upsert_task(user_id: str, data: dict) -> str:
     db = await get_db()
     async with _write_lock():
         await db.execute(
-            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes, completed, completed_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END) "
+            "INSERT INTO tasks (uid, user_id, summary, due, priority, notes, completed, completed_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN ? ELSE NULL END, ?) "
             "ON CONFLICT(user_id, uid) DO UPDATE SET summary = excluded.summary, "
             "due = excluded.due, priority = excluded.priority, notes = excluded.notes, "
             "completed = excluded.completed, completed_at = excluded.completed_at, "
-            "updated_at = CURRENT_TIMESTAMP",
+            "updated_at = excluded.updated_at",
             (uid, user_id, (data.get("summary") or "")[:200], data.get("due") or "",
-             int(data.get("priority") or 0), data.get("notes") or "", completed, completed),
+             int(data.get("priority") or 0), data.get("notes") or "", completed, completed,
+             _sync_now(), _sync_now()),
         )
+        await _clear_store_tombstone(db, user_id, "task", uid)
         await _commit_with_retry(db)
     return uid
 
@@ -4938,6 +5199,8 @@ async def sync_delete_event(user_id: str, uid: str) -> bool:
     db = await get_db()
     async with _write_lock():
         cur = await db.execute("DELETE FROM events WHERE user_id = ? AND uid = ?", (user_id, uid or ""))
+        if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "event", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4947,6 +5210,8 @@ async def sync_delete_task(user_id: str, uid: str) -> bool:
     db = await get_db()
     async with _write_lock():
         cur = await db.execute("DELETE FROM tasks WHERE user_id = ? AND uid = ?", (user_id, uid or ""))
+        if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "task", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0
 
@@ -4983,17 +5248,19 @@ async def sync_upsert_note(user_id: str, parsed: dict) -> str:
         row = await cur.fetchone()
         if row:
             await db.execute(
-                "UPDATE notes SET title = ?, content = ?, category = ?, updated_at = CURRENT_TIMESTAMP "
+                "UPDATE notes SET title = ?, content = ?, category = ?, updated_at = ? "
                 "WHERE id = ? AND user_id = ?",
                 ((parsed.get("title") or "")[:200], parsed.get("content") or "",
-                 (parsed.get("category") or "")[:100], row[0], user_id),
+                 (parsed.get("category") or "")[:100], _sync_now(), row[0], user_id),
             )
         else:
             await db.execute(
-                "INSERT INTO notes (uid, user_id, title, content, category) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO notes (uid, user_id, title, content, category, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (uid, user_id, (parsed.get("title") or "")[:200], parsed.get("content") or "",
-                 (parsed.get("category") or "")[:100]),
+                 (parsed.get("category") or "")[:100], _sync_now()),
             )
+        await _clear_store_tombstone(db, user_id, "note", uid)
         await _commit_with_retry(db)
     return uid
 
@@ -5003,5 +5270,7 @@ async def sync_delete_note(user_id: str, uid: str) -> bool:
     db = await get_db()
     async with _write_lock():
         cur = await db.execute("DELETE FROM notes WHERE user_id = ? AND uid = ?", (user_id, str(uid or "")))
+        if cur.rowcount > 0:
+            await _record_store_tombstone(db, user_id, "note", uid)
         await _commit_with_retry(db)
         return cur.rowcount > 0

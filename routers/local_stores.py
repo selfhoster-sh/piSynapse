@@ -9,12 +9,14 @@ the caller from ``auth.current_user`` and delegates to the owner-guarded
 
 import asyncio
 import json
+import re as _re
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+import db as dbmod
 from auth import current_user
 from db import (
     create_local_event,
@@ -33,7 +35,7 @@ from db import (
     update_local_note,
     update_local_task,
 )
-from store_events import subscribe, unsubscribe
+from store_events import publish, subscribe, unsubscribe
 from sync_engine import sync_status, sync_user
 
 router = APIRouter(prefix="/stores", tags=["stores"])
@@ -199,12 +201,15 @@ class EventCreate(BaseModel):
     location: str = Field(default="", max_length=300)
     description: str = ""
     rrule: str = Field(default="", max_length=300)
+    # The month calendar sends a duration instead of an explicit end time.
+    duration_minutes: int | None = Field(default=None, ge=1, le=10080)
 
 
 class EventUpdate(BaseModel):
     summary: str | None = Field(default=None, min_length=1, max_length=200)
     start_time: str | None = Field(default=None, min_length=1, max_length=40)
     end_time: str | None = Field(default=None, max_length=40)
+    duration_minutes: int | None = Field(default=None, ge=1, le=10080)
     all_day: bool | None = None
     location: str | None = Field(default=None, max_length=300)
     description: str | None = None
@@ -245,6 +250,8 @@ async def create_event(body: EventCreate, request: Request) -> dict:
     start_dt = _parse_dt(body.start_time, "start_time")
     if body.end_time:
         end_dt = _parse_dt(body.end_time, "end_time")
+    elif body.duration_minutes:
+        end_dt = start_dt + timedelta(minutes=body.duration_minutes)
     else:
         end_dt = start_dt + (timedelta(days=1) if body.all_day else timedelta(hours=1))
     if body.all_day:
@@ -266,12 +273,27 @@ async def update_event(uid: str, body: EventUpdate, request: Request) -> dict:
     if await get_local_event(uid, owner) is None:
         raise HTTPException(status_code=404, detail="Event not found")
     _check_rrule(body.rrule)
+    start_dt = None
+    end_time = body.end_time
     if body.start_time is not None:
-        _parse_dt(body.start_time, "start_time")
+        start_dt = _parse_dt(body.start_time, "start_time")
     if body.end_time:
         _parse_dt(body.end_time, "end_time")
-    await update_local_event(uid, owner, summary=body.summary, start_time=body.start_time,
-                             end_time=body.end_time, all_day=body.all_day,
+    if body.duration_minutes is not None and not end_time:
+        if start_dt is not None:
+            base = start_dt
+        else:
+            existing = await get_local_event(uid, owner)
+            base = _parse_dt((existing or {}).get("start_time") or "", "start_time")
+        end_dt = base + timedelta(minutes=body.duration_minutes)
+        end_time = end_dt.date().isoformat() if body.all_day else end_dt.isoformat(
+            sep="T", timespec="minutes")
+    start_store = body.start_time
+    if start_dt is not None:
+        start_store = start_dt.date().isoformat() if body.all_day else start_dt.isoformat(
+            sep="T", timespec="minutes")
+    await update_local_event(uid, owner, summary=body.summary, start_time=start_store,
+                             end_time=end_time, all_day=body.all_day,
                              location=body.location, description=body.description,
                              rrule=body.rrule)
     return await get_local_event(uid, owner)
@@ -314,3 +336,161 @@ async def caldav_embedded(request: Request) -> dict:
     from caldav_embed import status
 
     return status(request.url.hostname)
+
+
+# ── Device (phone) sync ─────────────────────────────────────────────────────
+
+_SYNC_UID_RE = _re.compile(r"^[A-Za-z0-9_.:\-]{1,128}$")
+
+
+class DeviceChanges(BaseModel):
+    notes: list[dict] = Field(default_factory=list, max_length=2000)
+    tasks: list[dict] = Field(default_factory=list, max_length=2000)
+    events: list[dict] = Field(default_factory=list, max_length=2000)
+
+
+class StoreSyncRequest(BaseModel):
+    changes: DeviceChanges = Field(default_factory=DeviceChanges)
+
+
+def _bool_arg(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
+def _str_field(raw: dict, name: str, max_len: int | None = None) -> str:
+    value = raw.get(name)
+    if value is None:
+        text = ""
+    elif isinstance(value, str):
+        text = value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        text = str(value)
+    else:
+        raise ValueError(f"{name} must be a string")
+    return text[:max_len] if max_len is not None else text
+
+
+def _normalize_sync_item(kind: str, raw) -> dict:
+    """Validate/clean one device change. Raises ValueError on bad input."""
+    if not isinstance(raw, dict):
+        raise ValueError("change must be an object")
+    uid = str(raw.get("uid") or "").strip()
+    if not _SYNC_UID_RE.match(uid):
+        raise ValueError("invalid uid")
+    ts = dbmod._normalize_sync_ts(raw.get("updated_at"))
+    if ts is None:
+        raise ValueError("invalid updated_at")
+    deleted = _bool_arg(raw.get("deleted"))
+    if deleted:
+        return {"uid": uid, "updated_at": ts, "deleted": True}
+
+    if kind == "note":
+        title = _str_field(raw, "title")
+        if not title.strip():
+            raise ValueError("title required")
+        return {
+            "uid": uid, "updated_at": ts, "deleted": False,
+            "title": title[:200], "content": _str_field(raw, "content"),
+            "category": _str_field(raw, "category", 100),
+        }
+
+    if kind == "task":
+        summary = _str_field(raw, "summary")
+        if not summary.strip():
+            raise ValueError("summary required")
+        raw_priority = raw.get("priority", 0)
+        if isinstance(raw_priority, bool):
+            raise ValueError("priority must be an integer")
+        try:
+            priority = int(raw_priority if raw_priority not in (None, "") else 0)
+        except (TypeError, ValueError):
+            raise ValueError("priority must be an integer")
+        if priority < 0 or priority > 9:
+            raise ValueError("priority must be 0-9")
+        completed_at = raw.get("completed_at")
+        completed_at_norm = None
+        if completed_at:
+            completed_at_norm = dbmod._normalize_sync_ts(str(completed_at))
+            if completed_at_norm is None:
+                raise ValueError("invalid completed_at")
+        completed = _bool_arg(raw.get("completed"))
+        return {
+            "uid": uid, "updated_at": ts, "deleted": False,
+            "summary": summary[:200], "due": _str_field(raw, "due", 100),
+            "priority": priority, "notes": _str_field(raw, "notes"),
+            "completed": completed,
+            "completed_at": completed_at_norm if completed else None,
+        }
+
+    if kind == "event":
+        summary = _str_field(raw, "summary")
+        if not summary.strip():
+            raise ValueError("summary required")
+        try:
+            start_dt = _parse_dt(_str_field(raw, "start_time"), "start_time")
+            raw_end = _str_field(raw, "end_time")
+            all_day = _bool_arg(raw.get("all_day"))
+            end_dt = _parse_dt(raw_end, "end_time") if raw_end else (
+                start_dt + (timedelta(days=1) if all_day else timedelta(hours=1))
+            )
+        except HTTPException as exc:
+            raise ValueError(str(exc.detail))
+        if end_dt <= start_dt:
+            raise ValueError("end_time must be after start_time")
+        rrule = _str_field(raw, "rrule", 300)
+        if rrule:
+            try:
+                _check_rrule(rrule)
+            except HTTPException as exc:
+                raise ValueError(str(exc.detail))
+        if all_day:
+            start_store, end_store = start_dt.date().isoformat(), end_dt.date().isoformat()
+        else:
+            start_store = start_dt.isoformat(sep="T", timespec="minutes")
+            end_store = end_dt.isoformat(sep="T", timespec="minutes")
+        return {
+            "uid": uid, "updated_at": ts, "deleted": False,
+            "summary": summary[:200], "start_time": start_store, "end_time": end_store,
+            "all_day": all_day, "location": _str_field(raw, "location", 300),
+            "description": _str_field(raw, "description"), "rrule": rrule,
+        }
+
+    raise ValueError("unknown kind")
+
+
+@router.post("/sync/device")
+async def sync_device(body: StoreSyncRequest, request: Request) -> dict:
+    """Two-way sync for phone/desktop local stores (notes, tasks, events).
+
+    The client pushes locally changed records (last-write-wins on canonical
+    UTC updated_at, tombstones for deletions) and receives the full current
+    snapshot including tombstones. Nothing is lost on conflict: the winner is
+    whatever has the strictly newer timestamp; the snapshot returns it.
+    """
+    owner = current_user(request)
+    normalized = {"notes": [], "tasks": [], "events": []}
+    rejected = []
+    for bucket, kind in (("notes", "note"), ("tasks", "task"), ("events", "event")):
+        for raw in getattr(body.changes, bucket):
+            try:
+                normalized[bucket].append(_normalize_sync_item(kind, raw))
+            except ValueError as exc:
+                uid = raw.get("uid") if isinstance(raw, dict) else None
+                rejected.append({"kind": kind, "uid": uid, "error": str(exc)})
+    result = await dbmod.apply_store_sync(owner, normalized)
+    if result["applied"]:
+        publish(owner, tuple(result["kinds"]))
+    snapshot = await dbmod.snapshot_local_stores(owner)
+    return {
+        "ok": True,
+        "server_time": dbmod._sync_now(),
+        "applied": result["applied"],
+        "rejected": rejected,
+        **snapshot,
+    }
