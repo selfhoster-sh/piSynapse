@@ -135,6 +135,7 @@ piSynapse/
 ├── store_events.py      # Store change fan-out (SSE) + sync dirty flags
 ├── credstore.py         # Per-user encrypted credential store
 ├── auth.py              # API key + session-cookie authentication
+├── mcp_server.py        # MCP stdio bridge (notes/tasks/calendar tools, shared formatters)
 ├── calendar_ops.py      # Nextcloud CalDAV client (optional sync remote)
 ├── nextcloud_notes.py   # Nextcloud Notes REST client (optional sync remote)
 ├── nextcloud_tasks.py   # Nextcloud Tasks CalDAV client (optional sync remote)
@@ -173,6 +174,7 @@ piSynapse/
 └── routers/
     ├── chat.py          # Chat, session, memory, execute endpoints
     ├── local_stores.py  # /stores REST API, SSE stream, CalDAV sync endpoints
+    ├── mcp.py           # POST /mcp - remote MCP (Streamable HTTP) endpoint
     ├── users.py         # Registration, sessions, per-user credentials
     ├── media.py         # Transcription and TTS endpoints
     ├── config.py        # Settings API with file locking
@@ -358,6 +360,9 @@ Connect from Google AI Edge Gallery (Agent Chat -> MCP -> Add MCP Server):
 
 - URL: `https://<your-host>/mcp`
 - Auth: Request header, name `X-API-Key`, value = your device key.
+
+Step-by-step instructions, other clients and troubleshooting:
+[`docs/gallery-setup.md`](docs/gallery-setup.md).
 
 Quick check:
 
