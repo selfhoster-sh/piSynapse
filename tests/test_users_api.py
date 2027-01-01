@@ -137,6 +137,42 @@ def test_login_issues_device_key(users_api):
     assert all("hash" not in k and "api_key" not in k for k in keys)
 
 
+def test_create_device_key_endpoint(users_api):
+    client, _ = users_api
+    reg = client.post("/users/register", json={"name": "gina"})
+    assert reg.status_code == 201
+    h = {"x-api-key": reg.json()["api_key"]}
+
+    created = client.post("/users/me/keys", headers=h, json={"name": "gallery"})
+    assert created.status_code == 201
+    body = created.json()
+    assert body["name"] == "gallery" and body["id"] and body["api_key"]
+
+    # The new key authenticates as the same user and is listed (never its hash).
+    me = client.get("/users/me", headers={"x-api-key": body["api_key"]})
+    assert me.status_code == 200 and me.json()["user"]["id"] == reg.json()["user"]["id"]
+    listed = client.get("/users/me/keys", headers=h).json()["keys"]
+    assert [k["name"] for k in listed] == ["gallery"]
+    assert all("api_key" not in k and "hash" not in k for k in listed)
+
+    # A blank name falls back to the default label instead of an empty one.
+    blank = client.post("/users/me/keys", headers=h, json={"name": "   "})
+    assert blank.status_code == 201 and blank.json()["name"] == "device"
+
+    # Revoking the new key kills only that key; the primary key keeps working.
+    assert client.delete(f"/users/me/keys/{body['id']}", headers=h).status_code == 200
+    client.cookies.clear()
+    assert client.get("/users/me", headers={"x-api-key": body["api_key"]}).status_code == 401
+    assert client.get("/users/me", headers=h).status_code == 200
+
+    # Validation / auth (register left a session cookie behind: clear it).
+    client.cookies.clear()
+    assert client.post("/users/me/keys", json={"name": "x"}).status_code == 401
+    assert client.post("/users/me/keys", headers=h, json={"name": "x" * 101}).status_code == 422
+    # Bearer is an MCP-only credential; the user API keeps X-API-Key/session.
+    assert client.get("/users/me", headers={"authorization": f"Bearer {reg.json()['api_key']}"}).status_code == 401
+
+
 def test_password_set_change_and_revoke(users_api):
     client, _ = users_api
     key = client.post("/users/register", json={"name": "fred"}).json()["api_key"]
