@@ -232,6 +232,23 @@ async def set_own_password(body: PasswordRequest, request: Request):
     return {"ok": True}
 
 
+class DeviceKeyCreate(BaseModel):
+    name: str = Field(default="", max_length=100)
+
+
+@router.post("/me/keys", status_code=201)
+async def create_own_key(body: DeviceKeyCreate, request: Request):
+    """Create an additional device key (native apps, MCP clients).
+
+    The raw key is returned exactly once; only its hash is stored. It can be
+    revoked later with DELETE /users/me/keys/{id}.
+    """
+    from db import create_device_key
+
+    row, raw = await create_device_key(_authed_user_id(request), (body.name or "").strip() or "device")
+    return {"id": row["id"], "name": row["name"], "api_key": raw}
+
+
 @router.get("/me/keys")
 async def list_own_keys(request: Request):
     """List this account's device keys (no key material)."""
