@@ -220,3 +220,22 @@ def test_sync_status_is_owner_scoped(api):
     asyncio.run(seed())
     assert len(client.get("/stores/sync/status", headers=_h(ctx, "alice")).json()["accounts"]) == 1
     assert client.get("/stores/sync/status", headers=_h(ctx, "bob")).json()["accounts"] == []
+
+
+def test_event_duration_minutes_is_honoured(api):
+    client, ctx = api
+    h = _h(ctx, "alice")
+    day = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+    created = client.post("/stores/events", headers=h, json={
+        "summary": "Kısa toplantı", "start_time": f"{day}T10:00:00",
+        "duration_minutes": 30,
+    })
+    assert created.status_code == 201, created.text
+    ev = created.json()
+    assert ev["start_time"] == f"{day}T10:00" and ev["end_time"] == f"{day}T10:30"
+    uid = ev["uid"]
+    patched = client.patch(f"/stores/events/{uid}", headers=h,
+                           json={"duration_minutes": 120})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["start_time"] == f"{day}T10:00"
+    assert patched.json()["end_time"] == f"{day}T12:00"
