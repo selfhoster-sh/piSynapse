@@ -1846,3 +1846,18 @@ body.glass-mode .settings-appearance{
   /* Mobile density boost was removed 2026-12-18: it lifted the old dark ramp
      on small screens, but the single true-black scheme stays #000 on mobile
      too (OLED battery + parity with desktop). */
+
+/* Native app performance (2027-01-01): the WebView and the on-device LLM
+   share the phone's CPU/GPU. Keep idle/welcome screens static and drop the
+   expensive animated aurora + backdrop blurs while the local model generates
+   so inference gets the silicon (the same reason effects-lite exists). */
+html.native-app #aurora .ab{animation-play-state:paused!important}
+html.native-app .w-marquee .chip-track{animation:none!important;transform:none!important}
+html.native-app body.generating #aurora{display:none!important}
+html.native-app body.generating.glass-mode::after{animation:none!important}
+html.native-app body.generating #send-btn:not(:disabled),
+html.native-app body.generating #send-btn:not(:disabled)::after{animation:none!important}
+html.native-app body.generating #topbar::before,
+html.native-app body.generating #input-container,
+html.native-app body.generating .msg-group.assistant .bubble,
+html.native-app body.generating #sidebar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

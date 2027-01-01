@@ -269,7 +269,7 @@ function psDescriptors(){
     if (d.nativeOnly && !_NATIVE) return false;
     // Server-side credential / MCP-key panels talk to the server REST API;
     // the native app has its own local stores + direct sync instead.
-    if (_NATIVE && (d.id === 'creds' || d.id === 'apps')) return false;
+    if (_NATIVE && (d.id === 'creds' || d.id === 'apps' || d.id === 'server_origin')) return false;
     return true;
   });
   return local.concat(psServerDescriptors());
@@ -442,9 +442,11 @@ function psLocalRowHtml(d){
 function psServerRowHtml(d){
   const entry = d.entry || {};
   const key = d.key;
-  const label = (entry.label && (entry.label[lang] || entry.label.tr || entry.label.en)) || key;
+  const label = (typeof entry.label === 'string' && entry.label)
+    || (entry.label && (entry.label[lang] || entry.label.tr || entry.label.en)) || key;
   const descObj = entry.desc || {};
-  const desc = descObj[lang] || descObj.tr || descObj.en || '';
+  const desc = (typeof entry.desc === 'string' && entry.desc)
+    || (descObj && (descObj[lang] || descObj.tr || descObj.en)) || '';
   const hintObj = SETTING_HINTS[key];
   const hint = hintObj ? (hintObj[lang] || hintObj.tr || hintObj.en) : '';
   const type = entry.type;

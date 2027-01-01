@@ -1792,11 +1792,25 @@ function setApiKey(k){
 // ── Yerel (Capacitor) köprüsü ─────────────────────────────────────────────
 // Web'de PiSynapse yokken _NATIVE null kalır; tüm bu olay akışı devre dışıdır.
 const _NATIVE = (()=>{ try{ if('PiSynapse' in window) return window.PiSynapse; if(typeof window.Capacitor!=='undefined' && window.Capacitor.Plugins && window.Capacitor.Plugins.PiSynapse) return window.Capacitor.Plugins.PiSynapse; return null; }catch(e){ return null; } })();
+try{ if(_NATIVE) document.documentElement.classList.add('native-app'); }catch(e){}
+// Capacitor's JS bridge logs every plugin result (config, history, model
+// replies) through console.log/debug; keep those payloads out of logcat.
+if(_NATIVE){ try{ ['log','debug','info','dir','table','group','groupCollapsed','groupEnd'].forEach(k=>{ if(console && console[k]) console[k]=function(){}; }); }catch(e){} }
 // Web is cookie-only: drop any API key persisted by an older build so it can
 // never be read back by injected script.
 if(!_NATIVE){ try{ localStorage.removeItem('ps_api_key'); }catch(e){} }
 // Browser (MASTER) view overrides: the web root is the server console, so the
 // onboarding/welcome copy must describe the server, not the phone.
+if(_NATIVE){
+  STRINGS.tr.obTip1 = 'Her şey telefonunda: sohbetler, notlar, görevler ve takvim cihazda saklanır; istersen bağlı sunucuyla senkronlanır.';
+  STRINGS.en.obTip1 = 'Everything stays on your phone: chats, notes, tasks and calendar live on-device; connect a server to sync them if you want.';
+  STRINGS.tr.obS6T = 'Sunucu bağlantısı (opsiyonel)';
+  STRINGS.tr.obS6S = 'Bir piSynapse sunucuna bağlanmak istersen adresini ve API anahtarını gir; not, görev, takvim ve hafıza iki yönlü senkronlanır. Boş bırakırsan uygulama tamamen yerel çalışır.';
+  STRINGS.tr.obS6Hint = 'Sunucu adresi ve anahtar daha sonra Ayarlar → Bağlantı → Sunucu bölümünden de girilebilir.';
+  STRINGS.en.obS6T = 'Server connection (optional)';
+  STRINGS.en.obS6S = 'To connect a piSynapse server enter its URL and API key; notes, tasks, calendar and memory sync both ways. Leave empty to stay fully local.';
+  STRINGS.en.obS6Hint = 'Server URL and key can also be set later under Settings → Connection → Server.';
+}
 if(!_NATIVE){
   STRINGS.tr.obS1S = 'piSynapse kendi sunucunda çalışır — sohbetlerin, hafızan ve takvimin Pi\'nde kalır.';
   STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullan — geri bildirimin asistanı herkes için iyileştirir.';
@@ -2138,15 +2152,14 @@ async function _nativeChatRestore(){
 }
 
 function _nativeSystem(){
-  // Dil çapası: Python prompt.py LANGUAGE_RULE ile birebir (dil adı yok — küçük
-  // modeller adlandırılmış dile yapışır ve kuralı genelleştiremez).
+  // Dil çapası: Python prompt.py LANGUAGE_RULE ile birebir. Compact tool list
+  // because the whole system+tools prefix is prefilled on first turn.
   return 'LANGUAGE RULE (highest priority): Reply in the same language the user\'s message is written in. Detect it from their words alone and mirror it exactly — never answer in any other language.\n\n'+
     'Sen PiSynapse asistanısın; kısa ve doğrudan konuş, markdown kullanabilirsin. '+
-    'Bu telefon uygulaması tamamen yerel çalışır. Araçlar: get_datetime (saat/tarih), get_weather (Ayarlardaki şehir), '+
-    'list_notes/read_note/create_note/update_note/delete_note/search_notes (telefondaki yerel notlar), save_memory, '+
-    'list_tasks/create_task/complete_task/delete_task/search_tasks (telefondaki yerel görevler), '+
-    'list_events/create_calendar_event (telefondaki yerel takvim), send_email (e-posta uygulamasını açar). '+
-    'Bu uygulama yerel çalışır: internete veya sunucuya erişimin yok, ancak elindeki bağlama güvenebilirsin. '+
+    'Bu telefon uygulaması tamamen yerel çalışır. Araçlar: get_datetime, get_weather, '+
+    'notes (notlar: list/read/create/update/delete/search), tasks (görevler: list/create/complete/delete/search), '+
+    'calendar (takvim: list/create), save_memory, send_email. Tool çağrılarında action alanını doldur. '+
+    'İnternete veya sunucuya erişimin yok, elindeki bağlama güvenebilirsin. '+
     'Sana sunulan sohbet geçmişi, özetler ve hafıza notları gerçektir; kullanıcı bunlarda yazan bilgileri sorduğunda hatırla ve dürüstçe aktar. '+
     'Erişiminin sınırlı olması, elindeki bilgileri kullanmana engel değildir.';
 }
@@ -2290,13 +2303,15 @@ document.addEventListener('DOMContentLoaded', async ()=>{
     }catch(e){}
   };
   if(_NATIVE && !_syncing) setTimeout(_autoSync, 4000);
+  // Prefill the static system+tools conversation template off the hot path.
+  if(_NATIVE && _NATIVE.llmWarm) setTimeout(()=>{ try{ _NATIVE.llmWarm({ system: _nativeSystem() }).catch(()=>{}); }catch(e){} }, 1200);
   // Native: once-per-install runtime permission pass (calendar/mic/location).
   // Android shows its own dialog; this only triggers it ONCE via localStorage.
   // On a clean first run the onboarding wizard (step 2) handles permissions instead.
   if(_NATIVE && localStorage.getItem('ps_onboarded')){
     try{
       const st = await _NATIVE.permissionStatus();
-      const want = ['calendar','microphone','location'].filter(k=>!(st&&st[k]));
+      const want = ['microphone','location'].filter(k=>!(st&&st[k]));
       if(want.length && !localStorage.getItem('ps_perm_asked')){
         localStorage.setItem('ps_perm_asked','1');
         for(const k of want){ try{ await _NATIVE.requestPermission({kind:k}); }catch(e){} }
@@ -2831,7 +2846,8 @@ async function sendMsg(opts){
     const _k=getApiKey(); if(_k) headers['X-API-Key']=_k;
     const originFlag = _chipOrigin ? 'chip' : ''; _chipOrigin = false;
     const _payload = { message: text, session_id: sid, user_id: config.username||'default', think_mode: thinkMode, images: images||[], reasoning_effort: thinkEffort, origin: originFlag };
-    const _resp = _NATIVE ? await _nativeSSEResponse(Object.assign({}, _payload, { system: _nativeSystem(), messages: _nativeHistory.slice(-200) })) : await fetch(API+'/chat/stream',{ method:'POST', headers, body: JSON.stringify(_payload) });
+    const _sessHist = (sid && _nativeSessionHistory[sid]) ? _nativeSessionHistory[sid] : [];
+    const _resp = _NATIVE ? await _nativeSSEResponse(Object.assign({}, _payload, { system: _nativeSystem(), messages: _sessHist.slice(-200) })) : await fetch(API+'/chat/stream',{ method:'POST', headers, body: JSON.stringify(_payload) });
     if(!_resp.ok){
       // Carry the status so the catch can tell a rate limit / busy session
       // apart from a real connection failure (it used to show "server
@@ -4960,7 +4976,6 @@ function renderOnboarding(){
     next.textContent = t('obS1B');
   } else if(step === 's2'){
     const perms = [
-      {k:'calendar', label: t('obPermCal'), sub: t('obPermCalS')},
       {k:'microphone', label: t('obPermMic'), sub: t('obPermMicS')},
       {k:'location', label: t('obPermLoc'), sub: t('obPermLocS')},
     ];

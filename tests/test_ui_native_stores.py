@@ -38,11 +38,11 @@ def test_widget_calendar_falls_back_to_local_events():
 def test_native_system_prompt_describes_local_stores():
     start = UI_JS.index("function _nativeSystem(){")
     block = UI_JS[start:start + 1800]
-    assert "telefondaki yerel notlar" in block
-    assert "telefondaki yerel görevler" in block
-    assert "telefondaki yerel takvim" in block
+    assert "notes (notlar: list/read/create/update/delete/search)" in block
+    assert "tasks (görevler: list/create/complete/delete/search)" in block
+    assert "calendar (takvim: list/create)" in block
     assert "(Nextcloud)" not in block
-    assert "list_events" in block
+    assert "save_memory" in block
 
 
 def test_stores_changed_listener_is_wired():
@@ -66,7 +66,7 @@ def test_native_settings_sync_box_and_hidden_server_only_panels():
     assert "async function loadServerSyncBox()" in SETTINGS_JS
     assert "async function nativeSyncNow()" in SETTINGS_JS
     assert "d.nativeOnly && !_NATIVE" in SETTINGS_JS
-    assert "_NATIVE && (d.id === 'creds' || d.id === 'apps')" in SETTINGS_JS
+    assert "_NATIVE && (d.id === 'creds' || d.id === 'apps' || d.id === 'server_origin')" in SETTINGS_JS
     # Phone-only settings land on the right pages instead of Advanced/Other.
     for key in ("LLM_BACKEND_TYPE", "LLM_MTP", "SYNC_MODE", "SYNC_ALWAYS",
                 "SERVER_URL", "SERVER_USER", "SERVER_API_KEY", "LLM_HISTORY_LIMIT"):
@@ -74,3 +74,47 @@ def test_native_settings_sync_box_and_hidden_server_only_panels():
     for key in ("serverSyncTitle:", "serverSyncDesc:", "serverSyncNotConfigured:",
                 "serverSyncPending:", "serverSyncIdle:", "serverSyncLast:", "serverSyncCounts:"):
         assert UI_JS.count(key) >= 2, key
+
+
+def test_native_chat_sends_only_current_session_history():
+    # New chats must not carry every previous session's messages (huge prefill
+    # + cross-session context leak).
+    old = "_nativeSSEResponse(Object.assign({}, _payload, { system: _nativeSystem(), messages: _nativeHistory.slice(-200) }))"
+    assert old not in UI_JS
+    assert "const _sessHist = (sid && _nativeSessionHistory[sid]) ? _nativeSessionHistory[sid] : [];" in UI_JS
+    assert "messages: _sessHist.slice(-200)" in UI_JS
+
+
+def test_native_ui_pauses_ambient_animations():
+    css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
+    assert "document.documentElement.classList.add('native-app')" in UI_JS
+    assert "html.native-app #aurora .ab{animation-play-state:paused!important}" in css
+    assert "html.native-app .w-marquee .chip-track{animation:none!important;transform:none!important}" in css
+    assert "html.native-app body.generating #aurora{display:none!important}" in css
+    assert "html.native-app body.generating #sidebar{backdrop-filter:none!important" in css
+
+
+def test_native_prewarms_tool_template():
+    assert "_NATIVE.llmWarm({ system: _nativeSystem() })" in UI_JS
+
+
+def test_native_settings_read_string_labels_and_hide_web_origin():
+    assert "typeof entry.label === 'string'" in SETTINGS_JS
+    assert "typeof entry.desc === 'string'" in SETTINGS_JS
+    assert "d.id === 'server_origin'" in SETTINGS_JS
+    assert "d.id === 'creds' || d.id === 'apps' || d.id === 'server_origin'" in SETTINGS_JS
+
+
+def test_native_onboarding_copy_is_local_first():
+    assert "if(_NATIVE){\n  STRINGS.tr.obTip1 = 'Her şey telefonunda" in UI_JS
+    assert "STRINGS.tr.obS6T = 'Sunucu bağlantısı (opsiyonel)'" in UI_JS
+    assert "STRINGS.en.obS6T = 'Server connection (optional)'" in UI_JS
+    assert "STRINGS.en.obTip1 = 'Everything stays on your phone" in UI_JS
+    # Local calendar no longer needs the system calendar permission.
+    assert "{k:'calendar', label: t('obPermCal')" not in UI_JS
+    assert "const want = ['microphone','location']" in UI_JS
+
+
+def test_native_suppresses_bridge_console_payloads():
+    assert "Capacitor's JS bridge logs every plugin result" in UI_JS
+    assert "['log','debug','info','dir','table','group','groupCollapsed','groupEnd']" in UI_JS
