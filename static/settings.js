@@ -163,6 +163,9 @@ const PS_LOCAL = [
   { page:'connection', section:'Connection', id:'creds', control:'creds', labelKey:'credsTitle',
     keywords:'hesap account mail nextcloud e-posta kimlik credential şifre password' },
 
+  { page:'connection', section:'Connection', id:'apps', control:'apps', labelKey:'appsTitle',
+    keywords:'mcp gallery uygulama app anahtar key token api bağlantı connected' },
+
   { page:'appearance', section:'Appearance', id:'accent', control:'swatches', labelKey:'accentLabel',
     keywords:'renk color accent vurgu tema theme',
     get:()=>theme, set:v=>applyTheme(v) },                     // eslint-disable-line no-undef
@@ -346,6 +349,32 @@ function psLocalRowHtml(d){
       <button type="button" class="ps-btn ghost" data-ps-action="logout">${esc(t('logout'))}</button>`;
     return psRowShell(d, label, body, { search });
   }
+  if (d.control === 'apps') {
+    return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('appsTitle') + ' ' + t('appsDesc') + ' ' + t('appsKeys') + ' mcp gallery key token api')}">
+      <div class="ps-block">
+        <div class="ps-block-title">${esc(t('appsTitle'))}</div>
+        <div class="ps-desc">${esc(t('appsDesc'))}</div>
+        <div class="cred-block">
+          <div class="cred-head"><span>${esc(t('appsMcpUrl'))}</span></div>
+          <div class="cred-fields">
+            <input class="ps-text" id="apps-mcp-url" readonly value="${esc(window.location.origin + '/mcp')}" onclick="this.select()">
+          </div>
+          <div class="ps-muted">${esc(t('appsMcpHint'))}</div>
+        </div>
+        <div class="cred-block">
+          <div class="cred-head"><span>${esc(t('appsKeys'))}</span></div>
+          <div id="apps-keys" class="creds-box"><div class="ps-muted">${esc(t('loading'))}</div></div>
+          <div class="cred-fields">
+            <input class="ps-text" id="apps-key-name" maxlength="100" autocomplete="off" placeholder="${esc(t('appsKeyNamePh'))}">
+          </div>
+          <div class="cred-actions">
+            <button type="button" class="ps-btn small" id="apps-create-btn" onclick="createAppKey()">${esc(t('appsCreateKey'))}</button>
+          </div>
+          <div id="apps-new-key" class="apps-new-key" hidden></div>
+        </div>
+      </div>
+    </div>`;
+  }
   if (d.control === 'creds') {
     return `<div class="ps-row ps-row-plain" data-id="${esc(d.id)}" data-search="${esc(t('credsTitle') + ' ' + t('credsDesc') + ' mail nextcloud')}">
       <div class="ps-block">
@@ -461,6 +490,7 @@ function psRenderAll(){
   psSyncValueBadges();
   psWire();
   if (document.getElementById('creds-box')) loadCredsBox();
+  if (document.getElementById('apps-keys')) loadAppsBox();
 }
 
 function psBuildNav(){
@@ -980,6 +1010,66 @@ async function loadCredsBox(){
     </div>`;
   if (mail) { const sel = document.getElementById('cred-mail-provider'); if (sel) sel.value = mail.provider; }
 }
+async function loadAppsBox(){
+  const box = document.getElementById('apps-keys'); if (!box) return;
+  let keys = [];
+  try { keys = (await api('GET', '/users/me/keys')).keys || []; }  // eslint-disable-line no-undef
+  catch (e) { box.innerHTML = `<div class="ps-err">${esc(t('connErr'))}</div>`; return; }
+  if (!keys.length) { box.innerHTML = `<div class="ps-muted">${esc(t('appsNoKeys'))}</div>`; return; }
+  box.innerHTML = keys.map(k => `<div class="apps-key-row">
+      <span class="apps-key-name">${esc(k.name || 'device')}</span>
+      <button type="button" class="ps-btn ghost small" data-ps-revoke="${esc(k.id)}">${esc(t('appsRevoke'))}</button>
+    </div>`).join('');
+}
+
+async function createAppKey(){
+  const input = document.getElementById('apps-key-name');
+  const btn = document.getElementById('apps-create-btn');
+  const name = (input ? input.value : '').trim() || 'MCP client';
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('POST', '/users/me/keys', { name });  // eslint-disable-line no-undef
+    showNewAppKey(r);
+    if (input) input.value = '';
+    toast(t('appsKeyCreated'));  // eslint-disable-line no-undef
+    loadAppsBox();
+  } catch (e) { toast(t('connErr'), true); }  // eslint-disable-line no-undef
+  if (btn) btn.disabled = false;
+}
+
+// The raw key exists only in this response: render it as a DOM value (never
+// as HTML) with a copy button, until the settings view is re-rendered.
+function showNewAppKey(r){
+  const box = document.getElementById('apps-new-key'); if (!box) return;
+  box.hidden = false;
+  box.textContent = '';
+  const title = document.createElement('div');
+  title.className = 'ps-muted';
+  title.textContent = t('appsNewKeyTitle');
+  const row = document.createElement('div');
+  row.className = 'cred-fields apps-new-key-row';
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.className = 'ps-text'; inp.id = 'apps-new-key-value';
+  inp.readOnly = true; inp.value = r.api_key || '';
+  inp.onclick = () => inp.select();
+  const copy = document.createElement('button');
+  copy.type = 'button'; copy.className = 'ps-btn ghost small'; copy.textContent = t('copy');
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(inp.value); toast(t('copied')); }
+    catch (e) { inp.select(); try { document.execCommand('copy'); } catch (e2) {} toast(t('copied')); }
+  };
+  row.append(inp, copy);
+  box.append(title, row);
+}
+
+async function revokeAppKey(id){
+  try {
+    await api('DELETE', '/users/me/keys/' + encodeURIComponent(id));  // eslint-disable-line no-undef
+    toast(t('settingsSaved'));  // eslint-disable-line no-undef
+    loadAppsBox();
+  } catch (e) { toast(t('connErr'), true); }  // eslint-disable-line no-undef
+}
+
 async function syncNow(){
   const btn = document.getElementById('sync-now');
   if (btn) btn.disabled = true;
@@ -1123,6 +1213,9 @@ function psWire(){
       }
       return;
     }
+
+    const rvk = e.target.closest && e.target.closest('[data-ps-revoke]');
+    if (rvk) { revokeAppKey(rvk.dataset.psRevoke); return; }
 
     const act = e.target.closest && e.target.closest('[data-ps-action]');
     if (act) {

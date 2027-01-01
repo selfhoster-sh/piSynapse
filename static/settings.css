@@ -249,3 +249,12 @@ body.glass-mode .ps-nav-btn.active{background:color-mix(in srgb, var(--accent) 2
 @media (prefers-reduced-motion: reduce){
   .ps-set-box{animation:none}
 }
+
+/* Connected apps (MCP) — device keys */
+.apps-key-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent)}
+.apps-key-row:last-child{border-bottom:none}
+.apps-key-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apps-new-key{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.apps-new-key[hidden]{display:none}
+.apps-new-key-row{flex-direction:row;align-items:center}
+.apps-new-key-row .ps-text{flex:1;min-width:0}
