@@ -244,3 +244,47 @@ APK'nın yerel Kotlin motoruna (`LocalSafetyLogic`, `LocalIntent`,
   `complete_task`, `delete_task`, `create_calendar_event`,
   `update_calendar_event`, `delete_calendar_event` → `verified`),
   düzeltme/onay geri bildirimi ve geçmişten geri yükleme doğrulandı.
+
+## v1.2.1 — Yerel model kalite paritesi + Markdown düzeltmeleri (2027-01-02)
+
+- **Neden "aptal" hissettiriyordu?** v1.2.0 hız turunda:
+  - `LocalSemanticStore.ensureReady()` hiç çağrılmıyordu → ONNX embedding
+    hazır değildi; Core Memories ve semantik geçmiş erişimi tamamen boştu.
+  - config'de `LLM_HISTORY_LIMIT=4`, `SUMMARY_BATCH_SIZE=2`,
+    `SUMMARY_EARLY_TRIGGER=3`, `LLM_MAX_OUTPUT_TOKENS=512`,
+    `TEMPERATURE=0.7/TOP_P=0.9` kalmıştı; model 4 mesajda özetliyor, 512
+    token'da kesiyor ve server sampler/prompt'undan sapıyordu.
+  - Sistem istemi 655 karakterlik Türkçe kısa nottu; server'ın İngilizce
+    `LANGUAGE RULE` + `EVIDENCE STANDARD` + kural seti ve grup talimatları
+    yoktu (İngilizce soruya Türkçe cevap, araçları sorup durma, matematikte
+    birim hatası).
+- **Yapılanlar**:
+  - Semantic model LLM yüklendikten **sonra** arka planda ısıtılıyor
+    (paralel yükleme GPU model açılışını 65 sn'ye çıkarıyordu; sıralı
+    yükleme ~10 sn + ~3 sn semantic). `memory.json` semantik indekse
+    senkronlanıyor; Core Memories (MEMORY_LIMIT'e kadar) + benzer hafıza ve
+    aynı oturumdan ilgili mesajlar (0.35 eşik) kullanıcı turuna enjekte
+    ediliyor; güncel tarih/saat İngilizce etiketle veriliyor.
+  - Server prompt paritesi: İngilizce `LANGUAGE RULE`, `EVIDENCE STANDARD`,
+    kişilik, onay kartı/uid/tarih/hafıza/multi-step/untrusted/math kuralları
+    JS `_nativeSystem()` içinde; her araç grubu için `LocalPrompts.kt`
+    içinde `ACTIVE TOOLS` talimatı (`compose()` sistem + grup + özet).
+  - Config migration `_schema_v=4`: bağlam 4096 + çıktı 1024 (toplam 5120),
+    geçmiş 12, özet batch 5 / erken tetik 6, sıcaklık 0.6, top-p 0.85;
+    eski varsayılan değerler taşınır, özel değerler korunur. `get_weather`
+    varsayılan şehir ve `web_search` grup talimatları eklendi.
+  - Semantik intent: server'ın `_TOOL_EMBED_CORPUS` TR/EN/genel örnekleri
+    `semantic_tools.json` içinde bir kez embed edilip önbellekleniyor
+    (35+ vektör); "what do you remember about me" / "benim hakkımda ne
+    biliyorsun" gibi hafıza-hatırlama soruları pure chat'te kalıyor.
+  - Markdown/LaTeX: `renderMd` içinde `$` olmadan gelen `\text{}`,
+    `\frac{}{}`, `\sqrt{}`, `\left/\right` temizleniyor (kod blokları hariç);
+    prompt matematikte düz metin ister. Runtime'da `marked` + DOMPurify'ın
+    yüklü olduğu ve `<strong>/<ol>/<pre>/<table>` üretildiği CDP ile
+    doğrulandı; APK web asset'leri `static/` ile birebir aynı (md5).
+- **Doğrulama**: `semanticStatus` ready + 2 memories + 38 tool vectors;
+  Türkçe ve İngilizce "hakkımda ne biliyorsun" yanıtları doğru dilde ve
+  Core Memories'i hatırlayarak geldi (Türkçe TTFT ~4.3 sn, ikinci tur ~1.4 sn;
+  İngilizce ~3.9 sn TTFT, 12 sn toplam), "Notlarımı listele" araç turu
+  `list_notes` audit kaydıyla çalıştı. Android 22 test, sunucu 1548 test
+  geçti; APK `pisynapse-1.2.1.apk` (versionCode 5, md5 aşağıda).

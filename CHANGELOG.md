@@ -4,6 +4,13 @@ All notable changes to piSynapse will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/). This project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.1] - 2027-01-02
+
+### Fixed
+- **Android v1.2.1 — local answers now feel like the server model.** The v1.2.0 speed pass removed too much context: the ONNX embedding store never initialised on the phone (so Core Memories and semantic history retrieval were silently absent), history was folded into summaries after only 4 messages, output was capped at 512 tokens, sampling moved away from the server values, and the English server prompt had been reduced to a 655-char Turkish note (breaking language mirroring and tool behaviour). v1.2.1 warms the semantic model after the LLM (sequentially, avoiding the 65s cold-start contention), syncs `memory.json` into the embedding index, injects Core Memories plus relevant memory/history context into the user turn, restores a concise server-parity English system prompt (evidence standard, language rule, confirmation/uid/date/memory/untrusted rules) with per-group `ACTIVE TOOLS` guidance, keeps memory-recall questions in pure chat, and migrates config (schema v4: 4096+1024 context/output, 12-message history, 5/6 summary batch/early trigger, temperature 0.6, top-p 0.85). The `/tools/groups` seed corpus (TR/EN/general phrases) is embedded and cached in `semantic_tools.json` for semantic intent routing.
+- **Android Markdown/LaTeX rendering.** Bare LaTeX commands emitted by small models without `$ … $` delimiters (`\text{...}`, `\frac{...}{...}`, `\sqrt{...}`, `\left/\right`) are cleaned outside code blocks, and the group prompt tells the model to write math in plain text. Verified at runtime that `marked` + DOMPurify are bundled and rendered (`<strong>`, lists, code blocks, tables) and that the APK's `ui.js/ui.css/app.html` match the current server static assets byte-for-byte.
+- **Frontend test dependency.** Playwright dev dependency bumped 1.40.0 → 1.66.1 (`package.json` + lockfile) for GHSA-7mvr-c777-76hp. The remaining Pillow advisory (GHSA-rr9w-vmjp-9cg9, affects ≤13.0.0) has no upstream patched release yet and remains tracked.
+
 ## [2.3.0] - 2027-01-02
 
 ### Added

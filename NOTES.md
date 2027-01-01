@@ -30,6 +30,14 @@
 - **APK**: `C:\Users\Salih\Downloads\pisynapse-1.2.0.apk` (versionCode 4, md5 `4e80ef01c3371593b8cf7b7144cce13d`).
 - **Sunucu sürümü**: CHANGELOG [2.3.0] + `docs/releases/v2.3.0.md`; ana repoya push + GitHub release v2.3.0.
 
+## 2027-01-02 — Android v1.2.1 kalite paritesi + v2.3.1
+
+- **Yerel "aptal" hissi kök nedenleri**: `semantic.ready` hiç başlamıyordu (Core Memories/RAG boş); config 4 mesaj geçmiş + 2/3 özet + 512 çıktı + 0.7/0.9 sampler; 655 karakterlik Türkçe kısa sistem istemi server'ın İngilizce `LANGUAGE_RULE`/`EVIDENCE_STANDARD`/grup promptlarını kaybetmişti (İngilizce soruya Türkçe cevap, araçları sorup durma, matematik birim hatası).
+- **Düzeltme**: LLM sonrası sıralı semantic warmup (paralel yükleme GPU açılışını 65 sn'ye çıkarıyordu; sıralı ~10 sn + ~3 sn), `memory.json`→semantik sync, Core Memories + ilgili hafıza/geçmiş (0.35 eşik) kullanıcı turunda, İngilizce server-parite sistem istemi + `LocalPrompts` grup talimatları, config `_schema_v=4` (4096+1024 bağlam/çıktı, geçmiş 12, özet 5/6, temp 0.6, topP 0.85), semantik intent korpusu (`semantic_tools.json`, 38 vektör), hafıza-hatırlama soruları pure chat.
+- **UI/Markdown**: Runtime CDP ile `marked`+DOMPurify yüklü, `<strong>/<ol>/<pre>/<table>` render ediliyor, APK asset'leri `static/` ile birebir doğrulandı; `$`'sız `\text{}/\frac{}{}/\sqrt{}` temizliği eklendi; prompt düz metin matematik istiyor.
+- **Dependabot**: Playwright 1.40.0→1.66.1 (GHSA-7mvr-c777-76hp); Pillow GHSA-rr9w-vmjp-9cg9 için upstream yaması henüz yok.
+- **Doğrulama**: Android 22 test, sunucu 1548 test, ruff; cihazda TR/EN hafıza sorgusu doğru dilde + 12-20 sn, `list_notes` araç turu çalıştı; test oturumları silindi, kullanıcı verisi (`/tmp/opencode/phone-backup-pre-intel`) geri yüklendi; APK `pisynapse-1.2.1.apk` (versionCode 5).
+
 - **Canlı karşılaştırma (RAM temizliği sonrası)**: `am kill-all` (MemAvailable 6,86→7,28 GB). Gallery AI Chat Gemma-4-E2B-it: soğuk yükleme 14,6 sn; "Merhaba" yanıtı ~6,6 sn içinde (uiautomator üst sınırı), 4,4 jeton/sn çözümleme + 9,6 jeton/sn prefill; şiir isteğinde 5,9 jeton/sn. Bizim v1.1.1: GPU motor 10,6 sn + şablon 14,5 sn (toplam ~25 sn); "Merhaba" TTFT 3,3 sn + toplam 9,8 sn; 2. tur TTFT 1,6 sn, "Kısa bir şiir yaz" toplam 5,6 sn (~4,5 tok/s çözümleme tahmini). Bellek: Gallery ~2,80 GB PSS, bizim ~3,70 GB PSS (WebView+ONNX embedding+şablon/konuşma+ek native lib'ler). Fark: yerel 7 araç + çevrimdışı depolar + iki yönlü senkron; Gallery kısa sohbette soğuk açılışta ~10 sn daha hızlı. Sonraki adaylar: embedding'i tembel yükle, şablonu ertele/küçült, soğuk açılış durumunu göster.
 - **Son doğrulama**: statik testler 18 geçti; tam suite **1546 passed**; ruff temiz. APK: `C:\Users\Salih\Downloads\pisynapse-1.1.1.apk` (md5 f04f0208f47e9ca4631d25b6a502a7e3), ekran görüntüleri `C:\Users\Salih\Downloads\pisynapse-shots\`.
 

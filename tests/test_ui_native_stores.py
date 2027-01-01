@@ -37,18 +37,33 @@ def test_widget_calendar_falls_back_to_local_events():
 
 def test_native_system_prompt_describes_local_stores():
     start = UI_JS.index("function _nativeSystem(){")
-    block = UI_JS[start:start + 1800]
+    end = UI_JS.index("// MASTER→SLAVE", start)
+    block = UI_JS[start:end]
     # Compact prompt: tool schemas carry the per-tool descriptions now; the
     # static system prompt only needs language rule, local-first framing,
     # hatch marker and untrusted-data warning (smaller preface = faster TTFT).
     assert "LANGUAGE RULE" in block
-    assert "yerel çalışır" in block
-    # TOOL_NEEDED is injected per-turn only when the intent gate arms the
-    # hatch hint; the static prompt must not invite pure chat to emit it.
+    assert "EVIDENCE STANDARD" in block
+    assert "This is the local Android app" in block
+    assert "open AUTOMATICALLY" in block
+    # Server parity + untrusted framing + no static hatch invitation.
     assert "TOOL_NEEDED" not in block
     assert "<untrusted-data>" in block
-    assert "actions" not in block or "tool çağrılarında action" in block
+    assert "do not invent facts" in block.lower() or "Do not invent facts" in block
     assert "(Nextcloud)" not in block
+
+
+def test_markdown_engine_bundled_and_bare_latex_cleaned():
+    root = Path(__file__).resolve().parent.parent
+    assert (root / "static/vendor/marked.min.js").is_file()
+    assert (root / "static/vendor/dompurify.min.js").is_file()
+    app = (root / "static/app.html").read_text(encoding="utf-8")
+    assert 'src="vendor/marked.min.js"' in app
+    assert 'src="vendor/dompurify.min.js"' in app
+    assert "function renderMd(raw)" in UI_JS
+    assert "Bare LaTeX commands emitted without $ delimiters" in UI_JS
+    assert "\\\\text|mathrm|mathbf" in UI_JS or "text|mathrm|mathbf" in UI_JS
+    assert "function parseMath(s)" in UI_JS
 
 
 def test_native_local_safety_ui_contracts():
