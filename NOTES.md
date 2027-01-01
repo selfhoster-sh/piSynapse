@@ -22,6 +22,13 @@
 - **Archived chronology:** 2026-08-31 → 2026-08-22 moved to `docs/journal-archive.md` (nothing deleted).
 - **Reference material:** FC Restructure Roadmap, Known Limitations, Future Plan (bottom).
 
+## 2027-01-01 — YNNPACK probe + opt-in LLGuidance constrained decoding in piServe (branch main)
+
+- **YNNPACK (`enable_ynnpack: true`) on the VDS**: registered ("YNNPACK CPU accelerator registered") but the graph fell back with `Float to integer conversion is not supported` / `IsTensorSupported(input) was not true`; decode on gemma4-e2b stayed within noise of the off run (median 4.9 vs 5.0 tok/s in the same loaded window; earlier quieter runs were 13.4). Host load swung 5-13 tok/s across the session. Left disabled.
+- **Constrained decoding experiment**: litert-lm 0.21 accepts `ConstrainedDecodingConfig(enable=True)` on `create_conversation`; the log shows "Created the LLGuidance tool call constraint provider" per constrained conversation. On gemma4-e2b with 2 simple tools and with the app's 24 tool schemas, plain vs constrained produced identical valid tool calls and text replies on the probe prompts; constraint setup added ~2-4 s per new conversation with 24 tools (0.0-0.2 s plain). Decision: opt-in only, no default change.
+- **Code**: piServe `DEFAULT_CONFIG["constrained_decoding"] = False`; when true and tools are present, `_chat` passes `ConstrainedDecodingConfig(enable=True)` to `create_conversation` (lazy import, falls back to None if unavailable) and the flag joins the conversation-cache fingerprint; `config.example.json` documents it.
+- **Tests**: default false, enabled/disabled/no-tools kwargs, fingerprint change; suite 1511 passed, ruff clean.
+
 ## 2027-01-01 — Groq rolling-summary endpoint fix (branch main)
 
 - **Found while comparing Gallery's compaction with piSynapse's**: `llm/chat.py:summarize_conversation` branched only on `litert` vs `else`; the `else` built an Ollama `/api/chat` request with `options.num_predict`. With `LLM_BACKEND=groq` the summary therefore went to the Ollama URL with an OpenAI-shaped payload (missing model/404 or connection error, caught and logged as "Summarization failed") and the rolling summary silently never advanced - compaction was effectively dead on Groq (latent: the 131k window meant the 75% pressure trigger had not fired in normal chats).

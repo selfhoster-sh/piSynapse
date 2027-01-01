@@ -6,5 +6,6 @@
   "use_ringbuffers_local_attention": false,
   "enable_ynnpack": false,
   "host": "127.0.0.1",
-  "port": 9379
+  "port": 9379,
+  "constrained_decoding": false
 }

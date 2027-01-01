@@ -62,6 +62,12 @@ DEFAULT_CONFIG = {
     # prompt + history from the first turn; a session switch or retry can desync.
     # Disable (0) if you see stale-context answers.
     "conversation_cache_max": 2,
+    # Enable LiteRT's LLGuidance constrained decoding for tool-call arguments.
+    # Off by default: on Gemma 4 E2B it produced no visible validity gain over
+    # plain prose-level schemas and added ~2-4 s of constraint setup per new
+    # conversation with 24 tools (measured 2027-01-01). Opt in if a model
+    # emits malformed tool-call JSON.
+    "constrained_decoding": False,
     # Must match the app's LITERT_BASE_URL port (config.LITERT_PORT).
     "host": "127.0.0.1",
     "port": 9379,
@@ -198,6 +204,7 @@ def _conversation_fingerprint(
     top_k,
     max_output: int,
     effort: str,
+    constrained: bool = False,
 ) -> str:
     """Stable fingerprint of conversation-level request inputs.
 
@@ -221,6 +228,7 @@ def _conversation_fingerprint(
         "sampler": [temperature, top_p, top_k],
         "max_output": max_output,
         "effort": effort,
+        "constrained": constrained,
     }
     blob = json.dumps(stable, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
@@ -742,8 +750,10 @@ class Handler(BaseHTTPRequestHandler):
         # stable inputs into the key so a changed prompt / toolset / sampler
         # can never reuse a stale conversation. History is intentionally
         # excluded: it grows inside the conversation and would defeat reuse.
+        constrained = bool(_cfg.get("constrained_decoding", False))
         fingerprint = _conversation_fingerprint(
-            messages, tools, temp, top_p, top_k, max_output, effort
+            messages, tools, temp, top_p, top_k, max_output, effort,
+            constrained=constrained,
         )
         cache_key = f"{session_id}|{fingerprint}" if session_id else None
 
@@ -765,12 +775,20 @@ class Handler(BaseHTTPRequestHandler):
             if reused is not None:
                 conv = reused
             else:
+                cdec = None
+                if constrained and tool_objs:
+                    try:
+                        from litert_lm.interfaces import ConstrainedDecodingConfig
+                        cdec = ConstrainedDecodingConfig(enable=True)
+                    except Exception as e:  # older litert_lm / stub without it
+                        LOG.warning("constrained_decoding requested but unavailable: %s", e)
                 conv = self.engine.create_conversation(
                     messages=prelude or None,
                     tools=tool_objs,
                     automatic_tool_calling=False,
                     sampler_config=sampler,
                     max_output_tokens=max_output,
+                    constrained_decoding_config=cdec,
                 )
                 if can_reuse:
                     self._preserve_conversation(cache_key, conv)

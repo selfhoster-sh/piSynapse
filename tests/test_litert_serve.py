@@ -22,7 +22,8 @@ def _ensure_litert_stub():
     engine_mod.Engine = type("Engine", (), {})
 
     iface_mod = types.ModuleType("litert_lm.interfaces")
-    for name in ("Backend", "SamplerConfig", "ThinkingConfig", "Tool"):
+    for name in ("Backend", "SamplerConfig", "ThinkingConfig", "Tool",
+                 "ConstrainedDecodingConfig"):
         setattr(iface_mod, name, type(name, (), {"__init__": _auto_init}))
 
     pkg = types.ModuleType("litert_lm")
@@ -662,3 +663,40 @@ def test_non_loopback_refused_without_token(monkeypatch):
     assert h._chat_authorized() is True
     h.client_address = ("192.168.1.50", 1234)
     assert h._chat_authorized() is False
+
+
+# -- constrained decoding opt-in (2027-01-01) --------------------------------
+
+def test_constrained_decoding_is_opt_in_by_default():
+    import litert_serve.server as srv
+    assert srv.DEFAULT_CONFIG["constrained_decoding"] is False
+
+
+def test_chat_passes_constrained_config_only_when_enabled(monkeypatch):
+    import litert_serve.server as srv
+    _set_cache_max(0)
+    tool = {"type": "function", "function": {"name": "get_weather", "parameters": {}}}
+    body = {"messages": [{"role": "user", "content": "hava?"}], "tools": [tool],
+            "max_tokens": 64, "stream": False}
+
+    monkeypatch.setattr(srv, "_cfg", {**srv.DEFAULT_CONFIG, "constrained_decoding": False})
+    h, _ = _chat_with_cache(body)
+    assert h.engine.created[0]["constrained_decoding_config"] is None
+
+    monkeypatch.setattr(srv, "_cfg", {**srv.DEFAULT_CONFIG, "constrained_decoding": True})
+    h, _ = _chat_with_cache(body)
+    cfg = h.engine.created[0]["constrained_decoding_config"]
+    assert cfg is not None and cfg.enable is True
+
+    # Without tools there is nothing to constrain: no config is created.
+    h, _ = _chat_with_cache({"messages": [{"role": "user", "content": "hi"}],
+                             "max_tokens": 64, "stream": False})
+    assert h.engine.created[0]["constrained_decoding_config"] is None
+
+
+def test_fingerprint_changes_with_constrained_flag():
+    import litert_serve.server as srv
+    base = dict(messages=[{"role": "system", "content": "s"}], tools=None,
+                temperature=0.6, top_p=0.85, top_k=40, max_output=128, effort="none")
+    assert srv._conversation_fingerprint(**base) != srv._conversation_fingerprint(
+        **base, constrained=True)
