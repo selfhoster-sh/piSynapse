@@ -4,6 +4,11 @@ All notable changes to piSynapse will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/). This project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.3] - 2027-01-02
+
+### Fixed
+- **Android v1.2.3 — context chip now toggles the new live panel.** On native local chats, tapping the context chip opens/closes the new Gallery-style live metrics panel instead of popping the old context popover above it. The panel stays closed once the user collapses it (chip still updates live), reopens on tap, and cold sessions reconstruct the panel from persisted usage numbers. Server-only mode keeps the old popover. APK: Android **v1.2.3** (versionCode 7).
+
 ## [2.3.2] - 2027-01-02
 
 ### Fixed

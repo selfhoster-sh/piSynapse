@@ -1091,6 +1091,7 @@ function _fmtK(n){
   return String(Math.max(0, Math.round(n)));
 }
 const _liveBySid = {}; // session_id -> last live/final inference metrics (memory only)
+const _liveOpen = {}; // session_id -> true/false (undefined = open by default)
 function _locNum(n, digits){
   try{ return Number(n).toLocaleString(lang==='tr'?'tr-TR':'en-US',{minimumFractionDigits:digits||0,maximumFractionDigits:digits||0}); }
   catch(e){ return digits ? Number(n).toFixed(digits) : String(Math.round(Number(n)||0)); }
@@ -1102,6 +1103,7 @@ function _liveBegin(sid){
   _liveBySid[sid] = { status:'prefilling', context_tokens:(info && info.used) || 0,
     context_max:(info && info.ctx) || 0, tokens_in:0, tokens_out:0,
     speed_tps:0, prefill_tps:0, ttft_ms:-1, seenLive:false };
+  if(_liveOpen[sid] === undefined) _liveOpen[sid] = true;
   if(currentSid === sid) _renderCtxChip();
 }
 function _setCtxLive(sid, lu){
@@ -1141,8 +1143,14 @@ function _renderLiveMetrics(){
   const el = document.getElementById('live-metrics');
   if(!el) return;
   const lm = currentSid ? _liveBySid[currentSid] : null;
-  if(!lm){ el.classList.add('hidden'); return; }
+  const chipEl = document.getElementById('ctx-chip');
+  if(!lm || _liveOpen[currentSid] === false){
+    el.classList.add('hidden');
+    if(chipEl) chipEl.setAttribute('aria-expanded', 'false');
+    return;
+  }
   el.classList.remove('hidden');
+  if(chipEl) chipEl.setAttribute('aria-expanded', 'true');
   const st = lm.status || 'decoding';
   const sp = document.getElementById('lm-speed');
   const spSub = document.getElementById('lm-speed-sub');
@@ -1240,6 +1248,26 @@ function _fillCtxPopover(info, pct, usable){
 }
 function toggleCtxPopover(e){
   if(e) e.stopPropagation();
+  // Native local mode: the context chip toggles the new live metrics panel
+  // instead of opening the old popover above it. Cold sessions without live
+  // data reconstruct the panel from the persisted usage numbers.
+  const sid = currentSid;
+  if(sid && _NATIVE && _serverMode !== 'only-server'){
+    const info = _ctxInfo[sid];
+    const lmEl = document.getElementById('live-metrics');
+    if(_liveBySid[sid] || info){
+      if(!_liveBySid[sid] && info){
+        _liveBySid[sid] = { status:'done', context_tokens:Math.max(0, info.used || 0),
+          context_max:Math.max(0, info.ctx || 0), tokens_in:0, tokens_out:0,
+          speed_tps:0, prefill_tps:0, ttft_ms:-1, seenLive:true };
+      }
+      const isOpen = !!(lmEl && !lmEl.classList.contains('hidden'));
+      _liveOpen[sid] = !isOpen;
+      closeCtxPopover();
+      _renderLiveMetrics();
+      return;
+    }
+  }
   const pop = document.getElementById('ctx-popover');
   if(!pop) return;
   if(!pop.classList.contains('hidden')){ closeCtxPopover(); return; }

@@ -46,6 +46,12 @@ def test_live_context_indicator_updates_during_generation():
     assert "lm-context" not in js  # markup ids are lm-ctx-text / lm-fill
     assert "usage.context_tokens" in js
     assert "const _r = (typeof d.reasoning === 'string'" in js
+    # Native context chip toggles the new live panel instead of the old popover.
+    assert "const _liveOpen = {};" in js
+    assert "if(sid && _NATIVE && _serverMode !== 'only-server'){" in js
+    assert "const isOpen = !!(lmEl && !lmEl.classList.contains('hidden'));" in js
+    assert "_liveOpen[sid] = !isOpen;" in js
+    assert "_liveOpen[currentSid] === false" in js
     css = UI_CSS.read_text(encoding="utf-8")
     assert "#live-metrics{" in css and ".lm-tick{" in css and ".ctxp-tick{" in css
     assert "body.generating:not(.glass-mode)" in css
