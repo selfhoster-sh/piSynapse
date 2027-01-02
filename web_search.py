@@ -342,16 +342,22 @@ _DDG_SNIPPET = re.compile(
 _HREF_RE = re.compile(r'(?i)\bhref="([^"]+)"')
 
 
+def _host_is(host: str, domain: str) -> bool:
+    """Exact host or a real subdomain (never a suffix-glued lookalike)."""
+    host = (host or "").lower().rstrip(".")
+    return host == domain or host.endswith("." + domain)
+
+
 def _ddg_unwrap(href: str) -> str:
     try:
         parts = urlsplit(_html.unescape(href))
     except ValueError:
         return ""
     host = (parts.hostname or "").lower()
-    if host.endswith("duckduckgo.com") and parts.path.startswith("/l/"):
+    if _host_is(host, "duckduckgo.com") and parts.path.startswith("/l/"):
         target = parse_qs(parts.query).get("uddg", [""])[0]
         return target
-    if host.endswith("duckduckgo.com"):
+    if _host_is(host, "duckduckgo.com"):
         return ""  # ads / internal links
     return href if parts.scheme in ("http", "https") else ""
 
@@ -399,7 +405,7 @@ def _bing_unwrap(href: str) -> str:
         parts = urlsplit(href)
     except ValueError:
         return ""
-    if (parts.hostname or "").lower().endswith("bing.com") and parts.path.startswith("/ck/"):
+    if _host_is(parts.hostname or "", "bing.com") and parts.path.startswith("/ck/"):
         u = parse_qs(parts.query).get("u", [""])[0]
         if u.startswith("a1"):
             import base64

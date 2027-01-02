@@ -190,6 +190,7 @@ def test_sync_ok_noop_and_error(monkeypatch):
     statuses = [r["status"] for r in out["results"]]
     assert statuses == ["ok", "noop", "error"]
     assert out["executed"] == 1 and out["errors"] == 1
+    assert out["results"][2]["result"] == "command failed"
 
 
 @pytest.fixture

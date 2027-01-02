@@ -315,7 +315,7 @@ def parse_leaked_tool_call(text: str) -> dict | None:
     args_src = g2 if g2 is not None else (g3 or "")
     args: dict = {}
     for kq, ku, val in re.findall(
-        r'(?:"(\w+)"|(\w+))\s*[:=]\s*("(?:\\.|[^"])*"|\'(?:\\.|[^\'])*\'|[^,}\s)]+)',
+        r'(?:"(\w+)"|(\w+))\s*[:=]\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[^,}\s)]+)',
         args_src,
     ):
         key = kq or ku

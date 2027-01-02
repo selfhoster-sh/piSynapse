@@ -475,11 +475,11 @@ function sanitizeHTML(html) {
   }
   if (window.Sanitizer) {
     try {
-      const sanitizer = new Sanitizer();
       const div = document.createElement('div');
-      div.innerHTML = html;
-      sanitizer.sanitize(div);
-      return div.innerHTML;
+      if (typeof div.setHTML === 'function') {
+        div.setHTML(html, { sanitizer: new Sanitizer() });
+        return div.innerHTML;
+      }
     } catch (e) {
       console.warn('Native Sanitizer failed, falling back:', e);
     }

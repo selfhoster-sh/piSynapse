@@ -19,6 +19,17 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 _DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def _validated_export_day(day: str) -> str | None:
+    """Return the canonical ISO day string, or None for anything malformed."""
+    if not _DAY_RE.fullmatch(day or ""):
+        return None
+    try:
+        from datetime import date
+        return date.fromisoformat(day).isoformat()
+    except ValueError:
+        return None
+
+
 class PatternDecision(BaseModel):
     signature: str = Field(min_length=1, max_length=500)
     group: str = Field(min_length=1, max_length=100)
@@ -102,9 +113,10 @@ async def audit_export_day(day: str, request: Request):
     from db import audit_export_dir
 
     require_admin(request)
-    if not _DAY_RE.match(day):
+    safe_day = _validated_export_day(day)
+    if safe_day is None:
         raise HTTPException(status_code=404, detail="No export for that day")
-    path = Path(audit_export_dir()) / f"tool-audit-{day}.csv"
+    path = Path(audit_export_dir()) / f"tool-audit-{safe_day}.csv"
     if not path.is_file():
         raise HTTPException(status_code=404, detail="No export for that day")
     return FileResponse(path, media_type="text/csv; charset=utf-8",
@@ -121,6 +133,7 @@ async def audit_verify_day(day: str, request: Request):
     from db import verify_audit_export
 
     require_admin(request)
-    if not _DAY_RE.match(day):
+    safe_day = _validated_export_day(day)
+    if safe_day is None:
         raise HTTPException(status_code=404, detail="Unknown day")
-    return await verify_audit_export(day)
+    return await verify_audit_export(safe_day)

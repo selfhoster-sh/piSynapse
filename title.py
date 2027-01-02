@@ -8,6 +8,43 @@ Layer 2 — LLM: 2-5 word enriched title from full conversation (background).
 import re
 
 
+def _mask_emails(text: str) -> str:
+    r"""Linear-time email masking (no regex backtracking on hostile input).
+
+    Mirrors the old ``[\w.+-]+@[\w-]+\.[\w.]+`` match: local part before the
+    @, at least one domain label, a dot, and a dotted TLD part.
+    """
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        at = text.find("@", i)
+        if at == -1:
+            out.append(text[i:])
+            break
+        start = at
+        while start > i and (text[start - 1].isalnum() or text[start - 1] in "._+-"):
+            start -= 1
+        j = at + 1
+        while j < n and (text[j].isalnum() or text[j] in "_-"):
+            j += 1
+        end = j
+        if j > at + 1 and j < n and text[j] == ".":
+            k = j + 1
+            if k < n and (text[k].isalnum() or text[k] == "_"):
+                k += 1
+                while k < n and (text[k].isalnum() or text[k] in "_."):
+                    k += 1
+                end = k
+                if start < at:
+                    out.append(text[i:start])
+                    out.append("[e-posta]")
+                    i = end
+                    continue
+        out.append(text[i:at + 1])
+        i = at + 1
+    return "".join(out)
+
+
 def generate_instant_title(text: str, max_words: int = 5) -> str:  # noqa: D401
     """First words of user message as instant title. No language list.
 
@@ -17,7 +54,7 @@ def generate_instant_title(text: str, max_words: int = 5) -> str:  # noqa: D401
     if not clean:
         return "Yeni Sohbet"
     # Mask before splitting so a masked token still occupies its position.
-    clean = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[e-posta]", clean)
+    clean = _mask_emails(clean)
     clean = re.sub(r"https?://\S+|www\.\S+", "[link]", clean)
     # Split on whitespace, take up to 4 words (capped by max_words),
     # strip trailing punctuation

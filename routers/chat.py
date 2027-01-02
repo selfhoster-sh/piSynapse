@@ -1268,7 +1268,7 @@ async def sync_commands(req: SyncRequest, background_tasks: BackgroundTasks, req
                 "index": i,
                 "status": "error",
                 "tool": cmd.tool,
-                "result": str(e),
+                "result": "command failed",
             })
 
     ok_count = sum(1 for r in results if r["status"] == "ok")

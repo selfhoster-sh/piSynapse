@@ -102,7 +102,17 @@ _RRULE_RE = re.compile(
 
 # Pragmatic address check (RFC-full would reject valid internationalized
 # forms the model may emit): one @, non-empty local/domain, a dot in domain.
-_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+def _valid_email_address(addr: str) -> bool:
+    r"""Shape check equivalent to ^[^@\s]+@[^@\s]+\.[^@\s]+$ (no regex)."""
+    if not addr or "@" not in addr or any(c.isspace() for c in addr):
+        return False
+    if addr.count("@") != 1:
+        return False
+    local, domain = addr.split("@", 1)
+    if not local or not domain:
+        return False
+    head, sep, tail = domain.rpartition(".")
+    return bool(sep and head and tail)
 
 
 def _validate_rrule(rrule: str | None) -> str | None:
@@ -122,7 +132,7 @@ def _invalid_addresses(*values: str) -> list[str]:
     for v in values:
         for addr in (v or "").split(","):
             addr = addr.strip()
-            if addr and not _EMAIL_RE.match(addr):
+            if addr and not _valid_email_address(addr):
                 bad.append(addr)
     return bad
 

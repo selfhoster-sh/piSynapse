@@ -64,6 +64,21 @@ def _fake_resolve(public_hosts=("example.com", "docs.python.org", "realpython.co
 
 # ── Providers ──────────────────────────────────────────────────────────────
 
+
+def test_provider_host_checks_reject_lookalike_domains():
+    # Real duckduckgo.com / subdomain redirects unwrap; suffix-glued lookalikes
+    # must never be treated as the provider host.
+    assert ws._ddg_unwrap("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com") == "https://example.com"
+    assert ws._ddg_unwrap("https://html.duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com") == "https://example.com"
+    assert ws._ddg_unwrap("https://evilduckduckgo.com/l/?uddg=https%3A%2F%2Fevil.test") == (
+        "https://evilduckduckgo.com/l/?uddg=https%3A%2F%2Fevil.test"
+    )
+    # A lookalike bing host is returned as a normal external URL, not unwrapped/blanked.
+    evil_bing = "https://evilbing.com/ck/?u=a1aHR0cHM6Ly9ldmlsLnRlc3Q"
+    assert ws._bing_unwrap(evil_bing) == evil_bing
+    assert ws._bing_unwrap("https://bing.com/ck/?u=a1aHR0cHM6Ly9leGFtcGxlLmNvbQ") == "https://example.com"
+
+
 async def test_duckduckgo_parses_unwraps_and_skips_ads(monkeypatch):
     def handler(request):
         assert request.url.host == "html.duckduckgo.com"

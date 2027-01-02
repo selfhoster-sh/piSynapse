@@ -89,6 +89,15 @@ class TestInstantTitle:
         result = generate_instant_title("python async hatası çözümü")
         assert result == "python async hatası çözümü"
 
+    def test_email_mask_is_linear_on_hostile_input(self):
+        # Old email regex could backtrack quadratically on '+' runs.
+        import time
+        hostile = "a" * 20000 + "+" * 20000
+        t0 = time.perf_counter()
+        out = generate_instant_title(hostile)
+        assert time.perf_counter() - t0 < 0.25
+        assert out
+
 
 class TestLLMTitle:
     """Tests for generate_llm_title (async, requires litert or ollama)."""

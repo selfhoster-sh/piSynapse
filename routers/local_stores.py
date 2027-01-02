@@ -480,9 +480,9 @@ async def sync_device(body: StoreSyncRequest, request: Request) -> dict:
         for raw in getattr(body.changes, bucket):
             try:
                 normalized[bucket].append(_normalize_sync_item(kind, raw))
-            except ValueError as exc:
+            except ValueError:
                 uid = raw.get("uid") if isinstance(raw, dict) else None
-                rejected.append({"kind": kind, "uid": uid, "error": str(exc)})
+                rejected.append({"kind": kind, "uid": uid, "error": f"invalid {kind}"})
     result = await dbmod.apply_store_sync(owner, normalized)
     if result["applied"]:
         publish(owner, tuple(result["kinds"]))
