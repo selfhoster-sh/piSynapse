@@ -16,16 +16,23 @@ from auth import require_admin
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 
 
 def _validated_export_day(day: str) -> str | None:
-    """Return the canonical ISO day string, or None for anything malformed."""
-    if not _DAY_RE.fullmatch(day or ""):
+    """Return a canonical ISO day rebuilt from validated integers, or None.
+
+    Rebuilding through int() also breaks taint for path construction: only
+    digits from the strict match can ever reach the export filename.
+    """
+    m = _DAY_RE.fullmatch(day or "")
+    if not m:
         return None
     try:
         from datetime import date
-        return date.fromisoformat(day).isoformat()
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        date(y, mo, d)
+        return f"{y:04d}-{mo:02d}-{d:02d}"
     except ValueError:
         return None
 
