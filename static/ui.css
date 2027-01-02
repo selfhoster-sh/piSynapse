@@ -870,16 +870,47 @@ body.glass-mode .fb-tab.done{background:color-mix(in srgb, var(--accent) 20%, rg
 #ctx-chip[data-level="info"]{color:var(--md-sys-color-primary)}
 #ctx-chip[data-level="warn"]{color:var(--md-sys-color-tertiary)}
 #ctx-chip[data-level="crit"],#ctx-chip[data-level="over"]{color:var(--md-sys-color-error)}
+#live-metrics{width:100%;max-width:800px;margin:0 auto 8px;padding:9px 12px 7px;pointer-events:auto;
+  background:var(--md-sys-color-surface-container-high);border-radius:var(--md-shape-lg);
+  display:flex;flex-direction:column;gap:6px;color:var(--md-sys-color-on-surface-variant);
+  animation:msgSlideIn var(--md-motion-fast) var(--md-motion-easing-emphasized)}
+#live-metrics.hidden{display:none}
+.lm-cols{display:flex;gap:12px}
+.lm-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.lm-label{font-size:10px;line-height:1.1;letter-spacing:.02em;text-transform:uppercase;opacity:.8}
+.lm-val{display:flex;align-items:baseline;gap:4px;min-width:0}
+.lm-val b{font-size:12px;font-weight:600;color:var(--md-sys-color-on-surface);font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-col small{font-size:9px;line-height:1.15;opacity:.78;font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:10px}
+.lm-ctx{display:flex;flex-direction:column;gap:2px}
+.lm-ctx-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10px;line-height:1.2}
+.lm-ctx-head b{font-size:10px;font-weight:500;color:var(--md-sys-color-on-surface-variant);font-variant-numeric:tabular-nums}
+.lm-ctx-head b.high{color:var(--md-sys-color-error)}
+.lm-bar{position:relative;height:6px;border-radius:var(--md-shape-full);background:var(--md-sys-color-surface-container-highest);overflow:visible}
+.lm-fill{position:absolute;left:0;top:1.5px;height:3px;border-radius:var(--md-shape-full);background:var(--md-sys-color-primary);
+  transition:width var(--md-motion-fast) var(--md-motion-easing-standard);max-width:100%}
+.lm-fill.high{background:var(--md-sys-color-error)}
+.lm-tick{position:absolute;left:75%;top:0;width:1.5px;height:6px;border-radius:1px;
+  background:color-mix(in srgb, var(--md-sys-color-on-surface-variant) 70%, transparent);transform:translateX(-.75px)}
+.lm-bar.high .lm-tick{background:var(--md-sys-color-error)}
+.lm-scale{position:relative;height:10px;font-size:8px;line-height:1.2;color:color-mix(in srgb, var(--md-sys-color-on-surface-variant) 75%, transparent)}
+.lm-scale span{position:absolute;left:75%;transform:translateX(-50%);white-space:nowrap}
+.lm-bar.high ~ .lm-scale span{color:var(--md-sys-color-error)}
 #ctx-popover{pointer-events:auto;position:absolute;right:0;bottom:calc(100% + 6px);z-index:45;width:min(320px,86vw);
   background:var(--md-sys-color-surface-container-high);border:1px solid var(--md-sys-color-outline-variant);
-  border-radius:var(--md-shape-lg);box-shadow:var(--shadow-lg);padding:14px;
+  border-radius:var(--md-shape-lg);box-shadow:var(--shadow-lg);padding:14px 14px 22px;
   display:flex;flex-direction:column;gap:9px;animation:sessMenuIn var(--md-motion-fast) var(--md-motion-easing-emphasized)}
 #ctx-popover.hidden{display:none}
 .ctxp-title{font-size:var(--md-typescale-body-m-size);font-weight:var(--md-typescale-weight-emphasized);color:var(--md-sys-color-on-surface)}
-.ctxp-bar{display:flex;height:6px;border-radius:var(--md-shape-full);overflow:hidden;background:var(--md-sys-color-surface-container-highest)}
+.ctxp-bar{position:relative;display:flex;height:6px;border-radius:var(--md-shape-full);overflow:visible;background:var(--md-sys-color-surface-container-highest)}
 .ctxp-bar span{height:100%;transition:width var(--md-motion-slow) var(--md-motion-easing-emphasized)}
 .ctxp-bar .ctxp-used{background:var(--md-sys-color-primary)}
 .ctxp-bar .ctxp-free{background:transparent}
+.ctxp-bar .ctxp-tick{position:absolute;left:75%;top:-1px;width:1.5px;height:8px;border-radius:1px;
+  background:color-mix(in srgb, var(--md-sys-color-on-surface-variant) 80%, transparent);transform:translateX(-.75px)}
+.ctxp-bar .ctxp-tick::after{content:'75%';position:absolute;left:50%;top:9px;transform:translateX(-50%);
+  font-size:8px;line-height:1;color:var(--md-sys-color-on-surface-variant);opacity:.75;white-space:nowrap}
 .ctxp-row{display:flex;justify-content:space-between;gap:12px;
   font-size:var(--md-typescale-label-m-size);color:var(--md-sys-color-on-surface-variant)}
 .ctxp-row b{color:var(--md-sys-color-on-surface);font-weight:var(--md-typescale-weight-medium);font-variant-numeric:tabular-nums}
@@ -1847,26 +1878,17 @@ body.glass-mode .settings-appearance{
      on small screens, but the single true-black scheme stays #000 on mobile
      too (OLED battery + parity with desktop). */
 
-/* Native app performance (2027-01-01): the WebView and the on-device LLM
-   share the phone's CPU/GPU. Keep idle/welcome screens static and drop the
-   expensive animated aurora + backdrop blurs while the local model generates
-   so inference gets the silicon (the same reason effects-lite exists). */
+/* Native app performance (2027-01-01, updated 2027-01-02): the WebView and
+   the on-device LLM share the phone's CPU/GPU. Keep the static aurora paused
+   and drop expensive backdrop blurs during generation ONLY outside glass mode
+   — glass mode must keep its frosted look while replying. The welcome chips
+   keep the same browser marquee as desktop. */
 html.native-app #aurora .ab{animation-play-state:paused!important}
-html.native-app .w-marquee .chip-track{animation:none!important;transform:none!important}
-html.native-app body.generating #aurora{display:none!important}
+html.native-app body.generating:not(.glass-mode) #aurora{display:none!important}
 html.native-app body.generating.glass-mode::after{animation:none!important}
-html.native-app body.generating #send-btn:not(:disabled),
-html.native-app body.generating #send-btn:not(:disabled)::after{animation:none!important}
-html.native-app body.generating #topbar::before,
-html.native-app body.generating #input-container,
-html.native-app body.generating .msg-group.assistant .bubble,
-html.native-app body.generating #sidebar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-
-/* Native: welcome prompt chips are a static wrapped grid (horizontal marquee
-   clipping made chips unreachable and forced continuous WebView redraws). */
-html.native-app .w-marquee{overflow:visible;max-width:470px;padding:0 8px;
-  -webkit-mask-image:none;mask-image:none;gap:8px;align-items:stretch}
-html.native-app .w-marquee .chip-track{transform:none!important;animation:none!important;
-  will-change:auto;width:100%;flex-wrap:wrap;justify-content:center;cursor:default}
-html.native-app .w-marquee .chip-track .chip-set:nth-child(2){display:none}
-html.native-app .w-marquee .chip-set{display:flex;flex-wrap:wrap;justify-content:center;padding-right:0;width:100%}
+html.native-app body.generating:not(.glass-mode) #send-btn:not(:disabled),
+html.native-app body.generating:not(.glass-mode) #send-btn:not(:disabled)::after{animation:none!important}
+html.native-app body.generating:not(.glass-mode) #topbar::before,
+html.native-app body.generating:not(.glass-mode) #input-container,
+html.native-app body.generating:not(.glass-mode) .msg-group.assistant .bubble,
+html.native-app body.generating:not(.glass-mode) #sidebar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

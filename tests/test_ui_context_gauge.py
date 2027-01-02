@@ -24,6 +24,9 @@ def test_gauge_markup_and_logic():
         html = (ROOT / "static" / shell).read_text(encoding="utf-8")
         assert 'id="ctx-chip"' in html and 'id="ctx-popover"' in html
         assert 'role="meter"' in html
+        # Gallery-style live metrics bar: speed/tokens + context bar with 75% tick.
+        assert 'id="live-metrics"' in html and 'id="lm-fill"' in html
+        assert 'class="lm-tick"' in html and 'class="ctxp-tick"' in html
     js = UI_JS.read_text(encoding="utf-8")
     assert "function _setCtxUsage" in js
     assert "_setCtxUsage(sid, data.usage, data.context)" in js
@@ -31,6 +34,21 @@ def test_gauge_markup_and_logic():
     assert "pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'" in js
     # Privacy: summary text cleared when the popover closes.
     assert "sum.innerHTML = ''" in js
+
+
+def test_live_context_indicator_updates_during_generation():
+    js = UI_JS.read_text(encoding="utf-8")
+    assert "function _liveBegin(sid)" in js
+    assert "function _setCtxLive(sid, lu)" in js
+    assert "function _renderLiveMetrics()" in js
+    assert "if(data.live_usage){" in js
+    assert "_setCtxLive(sid, data.live_usage)" in js
+    assert "lm-context" not in js  # markup ids are lm-ctx-text / lm-fill
+    assert "usage.context_tokens" in js
+    assert "const _r = (typeof d.reasoning === 'string'" in js
+    css = UI_CSS.read_text(encoding="utf-8")
+    assert "#live-metrics{" in css and ".lm-tick{" in css and ".ctxp-tick{" in css
+    assert "body.generating:not(.glass-mode)" in css
 
 
 def test_heads_up_banner_logic():
@@ -126,8 +144,8 @@ def test_gauge_survives_reload_with_numbers_only():
     assert "function _ctxLoad()" in js and "function _ctxSave()" in js
     assert "_ctxInfo = _ctxLoad()" in js
     assert "slice(0, 50)" in js  # bounded
-    # Only numeric fields are stored.
-    assert "used: usage.prompt_tokens, ctx: ctx, reserve: reserve, ts: Date.now()" in js
+    # Only numeric fields are stored (context tokens when backend provides them).
+    assert "used: used, ctx: ctx, reserve: reserve, ts: Date.now()" in js
 
 
 def test_groq_quota_rows_follow_provider_headers():

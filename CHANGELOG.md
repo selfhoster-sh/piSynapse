@@ -4,6 +4,17 @@ All notable changes to piSynapse will be documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/). This project
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.3.2] - 2027-01-02
+
+### Fixed
+- **Android v1.2.2 — welcome marquee and glass mode during generation.** Native welcome chips use the same browser marquee/pointer interaction again instead of a static wrapped grid, and glass mode keeps its backdrop blur while the local model generates (the non-glass performance fallback stays). Tested on device: the welcome tracks move and the composer/sidebar keep `backdrop-filter` while `body.generating` is active.
+- **Android v1.2.2 — reasoning survives reloads.** The native SSE bridge now keeps streamed/final thinking text in `chat_history.json` entries, so the collapsible think box is restored when a chat is reopened after an app restart.
+- **Android v1.2.2 — native summary endpoint.** `GET /chat/sessions/{id}/summary` is served from the on-device `SessionSummaryStore` (and proxied in only-server mode), so the context popover can show the local rolling summary.
+
+### Added
+- **Gallery-style live context/metrics indicator.** The composer now shows a compact live strip during local generation: decode speed, prompt/output token counts, and a context row (`used / max (%)`) with a 75% auto-compaction tick and label (plus the same tick in the context popover). Values stream from the local engine via throttled `live_usage` bridge events (speed, TTFT/total tokens, estimated context), the context chip ring updates live, and the final exact `Conversation.getTokenCount()` usage is sent in the local `done` event (`usage` + `context`, so it also persists in `ps_ctx_map`). Server mode keeps its existing done-event gauge behavior.
+- **Android v1.2.2 — Gallery-parity context compaction structure.** New `LocalContextCompaction` implements the Gallery thresholds and estimates: summarization at 75% of the context window, truncation fallback at 90% targeting 50%, token-budgeted summary output/word limits, and user-aligned history trimming. Rolling summaries now also trigger on token pressure (keeping the newest 6 messages raw), and over-90% history is trimmed before a turn. JVM tests cover the thresholds, budgets and trimming; live decoding no longer calls `getTokenCount()` mid-generation (it blocked token streaming), using prefill estimates for live updates and reading the exact count once at turn end.
+
 ## [2.3.1] - 2027-01-02
 
 ### Fixed

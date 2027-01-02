@@ -129,9 +129,12 @@ def test_native_ui_pauses_ambient_animations():
     css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
     assert "document.documentElement.classList.add('native-app')" in UI_JS
     assert "html.native-app #aurora .ab{animation-play-state:paused!important}" in css
-    assert "html.native-app .w-marquee .chip-track{animation:none!important;transform:none!important}" in css
-    assert "html.native-app body.generating #aurora{display:none!important}" in css
-    assert "html.native-app body.generating #sidebar{backdrop-filter:none!important" in css
+    # Native welcome chips keep the browser marquee (no static-grid override).
+    assert "html.native-app .w-marquee .chip-track{animation:none!important" not in css
+    # Performance fallbacks apply only outside glass mode; glass keeps blur.
+    assert "html.native-app body.generating:not(.glass-mode) #aurora{display:none!important}" in css
+    assert "html.native-app body.generating:not(.glass-mode) #sidebar{backdrop-filter:none!important" in css
+    assert "html.native-app body.generating #sidebar{backdrop-filter:none!important" not in css
 
 
 def test_native_prewarms_tool_template():
@@ -203,12 +206,20 @@ def test_onboarding_visual_fixes():
     assert "obModelStop:'Durdur'" in UI_JS and "obModelStop:'Stop'" in UI_JS
 
 
-def test_native_welcome_chips_wrap_statically():
+def test_native_welcome_chips_keep_marquee():
     css = (ROOT / "static" / "ui.css").read_text(encoding="utf-8")
-    assert "if(!_NATIVE) initWelcomeMarquee();" in UI_JS
-    assert "html.native-app .w-marquee .chip-track{transform:none!important;animation:none!important;" in css
-    assert "html.native-app .w-marquee .chip-track .chip-set:nth-child(2){display:none}" in css
+    assert "if(!_NATIVE) initWelcomeMarquee();" not in UI_JS
+    assert "  initWelcomeMarquee();" in UI_JS
+    assert "html.native-app .w-marquee .chip-set" not in css
+    assert ".w-marquee{display:flex;flex-direction:column" in css
     assert "STRINGS.tr.obTip4 = 'Yanlış yapan cevaplarda 👍/👎 kullanabilirsin.';" in UI_JS
+
+
+def test_native_history_keeps_reasoning_and_serves_summary():
+    assert "entry.reasoning = _r" in UI_JS
+    assert "if(d.reasoning !== undefined && !d.done && !d.aborted" in UI_JS
+    assert "P().sessionSummary({ session_id: sid })" in UI_JS
+    assert "/^\\/chat\\/sessions\\/[^/]+\\/summary$/" in UI_JS
 
 
 def test_native_no_auto_permission_ambush_after_onboarding():

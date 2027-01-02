@@ -155,6 +155,17 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
     </button>
   </div>
+  <div id="live-metrics" class="hidden" aria-live="off">
+    <div class="lm-cols">
+      <div class="lm-col"><span class="lm-label" data-i18n="lmSpeed"></span><div class="lm-val"><b id="lm-speed">--</b></div><small id="lm-speed-sub"></small></div>
+      <div class="lm-col"><span class="lm-label" data-i18n="lmTokens"></span><div class="lm-val"><b id="lm-tokens">--</b></div><small id="lm-tokens-sub"></small></div>
+    </div>
+    <div class="lm-ctx">
+      <div class="lm-ctx-head"><span data-i18n="lmContext"></span><b id="lm-ctx-text">--</b></div>
+      <div class="lm-bar"><span class="lm-fill" id="lm-fill"></span><span class="lm-tick" aria-hidden="true"></span></div>
+      <div class="lm-scale"><span id="lm-compress-mark"></span></div>
+    </div>
+  </div>
   <div id="ctx-row">
     <button id="ctx-chip" class="hidden" onclick="toggleCtxPopover(event)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -165,7 +176,7 @@
     </button>
     <div id="ctx-popover" class="hidden" role="dialog" aria-label="Context usage">
       <div class="ctxp-title" id="ctxp-title"></div>
-      <div class="ctxp-bar" id="ctxp-bar"><span class="ctxp-used"></span><span class="ctxp-free"></span></div>
+      <div class="ctxp-bar" id="ctxp-bar"><span class="ctxp-used"></span><span class="ctxp-free"></span><span class="ctxp-tick" aria-hidden="true"></span></div>
       <div class="ctxp-rows" id="ctxp-rows"></div>
       <div class="ctxp-sum" id="ctxp-sum"></div>
     </div>

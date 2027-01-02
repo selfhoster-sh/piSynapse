@@ -21,6 +21,9 @@ const STRINGS = {
     ctxChip:'Bağlam %s', ctxTitle:'Bağlam kullanımı', ctxUsed:'Kullanılan', ctxFree:'Boş',
     ctxReserve:'Yanıt payı', ctxTotal:'Model bağlamı', ctxSummary:'Sohbet özeti',
     ctxWarnMsg:'Bağlam doluyor (%s). Eski mesajlar bir sonraki yanıtta otomatik özetlenecek.', ctxCritMsg:'Bağlam neredeyse dolu (%s). Özetleme otomatik devreye girecek, uzun yanıtlarda yeni sohbet daha güvenli.',
+    lmSpeed:'Hız', lmTokens:'Token', lmContext:'Bağlam', lmPrefilling:'Hazırlanıyor…', lmGenerating:'Üretiliyor…',
+    lmInOut:'{i} girdi / {o} çıktı', lmGenTok:'{n} token', lmTotalTok:'toplam {t}',
+    lmContextFmt:'{u} / {m} ({p}%)', lmCompressMark:'%75 sıkıştır', lmCompactAt:'Otomatik sıkıştırma',
     ctxNoSummary:'Henüz özet yok', ctxFolded:'%s mesaj özetlendi', ctxShowSummary:'Özeti göster', ctxHideSummary:'Özeti gizle',
     renamePrompt:'Sohbet adı', pinErr:'Sohbet sabitlenemedi', renameErr:'Sohbet adı değiştirilemedi',
     authNeeded:'Oturum açılamadı — giriş yapman gerekiyor',
@@ -151,6 +154,9 @@ const STRINGS = {
     ctxGroqReq:'Groq istek (gün)', ctxGroqTok:'Groq token (dk)',
     ctxGroqResetReq:'İstek sıfırlanma: %s', ctxGroqResetTok:'Token sıfırlanma: %s',
     ctxWarnMsg:'Context is filling up (%s). Older messages will be summarized automatically on the next reply.', ctxCritMsg:'Context is almost full (%s). Summarization kicks in automatically; a new chat is safer for long replies.',
+    lmSpeed:'Speed', lmTokens:'Tokens', lmContext:'Context', lmPrefilling:'Prefilling…', lmGenerating:'Generating…',
+    lmInOut:'{i} in / {o} out', lmGenTok:'{n} gen', lmTotalTok:'{t} total',
+    lmContextFmt:'{u} / {m} ({p}%)', lmCompressMark:'%75 compress', lmCompactAt:'Auto compaction',
     ctxNoSummary:'No summary yet', ctxFolded:'%s messages summarized', ctxShowSummary:'View summary', ctxHideSummary:'Hide summary',
     renamePrompt:'Chat name', pinErr:'Could not pin chat', renameErr:'Could not rename chat',
     authNeeded:'Could not start a session — please sign in',
@@ -1084,16 +1090,99 @@ function _fmtK(n){
   if(n >= 1000) return (n/1000).toFixed(1).replace('.', lang==='tr' ? ',' : '.') + 'k';
   return String(Math.max(0, Math.round(n)));
 }
+const _liveBySid = {}; // session_id -> last live/final inference metrics (memory only)
+function _locNum(n, digits){
+  try{ return Number(n).toLocaleString(lang==='tr'?'tr-TR':'en-US',{minimumFractionDigits:digits||0,maximumFractionDigits:digits||0}); }
+  catch(e){ return digits ? Number(n).toFixed(digits) : String(Math.round(Number(n)||0)); }
+}
+function _tpl(str, map){ return String(str).replace(/\{(\w+)\}/g, (_, k) => (map[k] != null ? map[k] : '')); }
+function _liveBegin(sid){
+  if(!sid) return;
+  const info = _ctxInfo[sid];
+  _liveBySid[sid] = { status:'prefilling', context_tokens:(info && info.used) || 0,
+    context_max:(info && info.ctx) || 0, tokens_in:0, tokens_out:0,
+    speed_tps:0, prefill_tps:0, ttft_ms:-1, seenLive:false };
+  if(currentSid === sid) _renderCtxChip();
+}
+function _setCtxLive(sid, lu){
+  if(!sid || !lu) return;
+  const prev = _liveBySid[sid] || {};
+  const m = Object.assign({}, prev, lu, { seenLive:true });
+  _liveBySid[sid] = m;
+  const ctx = m.context_max || 0;
+  if(ctx > 0){
+    _ctxInfo[sid] = { used: Math.max(0, m.context_tokens || 0), ctx: ctx, reserve: 0, ts: Date.now() };
+  }
+  if(currentSid === sid) _renderCtxChip();
+}
 function _setCtxUsage(sid, usage, context){
-  if(!sid || !usage || usage.prompt_tokens == null) return;
+  if(!sid || !usage || (usage.prompt_tokens == null && usage.context_tokens == null)) return;
+  const used = (usage.context_tokens != null) ? usage.context_tokens : usage.prompt_tokens;
   const ctx = (context && context.ctx) || 8192;
-  const reserve = (context && context.reserve) || Math.min(2048, Math.floor(ctx/4));
-  _ctxInfo[sid] = { used: usage.prompt_tokens, ctx: ctx, reserve: reserve, ts: Date.now() };
+  const reserve = (context && context.reserve != null) ? context.reserve : Math.min(2048, Math.floor(ctx/4));
+  _ctxInfo[sid] = { used: used, ctx: ctx, reserve: reserve, ts: Date.now() };
   _ctxSave();
+  if(usage.context_tokens != null){
+    const lm = _liveBySid[sid] || {};
+    lm.status = 'done';
+    lm.context_tokens = usage.context_tokens;
+    lm.context_max = ctx;
+    lm.tokens_in = usage.prompt_tokens || lm.tokens_in || 0;
+    lm.tokens_out = usage.completion_tokens || lm.tokens_out || 0;
+    if(usage.speed_tps != null) lm.speed_tps = usage.speed_tps;
+    if(usage.prefill_tps != null) lm.prefill_tps = usage.prefill_tps;
+    if(usage.ttft_ms != null && usage.ttft_ms >= 0) lm.ttft_ms = usage.ttft_ms;
+    _liveBySid[sid] = lm;
+  }
   if(currentSid === sid) _renderCtxChip();
 }
 function _ctxLevel(pct){ return pct>=100?'over':pct>=75?'crit':pct>=70?'warn':pct>=50?'info':'ok'; }
+function _renderLiveMetrics(){
+  const el = document.getElementById('live-metrics');
+  if(!el) return;
+  const lm = currentSid ? _liveBySid[currentSid] : null;
+  if(!lm){ el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const st = lm.status || 'decoding';
+  const sp = document.getElementById('lm-speed');
+  const spSub = document.getElementById('lm-speed-sub');
+  if(sp){
+    if(st === 'prefilling') sp.textContent = t('lmPrefilling');
+    else if(st === 'decoding') sp.textContent = lm.speed_tps > 0 ? _locNum(lm.speed_tps,1) + ' tok/s' : t('lmGenerating');
+    else sp.textContent = lm.speed_tps > 0 ? _locNum(lm.speed_tps,1) + ' tok/s' : '--';
+  }
+  const subParts = [];
+  if(lm.ttft_ms != null && lm.ttft_ms >= 0 && st !== 'prefilling') subParts.push('TTFT ' + Math.round(lm.ttft_ms) + ' ms');
+  if(lm.prefill_tps > 0) subParts.push('Prefill ' + _locNum(lm.prefill_tps,1) + ' tok/s');
+  if(spSub) spSub.textContent = subParts.join(' · ');
+  const tk = document.getElementById('lm-tokens');
+  const tkSub = document.getElementById('lm-tokens-sub');
+  const tin = Math.max(0, lm.tokens_in || 0), tout = Math.max(0, lm.tokens_out || 0);
+  if(tk){
+    if(tin > 0) tk.textContent = _tpl(t('lmInOut'), {i:_locNum(tin), o:_locNum(tout)});
+    else if(tout > 0) tk.textContent = _tpl(t('lmGenTok'), {n:_locNum(tout)});
+    else tk.textContent = '--';
+  }
+  if(tkSub) tkSub.textContent = (tin + tout) > 0 ? _tpl(t('lmTotalTok'), {t:_locNum(tin + tout)}) : '';
+  const ctxMax = Math.max(0, lm.context_max || 0), ctxUsed = Math.max(0, lm.context_tokens || 0);
+  const pct = ctxMax > 0 ? Math.min(100, Math.round(ctxUsed / ctxMax * 100)) : 0;
+  const high = ctxMax > 0 && pct >= 75;
+  const ctxEl = document.getElementById('lm-ctx-text');
+  if(ctxEl){
+    ctxEl.textContent = ctxMax > 0 ? _tpl(t('lmContextFmt'), {u:_locNum(ctxUsed), m:_locNum(ctxMax), p:pct}) : '--';
+    ctxEl.classList.toggle('high', high);
+  }
+  const fill = document.getElementById('lm-fill');
+  if(fill){ fill.style.width = pct + '%'; fill.classList.toggle('high', high); }
+  const bar = fill ? fill.parentElement : null;
+  if(bar) bar.classList.toggle('high', high);
+  const mark = document.getElementById('lm-compress-mark');
+  if(mark) mark.textContent = _tpl(t('lmCompressMark'), {p:75});
+  const labels = document.querySelectorAll('#live-metrics [data-i18n]');
+  labels.forEach(n => { const k = n.getAttribute('data-i18n'); if(k) n.textContent = t(k); });
+}
 function _renderCtxChip(){
+  _renderLiveMetrics();
   const chip = document.getElementById('ctx-chip');
   if(!chip) return;
   const info = currentSid ? _ctxInfo[currentSid] : null;
@@ -1893,6 +1982,17 @@ async function _nativeApiRoute(method, path, body){
     }
     return { sessions: _nativeSessions };
   }
+  if(method === 'GET' && /^\/chat\/sessions\/[^/]+\/summary$/.test(path)){
+    const sid = decodeURIComponent(path.split('/')[3] || '');
+    if(_serverMode === 'only-server'){
+      try{
+        const r = await P().httpProxy({ method:'GET', path });
+        if(r && r.ok !== false) return { summary:r.summary||'', summarized_until:r.summarized_until||0, folded_msgs:r.folded_msgs||0 };
+      }catch(e){}
+    }
+    const r = await P().sessionSummary({ session_id: sid });
+    return { summary:(r && r.summary) || '', summarized_until:(r && r.summarized_until) || 0, folded_msgs:(r && r.folded_msgs) || 0 };
+  }
   if(method === 'GET' && path.startsWith('/chat/history')){
     const q = new URLSearchParams((path.split('?')[1]) || '');
     const sid = q.get('session_id') || currentSid || '';
@@ -2049,7 +2149,7 @@ async function _nativeApiRoute(method, path, body){
 let _nativeLh = null;
 async function _nativeSSEResponse(payload){
   const queue=[], enc=new TextEncoder();
-  let waiting=null, finished=false, _acc='', lh=null;
+  let waiting=null, finished=false, _acc='', _reason='', lh=null;
   let _evtAudits=[];
   const sid = payload.session_id || '';
   const releaseListener = () => {
@@ -2069,6 +2169,8 @@ async function _nativeSSEResponse(payload){
     if(!d || _nativeLh !== lh) return;
     if(d.token) _acc += d.token;
     if(d.gen_retry){ _acc=''; }
+    if(d.gen_retry){ _reason=''; }
+    if(d.reasoning !== undefined && !d.done && !d.aborted && typeof d.reasoning === 'string') _reason += d.reasoning;
     if(d.tool && d.tool.phase==='end'){
       const vs=d.tool.verification_status;
       const verifiedOk=d.tool.ok && (vs==null || vs==='verified' || vs==='verified_by_fallback');
@@ -2081,6 +2183,8 @@ async function _nativeSSEResponse(payload){
         const entry={role:'assistant', content:_acc};
         const mid = d.done ? (d.message_id || null) : null;
         if(mid) entry.id = mid;
+        const _r = (typeof d.reasoning === 'string' && d.reasoning.trim()) ? d.reasoning : _reason;
+        if(_r && _r.trim()) entry.reasoning = _r;
         if(_evtAudits.length) entry.audits = _evtAudits.slice();
         _nativeHistory.push(entry);
         _nativeSessionPush(sid, entry);
@@ -2872,6 +2976,7 @@ async function sendMsg(opts){
     document.getElementById('sess-title').textContent=rakeTitle; setDocTitle(rakeTitle);
   }
   _pendingStream = { sid };
+  if(_NATIVE) _liveBegin(sid);
   _autoScrollPaused = false;
   clearToolPills(); // fresh round: the CURRENT round's transient rows are dropped (settled rows persist)
   _roundGroup=null;
@@ -2904,7 +3009,9 @@ async function sendMsg(opts){
       for(const rawLine of lines){
         const line = rawLine.trim(); if(!line || !line.startsWith('data: ')) continue;
         let data; try{ data=JSON.parse(line.slice(6)); } catch{ continue; }
-        if('token' in data){
+        if(data.live_usage){
+          _setCtxLive(sid, data.live_usage);
+        } else if('token' in data){
           if(currentSid !== sid) continue; // user navigated away, skip rendering
           // Each settled tool row is this message's feedback (✓/⚠ + optional
           // mark affordance). Rows are dropped on the NEXT send, not here.
@@ -2920,6 +3027,10 @@ async function sendMsg(opts){
           fullText+=data.token; bubble.innerHTML=withStreamCaret(renderMd(fullText)); scrollEnd(false);
         } else if(data.done){
           _setCtxUsage(sid, data.usage, data.context);
+          if(!data.usage || data.usage.context_tokens == null){
+            const _lm = _liveBySid[sid];
+            if(_lm && !_lm.seenLive){ delete _liveBySid[sid]; if(currentSid === sid) _renderCtxChip(); }
+          }
           if(thinkBox && fullReasoning){
             const body = thinkBox.querySelector('.think-body');
             renderThink(body, renderMd(fullReasoning));
@@ -3042,6 +3153,11 @@ async function sendMsg(opts){
     }
   } finally{
     if(_pendingStream?.sid === sid) _pendingStream=null;
+    const _lmEnd = _liveBySid[sid];
+    if(_lmEnd && !_lmEnd.seenLive && _lmEnd.status === 'prefilling'){
+      delete _liveBySid[sid];
+      if(currentSid === sid) _renderCtxChip();
+    }
     if(toolRow && toolRow.isConnected && !toolRow.classList.contains('done')){
       // Round over: settle the single feedback row with the thumbs collected
       // from every tool that actually ran and got an audit. A refused or
@@ -3809,9 +3925,10 @@ function showWelcome(){
   const row1 = mk(a) + mk(a);
   const row2 = mk(b) + mk(b);
   document.getElementById('messages').innerHTML=`<div class="welcome"><div class="w-icon"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">  <g class="outer-wrap"><rect x="12.2" y="2.6" width="9.2" height="9.2" rx="2.7"></rect></g>  <path d="M11.6 12.4 L7.2 16.8" stroke-dasharray="1.7 2.8"></path>  <g class="inner-wrap"><circle cx="5.8" cy="18.2" r="3.1"></circle></g>  <circle cx="3.6" cy="6.8" r=".9" fill="currentColor" stroke="none"></circle>  <circle cx="18.6" cy="19.6" r=".9" fill="currentColor" stroke="none"></circle></svg></div><div class="w-marquee"><div class="chip-track">${row1}</div><div class="chip-track rev">${row2}</div></div></div>`;
-  if(!_NATIVE) initWelcomeMarquee();
+  initWelcomeMarquee();
   const welcomeEl = document.querySelector('.welcome');
   if(welcomeEl) welcomeEl.classList.add('welcome-anim');
+  _renderCtxChip();
 }
 function initWelcomeMarquee(){
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
